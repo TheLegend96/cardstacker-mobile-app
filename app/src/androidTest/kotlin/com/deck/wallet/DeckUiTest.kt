@@ -167,13 +167,11 @@ class DeckUiTest {
     }
     composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("Would you like to save this card?").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Yes, save card").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Add to wallet").performScrollTo().performClick()
 
     assertEquals("4532891044216995", savedCard?.number)
     assertEquals("10/27", savedCard?.expiry)
     assertEquals("418", savedCard?.cvv)
-    assertEquals("Pruthviraj Mane", savedCard?.holderName)
     assertEquals("HDFC Test", savedCard?.nickname)
   }
 

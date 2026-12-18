@@ -257,13 +257,12 @@ fun AddEditCardContent(
       pinned = pinned,
     )
 
-  val readyToSavePrompt =
-    existingCard == null &&
-      cardFlipped &&
-      (rawDigits.length == 4 || rawDigits.length in 13..16) &&
-      expiryDigits.length == 4 &&
-      cvv.length in 3..4 &&
-      nickname.isNotBlank()
+  val expiryToSaveCheck = if (expiryDigits.isEmpty()) "" else formattedExpiry
+  val isFormValid =
+    (rawDigits.length == 4 || rawDigits.length in 13..16) &&
+      nickname.trim().isNotEmpty() &&
+      CardFormatter.isValidExpiry(expiryToSaveCheck) &&
+      (cvv.isEmpty() || cvv.length in 3..4)
 
   fun attemptSave(allowAutoNickname: Boolean) {
     val cleanHolder = existingCard?.holderName.orEmpty().trim()
@@ -765,17 +764,6 @@ fun AddEditCardContent(
       }
     }
 
-    AnimatedVisibility(visible = readyToSavePrompt && validationError == null) {
-      Text(
-        text = "Would you like to save this card?",
-        color = Color(0xFF1F6B3A),
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-      )
-    }
-
     if (validationError != null) {
       Text(
         text = validationError!!,
@@ -811,22 +799,19 @@ fun AddEditCardContent(
 
       Button(
         onClick = { attemptSave(allowAutoNickname = false) },
-        enabled = !isCommittingAdd,
+        enabled = isFormValid && !isCommittingAdd,
         shape = CircleShape,
         colors =
           ButtonDefaults.buttonColors(
             containerColor = Color.Black,
             contentColor = Color.White,
+            disabledContainerColor = Color(0xFFE5E5EA),
+            disabledContentColor = Color(0xFF919198),
           ),
         modifier = Modifier.weight(1f).height(52.dp),
       ) {
         Text(
-          text =
-            when {
-              existingCard != null -> "Save changes"
-              readyToSavePrompt -> "Yes, save card"
-              else -> "Add to wallet"
-            },
+          text = if (existingCard != null) "Save changes" else "Add to wallet",
           fontSize = 15.sp,
           fontWeight = FontWeight.SemiBold,
         )

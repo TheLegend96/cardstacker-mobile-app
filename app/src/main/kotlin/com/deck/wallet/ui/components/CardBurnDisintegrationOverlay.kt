@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -58,23 +60,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Transparent AGSL burn shader (API 33+):
- * - Enforces exact rounded-corner SDF so no rectangular seam ever appears at the card corners/top.
- * - Consumes the real card pixels cleanly from bottom-center upward along a jagged fractal edge.
- * - Outputs 100% transparent alpha everywhere outside the remaining unburned card silhouette,
- *   letting the live deck underneath show through cleanly with zero dark full-screen slab.
+ * Volumetric domain-warped fBm fire & disintegration AGSL shader (API 33+):
+ * - Runs on an expanded transparent bounds box (+96dp headroom above, +24dp sides/bottom)
+ *   so real fluid flames curl and lick UPWARD off the burning card into open air with zero clipping.
+ * - Uses strict rounded-rectangle SDF masking on the card pixels so zero rectangular seams appear.
+ * - Uses advected multi-octave domain-warped noise + blackbody color ramp (crimson -> orange ->
+ *   molten gold -> incandescent white) — zero circles, zero dots, zero WebView/Three.js overhead.
  */
-private const val CARD_BURN_AGSL = """
+private const val VOLUMETRIC_BURN_AGSL = """
 uniform shader contents;
-uniform float2 resolution;
+uniform float2 cardOffset;
+uniform float2 cardSize;
 uniform float cornerRadius;
 uniform float progress;
 uniform float time;
 uniform float seed;
 
 float hash21(float2 p) {
-  p = fract(p * float2(123.34, 456.21));
-  p += dot(p, p + 45.32);
+  p = fract(p * float2(127.1, 311.7));
+  p += dot(p, p + 34.53);
   return fract(p.x * p.y);
 }
 
@@ -91,11 +95,11 @@ float valueNoise(float2 p) {
 
 float fbm(float2 p) {
   float v = 0.0;
-  float amp = 0.5;
+  float amp = 0.52;
   for (int i = 0; i < 4; i++) {
     v += amp * valueNoise(p);
-    p = p * 2.03 + float2(17.1, 31.7);
-    amp *= 0.5;
+    p = p * 2.04 + float2(13.7, 29.3);
+    amp *= 0.49;
   }
   return v;
 }
@@ -105,70 +109,103 @@ float sdRoundedBox(float2 p, float2 b, float r) {
   return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - r;
 }
 
-half4 main(float2 fragCoord) {
-  float2 safeRes = max(resolution, float2(1.0));
-  // Strict rounded-rectangle mask so edges and top corners are always cleanly transparent
-  float boxDist = sdRoundedBox(fragCoord - safeRes * 0.5, safeRes * 0.5, cornerRadius);
-  if (boxDist > 0.5) {
-    return half4(0.0);
-  }
-  float cornerAlpha = 1.0 - smoothstep(-0.5, 0.5, boxDist);
+float3 blackbodyFire(float heat) {
+  float3 darkRed = float3(0.42, 0.04, 0.01);
+  float3 crimson = float3(0.82, 0.14, 0.02);
+  float3 orange = float3(1.0, 0.44, 0.05);
+  float3 gold = float3(1.0, 0.80, 0.24);
+  float3 whiteHot = float3(1.0, 0.97, 0.84);
 
-  float2 uv = fragCoord / safeRes;
-  float n = fbm(float2(uv.x * 5.0 + seed, uv.y * 4.2 + seed * 0.7));
-  float micro = valueNoise(float2(uv.x * 16.0 - time * 1.4 + seed, uv.y * 13.0 + time * 1.8));
+  float3 col = mix(darkRed, crimson, smoothstep(0.0, 0.28, heat));
+  col = mix(col, orange, smoothstep(0.24, 0.54, heat));
+  col = mix(col, gold, smoothstep(0.50, 0.78, heat));
+  col = mix(col, whiteHot, smoothstep(0.75, 1.0, heat));
+  return col;
+}
+
+half4 main(float2 fragCoord) {
+  float2 safeCard = max(cardSize, float2(1.0));
+  float2 local = fragCoord - cardOffset;
+  float2 uv = local / safeCard;
+
+  // Compute organic jagged burn frontier across card space
+  float n = fbm(float2(uv.x * 4.8 + seed, uv.y * 4.0 + seed * 0.7));
+  float micro = valueNoise(float2(uv.x * 16.0 - time * 1.4 + seed, uv.y * 12.0 + time * 1.7));
   float centeredX = abs(uv.x - 0.5) * 2.0;
   float ignitionLag = centeredX * centeredX * 0.20;
-
-  float burnLine = (1.0 - uv.y) + ignitionLag + (n - 0.5) * 0.34 + (micro - 0.5) * 0.05;
+  float burnLine = (1.0 - uv.y) + ignitionLag + (n - 0.5) * 0.34 + (micro - 0.5) * 0.045;
   float burnFront = mix(-0.22, 1.58, progress);
   float d = burnLine - burnFront;
 
-  // Fully consumed area is 100% transparent
-  if (d <= 0.0) {
-    return half4(0.0);
+  // 1) Evaluate unburned card pixels (strictly rounded-rect masked)
+  float boxDist = sdRoundedBox(local - safeCard * 0.5, safeCard * 0.5, cornerRadius);
+  float insideCard = 1.0 - smoothstep(-0.6, 0.6, boxDist);
+
+  float3 cardRgb = float3(0.0);
+  float cardA = 0.0;
+  if (insideCard > 0.002 && d > 0.0) {
+    half4 src = contents.eval(fragCoord);
+    if (src.a > 0.01) {
+      float3 baseRgb = clamp(float3(src.rgb) / max(float(src.a), 0.01), 0.0, 1.0);
+      float activeBurn = smoothstep(0.0, 0.05, progress);
+
+      // Narrow warm scorch right behind the glowing lip
+      float scorchT = smoothstep(0.040, 0.125, d);
+      float3 charRgb = float3(0.08, 0.032, 0.020);
+      cardRgb = mix(charRgb, baseRgb, mix(1.0, scorchT, activeBurn));
+
+      // Glowing ember rim along the charred edge
+      float rimCrimson = (1.0 - smoothstep(0.016, 0.062, d)) * activeBurn;
+      float rimHot = (1.0 - smoothstep(0.0, 0.024, d)) * activeBurn;
+      cardRgb = mix(cardRgb, float3(0.75, 0.11, 0.02), clamp(rimCrimson * 0.90, 0.0, 1.0));
+      cardRgb = mix(cardRgb, float3(1.0, 0.64, 0.14), clamp(rimHot * 0.95, 0.0, 1.0));
+
+      float edgeFade = smoothstep(0.0, 0.012, d);
+      cardA = float(src.a) * insideCard * edgeFade;
+    }
   }
 
-  half4 src = contents.eval(clamp(fragCoord, float2(0.0), safeRes - float2(1.0)));
-  if (src.a <= 0.01) {
+  // 2) Volumetric domain-warped fluid fire sheet rising upward off the exact burn contour
+  float flameEnv = smoothstep(0.0, 0.08, progress) * (1.0 - smoothstep(0.84, 0.99, progress));
+  // Horizontal window fades smoothly just outside card sides so flames never clip sharply
+  float sideMask = smoothstep(-0.08, 0.04, uv.x) * (1.0 - smoothstep(0.96, 1.08, uv.x));
+
+  // Domain-warped turbulence scrolling rapidly upward like real heated air
+  float2 flowBase = float2(uv.x * 5.6 + seed * 0.9, uv.y * 3.4 + time * 2.1);
+  float warpX = fbm(flowBase + float2(0.0, 1.7)) - 0.5;
+  float warpY = fbm(flowBase + float2(4.3, -time * 0.9)) - 0.5;
+  float2 turbUv = float2(uv.x * 7.2 + warpX * 1.45, uv.y * 3.6 + time * 3.3 + warpY * 0.8);
+  float flameNoise = fbm(turbUv + float2(seed * 1.3, 0.0));
+  float lickNoise = fbm(float2(uv.x * 11.0 - warpX * 1.8, uv.y * 4.8 + time * 4.4));
+
+  // Flame sits tightly around d=0 and licks UPWARD (d > 0, smaller uv.y) into open air above card
+  float flameReach = mix(0.18, 0.56, clamp(flameNoise * 0.85 + lickNoise * 0.35, 0.0, 1.0));
+  float verticalShape = smoothstep(-0.065, 0.015, d) * (1.0 - smoothstep(0.010, flameReach, d));
+  float densityRaw = verticalShape * (flameNoise * 0.72 + lickNoise * 0.56) * sideMask * flameEnv;
+  float flameHeat = clamp((densityRaw - 0.14) * 1.65, 0.0, 1.0);
+  float flameA = clamp(smoothstep(0.02, 0.42, flameHeat) * 0.96, 0.0, 1.0);
+
+  // Taper slightly cooler at extreme top wisps, hotter right on the burning edge
+  float edgeBoost = (1.0 - smoothstep(0.0, 0.055, abs(d))) * sideMask * flameEnv;
+  float finalHeat = clamp(flameHeat * 0.88 + edgeBoost * 0.42, 0.0, 1.0);
+  float3 flameRgb = blackbodyFire(finalHeat);
+
+  // Premultiplied source-over composition: glowing fluid fire naturally rides OVER the card & empty air
+  float outA = flameA + cardA * (1.0 - flameA);
+  if (outA <= 0.002) {
     return half4(0.0);
   }
-
-  float3 baseRgb = clamp(float3(src.rgb) / max(float(src.a), 0.01), 0.0, 1.0);
-  float activeBurn = smoothstep(0.0, 0.06, progress);
-  float flicker = 0.88 + 0.18 * sin(time * 20.0 + uv.x * 16.0 + micro * 5.0);
-
-  // Narrow charred scorch darkening right behind the ember lip
-  float scorchT = smoothstep(0.042, 0.115, d);
-  float3 charRgb = float3(0.08, 0.035, 0.025);
-  float3 col = mix(charRgb, baseRgb, mix(1.0, scorchT, activeBurn));
-
-  // Crisp glowing ember rim (crimson -> blazing orange -> gold -> warm white lip)
-  float crimsonBand = (1.0 - smoothstep(0.018, 0.060, d)) * activeBurn;
-  float orangeBand = (1.0 - smoothstep(0.006, 0.034, d)) * activeBurn;
-  float coreBand = (1.0 - smoothstep(0.0, 0.014, d)) * activeBurn;
-
-  float3 crimson = float3(0.68, 0.10, 0.03);
-  float3 orange = float3(0.98, 0.35, 0.06);
-  float3 gold = float3(1.0, 0.78, 0.28);
-  float3 whiteHot = float3(1.0, 0.96, 0.82);
-
-  col = mix(col, crimson, clamp(crimsonBand * 0.92, 0.0, 1.0));
-  col = mix(col, orange, clamp(orangeBand * flicker, 0.0, 1.0));
-  col = mix(col, mix(gold, whiteHot, 1.0 - smoothstep(0.0, 0.007, d)), clamp(coreBand * flicker, 0.0, 1.0));
-
-  float edgeAlpha = smoothstep(0.0, 0.010, d);
-  float outA = float(src.a) * cornerAlpha * edgeAlpha;
-  return half4(half3(clamp(col, 0.0, 1.0) * outA), half(outA));
+  float3 outPremul = flameRgb * flameA + (cardRgb * cardA) * (1.0 - flameA);
+  return half4(half3(clamp(outPremul, 0.0, 1.0)), half(outA));
 }
 """
 
-private data class BurnParticle(
+private data class EmberFleck(
   var x: Float,
   var y: Float,
   var vx: Float,
   var vy: Float,
-  var sizePx: Float,
+  var lengthPx: Float,
   var life: Float,
   var maxLife: Float,
   var flickerSeed: Float,
@@ -176,9 +213,9 @@ private data class BurnParticle(
 )
 
 private fun hash21Kt(px: Float, py: Float): Float {
-  var fx = (px * 123.34f).let { it - floor(it) }
-  var fy = (py * 456.21f).let { it - floor(it) }
-  val d = fx * (fx + 45.32f) + fy * (fy + 45.32f)
+  var fx = (px * 127.1f).let { it - floor(it) }
+  var fy = (py * 311.7f).let { it - floor(it) }
+  val d = fx * (fx + 34.53f) + fy * (fy + 34.53f)
   fx += d
   fy += d
   val prod = fx * fy
@@ -203,27 +240,23 @@ private fun fbmKt(px: Float, py: Float): Float {
   var x = px
   var y = py
   var v = 0f
-  var amp = 0.5f
+  var amp = 0.52f
   repeat(4) {
     v += amp * valueNoiseKt(x, y)
-    x = x * 2.03f + 17.1f
-    y = y * 2.03f + 31.7f
-    amp *= 0.5f
+    x = x * 2.04f + 13.7f
+    y = y * 2.04f + 29.3f
+    amp *= 0.49f
   }
   return v
 }
 
-/**
- * Matches the AGSL burn-front height curve so soft ember glows and rising ash/sparks burst
- * directly off the jagged glowing card edge with zero detached lines or spikes.
- */
 private fun burnContourNormalizedY(u: Float, progress: Float, seed: Float): Float {
   val burnFront = lerp(-0.22f, 1.58f, progress)
   val centeredX = abs(u - 0.5f) * 2f
   val ignitionLag = centeredX * centeredX * 0.20f
   var y = (1f - (burnFront - ignitionLag)).coerceIn(-0.15f, 1.15f)
   repeat(2) {
-    val n = fbmKt(u * 5.0f + seed, y * 4.2f + seed * 0.7f)
+    val n = fbmKt(u * 4.8f + seed, y * 4.0f + seed * 0.7f)
     y = 1f - (burnFront - ignitionLag - (n - 0.5f) * 0.34f)
   }
   return y
@@ -231,8 +264,10 @@ private fun burnContourNormalizedY(u: Float, progress: Float, seed: Float): Floa
 
 /**
  * Transparent full-screen burn disintegration overlay for card deletion.
- * Leaves the live Deck background completely transparent and untouched — only the card itself
- * burns away from bottom-center upward into soft glowing embers and drifting ash.
+ * - Android 13+ (API 33+): GPU-native volumetric domain-warped fBm shader fire rising cleanly
+ *   above the card into open transparent air, with zero dark box, zero dots, zero WebView bloat.
+ * - Android 9–12 & Preview: Organic continuous layered flame-ribbon wave (no polka dots!) plus
+ *   fine rising spark flecks and ash flakes.
  */
 @Composable
 fun CardBurnDisintegrationOverlay(
@@ -248,15 +283,15 @@ fun CardBurnDisintegrationOverlay(
   val seed = remember(card.id) { (card.id.hashCode() and 0x7FFF) / 100f + 1.37f }
 
   val burnProgress = remember(card.id) { Animatable(previewProgress ?: 0f) }
-  var elapsedSec by remember(card.id) { mutableFloatStateOf(if (previewProgress != null) 0.7f else 0f) }
+  var elapsedSec by remember(card.id) { mutableFloatStateOf(if (previewProgress != null) 0.9f else 0f) }
 
-  val particles = remember(card.id) { ArrayList<BurnParticle>(170) }
+  val flecks = remember(card.id) { ArrayList<EmberFleck>(140) }
   val rng = remember(card.id) { Random(card.id.hashCode()) }
 
   val burnShader =
     remember(card.id) {
       if (previewProgress == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        runCatching { RuntimeShader(CARD_BURN_AGSL) }.getOrNull()
+        runCatching { RuntimeShader(VOLUMETRIC_BURN_AGSL) }.getOrNull()
       } else {
         null
       }
@@ -278,16 +313,16 @@ fun CardBurnDisintegrationOverlay(
             lastNanos = now
             elapsedSec = (now - startNanos) / 1_000_000_000f
 
-            val it = particles.iterator()
+            val it = flecks.iterator()
             while (it.hasNext()) {
               val p = it.next()
               p.life += dt
               if (p.life >= p.maxLife) {
                 it.remove()
               } else {
-                val swirl = sin(elapsedSec * 5.0f + p.flickerSeed) * (if (p.isAsh) 34f else 22f)
+                val swirl = sin(elapsedSec * 6.5f + p.flickerSeed) * (if (p.isAsh) 34f else 48f)
                 p.vx += swirl * dt
-                p.vy -= (if (p.isAsh) 20f else 54f) * dt
+                p.vy -= (if (p.isAsh) 18f else 72f) * dt
                 p.x += p.vx * dt
                 p.y += p.vy * dt
               }
@@ -296,22 +331,20 @@ fun CardBurnDisintegrationOverlay(
         }
       }
 
-    // Brief beat so the user sees the card in place before ignition
     delay(70L)
     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
     launch {
-      delay(440L)
-      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
       delay(460L)
+      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+      delay(480L)
       haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
     burnProgress.animateTo(
       targetValue = 1f,
-      animationSpec = tween(durationMillis = 1480, easing = CubicBezierEasing(0.26f, 0.04f, 0.56f, 1f)),
+      animationSpec = tween(durationMillis = 1520, easing = CubicBezierEasing(0.25f, 0.04f, 0.56f, 1f)),
     )
 
-    // Let final embers drift upward and disappear cleanly
-    delay(460L)
+    delay(420L)
     clockJob.cancel()
     onFinished()
   }
@@ -346,11 +379,15 @@ fun CardBurnDisintegrationOverlay(
         origin + (stackHeightForLayout - deckCardHeightDp)
       }
 
+    val extraSideDp = 24f
+    val extraTopDp = 96f
+    val extraBottomDp = 24f
+    val extraSidePx = with(density) { extraSideDp.dp.toPx() }
+    val extraTopPx = with(density) { extraTopDp.dp.toPx() }
     val cardWidthPx = with(density) { deckCardWidthDp.dp.toPx() }
     val cardHeightPx = with(density) { deckCardHeightDp.dp.toPx() }
     val cornerRadiusPx = with(density) { 16.dp.toPx() }
 
-    // Stay pinned strictly at the card's exact deck position — no floating dark slab or awkward jump
     val centerX = startRect?.exactCenterX()?.takeIf { it > 1f } ?: (viewportWPx / 2f)
     val centerY =
       startRect?.exactCenterY()?.takeIf { it > 1f }
@@ -361,49 +398,46 @@ fun CardBurnDisintegrationOverlay(
     val progress = burnProgress.value
     val t = elapsedSec
 
-    // Seed static sample embers when rendered inside Compose Preview
-    if (previewProgress != null && particles.isEmpty()) {
-      val previewRng = Random(42)
-      repeat(42) {
-        val u = previewRng.nextFloat() * 0.92f + 0.04f
+    // Seed delicate micro spark streaks in Preview
+    if (previewProgress != null && flecks.isEmpty()) {
+      val prng = Random(19)
+      repeat(26) {
+        val u = prng.nextFloat() * 0.90f + 0.05f
         val ny = burnContourNormalizedY(u, progress, seed).coerceIn(0f, 1f)
-        val isAsh = previewRng.nextFloat() < 0.3f
-        particles.add(
-          BurnParticle(
-            x = topLeftX + u * cardWidthPx + (previewRng.nextFloat() - 0.5f) * 20f,
-            y = topLeftY + ny * cardHeightPx - previewRng.nextFloat() * with(density) { 52.dp.toPx() },
-            vx = 0f,
-            vy = 0f,
-            sizePx = with(density) { (if (isAsh) 2.2f else 1.8f + previewRng.nextFloat() * 2.0f).dp.toPx() },
-            life = previewRng.nextFloat() * 0.55f,
+        val isAsh = prng.nextFloat() < 0.35f
+        flecks.add(
+          EmberFleck(
+            x = topLeftX + u * cardWidthPx + (prng.nextFloat() - 0.5f) * 16f,
+            y = topLeftY + ny * cardHeightPx - with(density) { (10f + prng.nextFloat() * 58f).dp.toPx() },
+            vx = (prng.nextFloat() - 0.5f) * 28f,
+            vy = -(40f + prng.nextFloat() * 60f),
+            lengthPx = with(density) { (if (isAsh) 2.5f else 4f + prng.nextFloat() * 5f).dp.toPx() },
+            life = prng.nextFloat() * 0.5f,
             maxLife = 1f,
-            flickerSeed = previewRng.nextFloat() * 10f,
+            flickerSeed = prng.nextFloat() * 10f,
             isAsh = isAsh,
           ),
         )
       }
     }
 
-    // Spawn sparks & ash continuously directly along the live burn contour
+    // Spawn fine rising spark streaks (not chunky dots!) along the active fire crest
     LaunchedEffect((t * 60f).toInt(), progress) {
-      if (previewProgress == null && progress in 0.04f..0.93f && particles.size < 165) {
-        val burstCount = if (progress in 0.14f..0.82f) 5 else 3
-        repeat(burstCount) {
-          val u = rng.nextFloat() * 0.96f + 0.02f
+      if (previewProgress == null && progress in 0.05f..0.90f && flecks.size < 120) {
+        repeat(3) {
+          val u = rng.nextFloat() * 0.94f + 0.03f
           val ny = burnContourNormalizedY(u, progress, seed)
           if (ny in -0.02f..1.03f) {
-            val sx = topLeftX + u * cardWidthPx
-            val sy = topLeftY + ny.coerceIn(0f, 1f) * cardHeightPx
-            val isAsh = rng.nextFloat() < 0.30f
-            particles.add(
-              BurnParticle(
-                x = sx + (rng.nextFloat() - 0.5f) * 8f,
-                y = sy + (rng.nextFloat() - 0.5f) * 5f,
-                vx = (rng.nextFloat() - 0.5f) * (if (isAsh) 42f else 54f),
-                vy = -(48f + rng.nextFloat() * (if (isAsh) 64f else 120f)),
-                sizePx = with(density) { (if (isAsh) 1.5f + rng.nextFloat() * 2.1f else 1.2f + rng.nextFloat() * 2.2f).dp.toPx() },
+            val isAsh = rng.nextFloat() < 0.32f
+            flecks.add(
+              EmberFleck(
+                x = topLeftX + u * cardWidthPx + (rng.nextFloat() - 0.5f) * 6f,
+                y = topLeftY + ny.coerceIn(0f, 1f) * cardHeightPx - with(density) { rng.nextFloat().dp.toPx() * 8f },
+                vx = (rng.nextFloat() - 0.5f) * (if (isAsh) 46f else 62f),
+                vy = -(64f + rng.nextFloat() * (if (isAsh) 70f else 155f)),
+                lengthPx = with(density) { (if (isAsh) 2.0f + rng.nextFloat() * 2.2f else 3.5f + rng.nextFloat() * 5.5f).dp.toPx() },
                 life = 0f,
-                maxLife = if (isAsh) 0.9f + rng.nextFloat() * 0.7f else 0.42f + rng.nextFloat() * 0.65f,
+                maxLife = if (isAsh) 0.9f + rng.nextFloat() * 0.7f else 0.38f + rng.nextFloat() * 0.52f,
                 flickerSeed = rng.nextFloat() * 100f,
                 isAsh = isAsh,
               ),
@@ -413,208 +447,208 @@ fun CardBurnDisintegrationOverlay(
       }
     }
 
-    // Check whether any unburned card pixels remain before rendering the card layer
-    val hasRemainingCard =
-      remember(progress, seed) {
-        if (progress >= 0.96f) false
-        else {
-          var anyVisible = false
-          for (i in 0..16) {
-            if (burnContourNormalizedY(i / 16f, progress, seed) > 0.004f) {
-              anyVisible = true
-              break
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && burnShader != null && progress < 0.995f) {
+      // Single-pass GPU volumetric domain-warped shader fire with extended headroom above the card
+      Box(
+        modifier =
+          Modifier
+            .offset {
+              IntOffset(
+                (topLeftX - extraSidePx).roundToInt(),
+                (topLeftY - extraTopPx).roundToInt(),
+              )
             }
-          }
-          anyVisible
-        }
+            .size(
+              width = (deckCardWidthDp + extraSideDp * 2f).dp,
+              height = (deckCardHeightDp + extraTopDp + extraBottomDp).dp,
+            )
+            .graphicsLayer {
+              burnShader.setFloatUniform("cardOffset", extraSidePx, extraTopPx)
+              burnShader.setFloatUniform("cardSize", cardWidthPx, cardHeightPx)
+              burnShader.setFloatUniform("cornerRadius", cornerRadiusPx)
+              burnShader.setFloatUniform("progress", progress)
+              burnShader.setFloatUniform("time", t)
+              burnShader.setFloatUniform("seed", seed)
+              renderEffect =
+                RenderEffect.createRuntimeShaderEffect(burnShader, "contents").asComposeRenderEffect()
+            },
+      ) {
+        CardFrontFace(
+          card = card,
+          modifier =
+            Modifier
+              .padding(
+                start = extraSideDp.dp,
+                end = extraSideDp.dp,
+                top = extraTopDp.dp,
+                bottom = extraBottomDp.dp,
+              )
+              .fillMaxSize()
+              .clip(RoundedCornerShape(16.dp)),
+        )
       }
+    } else if (progress < 0.96f) {
+      // API 28–32 & Compose Preview fallback: clipped card + continuous multi-layer wavy flame curtain
+      val roundedCardPath = remember { Path() }
+      val burnMaskPath = remember { Path() }
+      val finalClipPath = remember { Path() }
+      val edgePath = remember { Path() }
+      val samples = 60
 
-    if (hasRemainingCard) {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && burnShader != null) {
-        Box(
-          modifier =
-            Modifier
-              .offset { IntOffset(topLeftX.roundToInt(), topLeftY.roundToInt()) }
-              .width(deckCardWidthDp.dp)
-              .aspectRatio(5f / 3f)
-              .graphicsLayer {
-                burnShader.setFloatUniform("resolution", cardWidthPx, cardHeightPx)
-                burnShader.setFloatUniform("cornerRadius", cornerRadiusPx)
-                burnShader.setFloatUniform("progress", progress)
-                burnShader.setFloatUniform("time", t)
-                burnShader.setFloatUniform("seed", seed)
-                renderEffect =
-                  RenderEffect.createRuntimeShaderEffect(burnShader, "contents").asComposeRenderEffect()
-              },
-        ) {
-          CardFrontFace(
-            card = card,
-            modifier =
-              Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(16.dp)),
-          )
-        }
-      } else {
-        // API 28–32 & Preview path: intersect rounded card rect with organic fractal burn path
-        val roundedCardPath = remember { Path() }
-        val burnMaskPath = remember { Path() }
-        val finalClipPath = remember { Path() }
-        val edgePath = remember { Path() }
-        val samples = 56
+      Box(
+        modifier =
+          Modifier
+            .offset { IntOffset(topLeftX.roundToInt(), topLeftY.roundToInt()) }
+            .width(deckCardWidthDp.dp)
+            .aspectRatio(5f / 3f)
+            .drawWithContent {
+              roundedCardPath.reset()
+              roundedCardPath.addRoundRect(
+                RoundRect(
+                  left = 0f,
+                  top = 0f,
+                  right = size.width,
+                  bottom = size.height,
+                  cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
+                ),
+              )
+              burnMaskPath.reset()
+              burnMaskPath.moveTo(0f, -size.height * 0.25f)
+              burnMaskPath.lineTo(size.width, -size.height * 0.25f)
+              for (i in samples downTo 0) {
+                val u = i / samples.toFloat()
+                val ny = burnContourNormalizedY(u, progress, seed).coerceIn(-0.20f, 1.15f)
+                burnMaskPath.lineTo(u * size.width, ny * size.height)
+              }
+              burnMaskPath.close()
 
-        Box(
-          modifier =
-            Modifier
-              .offset { IntOffset(topLeftX.roundToInt(), topLeftY.roundToInt()) }
-              .width(deckCardWidthDp.dp)
-              .aspectRatio(5f / 3f)
-              .drawWithContent {
-                roundedCardPath.reset()
-                roundedCardPath.addRoundRect(
-                  RoundRect(
-                    left = 0f,
-                    top = 0f,
-                    right = size.width,
-                    bottom = size.height,
-                    cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
-                  ),
-                )
-
-                burnMaskPath.reset()
-                burnMaskPath.moveTo(0f, -size.height * 0.2f)
-                burnMaskPath.lineTo(size.width, -size.height * 0.2f)
-                for (i in samples downTo 0) {
-                  val u = i / samples.toFloat()
-                  val ny = burnContourNormalizedY(u, progress, seed).coerceIn(-0.18f, 1.15f)
-                  burnMaskPath.lineTo(u * size.width, ny * size.height)
-                }
-                burnMaskPath.close()
-
-                finalClipPath.op(roundedCardPath, burnMaskPath, PathOperation.Intersect)
-
-                clipPath(finalClipPath) {
-                  this@drawWithContent.drawContent()
-                  if (progress > 0.03f) {
-                    edgePath.reset()
-                    var started = false
-                    for (i in 0..samples) {
-                      val u = i / samples.toFloat()
-                      val ny = burnContourNormalizedY(u, progress, seed)
-                      if (ny in -0.04f..1.04f) {
-                        val px = u * size.width
-                        val py = ny * size.height
-                        if (!started) {
-                          edgePath.moveTo(px, py)
-                          started = true
-                        } else {
-                          edgePath.lineTo(px, py)
-                        }
-                      } else if (started) {
-                        // Break path when contour exits top/bottom so no flat connector line draws
-                        drawPath(
-                          path = edgePath,
-                          color = Color(0xFF1F0904).copy(alpha = 0.90f),
-                          style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        )
-                        drawPath(
-                          path = edgePath,
-                          color = Color(0xFFE8460C),
-                          style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        )
-                        drawPath(
-                          path = edgePath,
-                          color = Color(0xFFFFD858),
-                          style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                        )
-                        edgePath.reset()
-                        started = false
+              finalClipPath.op(roundedCardPath, burnMaskPath, PathOperation.Intersect)
+              clipPath(finalClipPath) {
+                this@drawWithContent.drawContent()
+                if (progress > 0.03f) {
+                  edgePath.reset()
+                  var started = false
+                  for (i in 0..samples) {
+                    val u = i / samples.toFloat()
+                    val ny = burnContourNormalizedY(u, progress, seed)
+                    if (ny in -0.04f..1.04f) {
+                      val px = u * size.width
+                      val py = ny * size.height
+                      if (!started) {
+                        edgePath.moveTo(px, py)
+                        started = true
+                      } else {
+                        edgePath.lineTo(px, py)
                       }
-                    }
-                    if (started) {
-                      drawPath(
-                        path = edgePath,
-                        color = Color(0xFF1F0904).copy(alpha = 0.90f),
-                        style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                      )
-                      drawPath(
-                        path = edgePath,
-                        color = Color(0xFFE8460C),
-                        style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                      )
-                      drawPath(
-                        path = edgePath,
-                        color = Color(0xFFFFD858),
-                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
-                      )
+                    } else if (started) {
+                      drawPath(edgePath, Color(0xFF1F0904).copy(alpha = 0.88f), style = Stroke(14.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                      drawPath(edgePath, Color(0xFFE03E08), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                      edgePath.reset()
+                      started = false
                     }
                   }
+                  if (started) {
+                    drawPath(edgePath, Color(0xFF1F0904).copy(alpha = 0.88f), style = Stroke(14.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(edgePath, Color(0xFFE03E08), style = Stroke(5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                  }
                 }
-              },
-        ) {
-          CardFrontFace(
-            card = card,
-            modifier =
-              Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(16.dp)),
-          )
-        }
+              }
+            },
+      ) {
+        CardFrontFace(
+          card = card,
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .clip(RoundedCornerShape(16.dp)),
+        )
       }
-    }
 
-    // Soft organic ember puffs & rising sparks/ash hugging the exact active burn frontier (no spikes/lines)
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      if (progress in 0.03f..0.92f) {
-        val envelope = sin(((progress - 0.03f) / 0.89f).coerceIn(0f, 1f) * PI.toFloat()).coerceIn(0f, 1f)
-        val puffCount = 12
-        for (i in 0 until puffCount) {
-          val u = (i + 0.5f) / puffCount.toFloat()
-          val ny = burnContourNormalizedY(u, progress, seed)
-          if (ny in 0.0f..1.02f) {
-            val px = topLeftX + u * cardWidthPx
-            val py = topLeftY + ny * cardHeightPx
-            val pulse = 0.80f + 0.28f * sin(t * 14f + i * 1.9f)
-            val radius = with(density) { (18f + (i % 3) * 6f).dp.toPx() } * pulse * envelope
-            if (radius > 1f) {
-              drawCircle(
-                brush =
-                  Brush.radialGradient(
-                    colors =
-                      listOf(
-                        Color(0xFFFFE07A).copy(alpha = 0.42f * envelope),
-                        Color(0xFFFF6212).copy(alpha = 0.26f * envelope),
-                        Color(0xFF9E1B08).copy(alpha = 0.08f * envelope),
-                        Color.Transparent,
-                      ),
-                    center = Offset(px, py - radius * 0.22f),
-                    radius = radius,
-                  ),
-                radius = radius,
-                center = Offset(px, py - radius * 0.22f),
+      // Continuous wavy layered flame ribbons (outer crimson -> mid orange -> inner molten gold/white)
+      if (progress in 0.03f..0.93f) {
+        val env = sin(((progress - 0.03f) / 0.90f).coerceIn(0f, 1f) * PI.toFloat()).coerceIn(0f, 1f)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val layers =
+            listOf(
+              Triple(54f, 0.72f, listOf(Color.Transparent, Color(0xFFA81D06).copy(alpha = 0.55f * env), Color(0xFFE8460A).copy(alpha = 0.82f * env))),
+              Triple(36f, 0.88f, listOf(Color.Transparent, Color(0xFFFF6D0E).copy(alpha = 0.82f * env), Color(0xFFFFB52B).copy(alpha = 0.92f * env))),
+              Triple(20f, 1.0f, listOf(Color.Transparent, Color(0xFFFFDC5E).copy(alpha = 0.85f * env), Color(0xFFFFF8D8).copy(alpha = 0.96f * env))),
+            )
+          val ribbonPath = Path()
+          val segs = 54
+          layers.forEachIndexed { layerIdx, (maxHdp, freqBoost, colors) ->
+            ribbonPath.reset()
+            val phaseShift = layerIdx * 1.4f
+            var open = false
+            var minY = Float.MAX_VALUE
+            var maxY = -Float.MAX_VALUE
+            val bottomPts = ArrayList<Offset>(segs + 1)
+            for (i in 0..segs) {
+              val u = i / segs.toFloat()
+              val ny = burnContourNormalizedY(u, progress, seed)
+              if (ny in -0.02f..1.03f) {
+                val baseX = topLeftX + u * cardWidthPx
+                val baseY = topLeftY + ny.coerceIn(0f, 1f) * cardHeightPx
+                val nWave =
+                  fbmKt(u * (5.8f * freqBoost) + seed + phaseShift, t * (2.8f + layerIdx * 0.6f))
+                val edgeTaper = sin(u * PI.toFloat()).coerceIn(0.15f, 1f)
+                val h = with(density) { (maxHdp * env * edgeTaper * (0.28f + nWave * 1.25f)).dp.toPx() }
+                val tipX = baseX + sin(t * 7f + u * 14f + phaseShift) * with(density) { 4.dp.toPx() }
+                val tipY = baseY - h
+                minY = min(minY, tipY)
+                maxY = max(maxY, baseY + with(density) { 3.dp.toPx() })
+                bottomPts.add(Offset(baseX, baseY + with(density) { 3.dp.toPx() }))
+                if (!open) {
+                  ribbonPath.moveTo(tipX, tipY)
+                  open = true
+                } else {
+                  ribbonPath.lineTo(tipX, tipY)
+                }
+              }
+            }
+            if (open && bottomPts.size >= 2) {
+              for (j in bottomPts.lastIndex downTo 0) {
+                ribbonPath.lineTo(bottomPts[j].x, bottomPts[j].y)
+              }
+              ribbonPath.close()
+              drawPath(
+                path = ribbonPath,
+                brush = Brush.verticalGradient(colors = colors, startY = minY, endY = maxY),
               )
             }
           }
         }
       }
+    }
 
-      for (i in particles.indices) {
-        val p = particles[i]
+    // Crisp upward spark streaks & drifting ash flakes (drawn as fine streaks/flecks, never big dots)
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      for (i in flecks.indices) {
+        val p = flecks[i]
         val lifeRatio = (p.life / p.maxLife).coerceIn(0f, 1f)
-        val fade = (1f - lifeRatio).pow(1.35f)
-        val twinkle = if (p.isAsh) 1f else (0.60f + 0.40f * sin(t * 24f + p.flickerSeed)).coerceIn(0.25f, 1f)
-        val color =
-          when {
-            p.isAsh -> Color(0xFF2B2320).copy(alpha = fade * 0.62f)
-            lifeRatio < 0.28f -> Color(0xFFFFF5C2).copy(alpha = fade * twinkle)
-            lifeRatio < 0.62f -> Color(0xFFFF9824).copy(alpha = fade * twinkle)
-            else -> Color(0xFFC9320B).copy(alpha = fade * twinkle * 0.85f)
-          }
-        drawCircle(
-          color = color,
-          radius = p.sizePx * (if (p.isAsh) 1f else (1f - lifeRatio * 0.35f)),
-          center = Offset(p.x, p.y),
-        )
+        val fade = (1f - lifeRatio).pow(1.4f)
+        val twinkle = if (p.isAsh) 1f else (0.55f + 0.45f * sin(t * 28f + p.flickerSeed)).coerceIn(0.2f, 1f)
+        if (p.isAsh) {
+          drawCircle(
+            color = Color(0xFF2B221E).copy(alpha = fade * 0.56f),
+            radius = p.lengthPx * 0.42f,
+            center = Offset(p.x, p.y),
+          )
+        } else {
+          val color =
+            when {
+              lifeRatio < 0.28f -> Color(0xFFFFF6C7).copy(alpha = fade * twinkle)
+              lifeRatio < 0.65f -> Color(0xFFFF9B26).copy(alpha = fade * twinkle)
+              else -> Color(0xFFD6380B).copy(alpha = fade * twinkle * 0.8f)
+            }
+          drawLine(
+            color = color,
+            start = Offset(p.x, p.y),
+            end = Offset(p.x - p.vx * 0.025f, p.y + p.lengthPx),
+            strokeWidth = with(density) { 1.4.dp.toPx() },
+            cap = StrokeCap.Round,
+          )
+        }
       }
     }
   }

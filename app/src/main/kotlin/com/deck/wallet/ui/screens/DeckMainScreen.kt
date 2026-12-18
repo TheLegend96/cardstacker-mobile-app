@@ -1070,12 +1070,12 @@ private fun CardStackStage(
             ) {
               Icon(
                 imageVector = DeckIcons.PipWindow,
-                contentDescription = "Keep card on top of other apps",
+                contentDescription = "Minimize card to float over other apps",
                 tint = Color(0xFF171718),
                 modifier = Modifier.size(17.dp),
               )
               Text(
-                text = "Keep on top",
+                text = "Float over apps",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFF171718),
