@@ -67,12 +67,15 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,6 +121,7 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -153,6 +157,9 @@ fun DeckMainScreen(
   onImportBackupCards: (List<CardItem>) -> Unit = {},
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   hiddenCardId: String? = null,
+  stackCollapsed: Boolean = false,
+  stackHidden: Boolean = false,
+  suppressEmptyOnboarding: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   if (isLocked) {
@@ -193,15 +200,18 @@ fun DeckMainScreen(
         .navigationBarsPadding(),
   ) {
     if (cards.isEmpty()) {
-      OnboardingExperience(
-        hasCompletedOnboardingBefore = settings.hasCompletedOnboarding,
-        onSaveFirstCard = onSaveFirstCard,
-        onImportBackupCards = onImportBackupCards,
-        onOpenSettings = onOpenSettings,
-      )
+      if (!suppressEmptyOnboarding) {
+        OnboardingExperience(
+          hasCompletedOnboardingBefore = settings.hasCompletedOnboarding,
+          onSaveFirstCard = onSaveFirstCard,
+          onImportBackupCards = onImportBackupCards,
+          onOpenSettings = onOpenSettings,
+        )
+      }
     } else if (activeCard != null) {
       Box(modifier = Modifier.fillMaxSize()) {
         CardStackStage(
+          allCards = cards,
           cards = visibleCards,
           filter = filter,
           activeCard = activeCard,
@@ -218,6 +228,8 @@ fun DeckMainScreen(
           onOpenSettings = onOpenSettings,
           onFloatPip = { onFloatPip(activeCard) },
           hiddenCardId = hiddenCardId,
+          stackCollapsed = stackCollapsed,
+          stackHidden = stackHidden,
           onActiveCardBoundsChanged = onActiveCardBoundsChanged,
           modifier = Modifier.fillMaxSize(),
         )
@@ -240,9 +252,26 @@ fun DeckMainScreen(
   }
 }
 
+private class FilterCardFlight(
+  val card: CardItem,
+  val startYDp: Float,
+  val startScale: Float,
+  val startZ: Float,
+  val xFactor: Animatable<Float, *>,
+  val alpha: Animatable<Float, *>,
+  val rotZ: Animatable<Float, *>,
+)
+
+private class FilterCardEntry(
+  val xFactor: Animatable<Float, *>,
+  val alpha: Animatable<Float, *>,
+  val rotZ: Animatable<Float, *>,
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CardStackStage(
+  allCards: List<CardItem>,
   cards: List<CardItem>,
   filter: DeckFilter,
   activeCard: CardItem,
@@ -259,6 +288,8 @@ private fun CardStackStage(
   onOpenSettings: () -> Unit,
   onFloatPip: () -> Unit,
   hiddenCardId: String? = null,
+  stackCollapsed: Boolean = false,
+  stackHidden: Boolean = false,
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -395,6 +426,128 @@ private fun CardStackStage(
           if (done) break
         }
       }
+  }
+
+  // Collapse/fan-out progress for focused Add-card & Delete-card solo moments
+  val collapseProgress by
+    animateFloatAsState(
+      targetValue = if (stackCollapsed) 1f else 0f,
+      animationSpec =
+        if (stackCollapsed) tween(220, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f))
+        else spring(dampingRatio = 0.72f, stiffness = 200f),
+      label = "stack_collapse",
+    )
+  val stackVisibilityAlpha by
+    animateFloatAsState(
+      targetValue = if (stackHidden) 0f else 1f,
+      animationSpec = if (stackHidden) tween(140) else tween(220),
+      label = "stack_visibility",
+    )
+
+  // Per-card horizontal flight state for side-by-side filter switching (All / Credit / Debit)
+  var prevFilter by remember { mutableStateOf(filter) }
+  var prevVisibleCards by remember { mutableStateOf(cards) }
+  val lastRenderedPose = remember { mutableMapOf<String, Triple<Float, Float, Float>>() }
+  val exitingFlights = remember { mutableStateListOf<FilterCardFlight>() }
+  val enteringEntries = remember { mutableStateMapOf<String, FilterCardEntry>() }
+
+  LaunchedEffect(filter) {
+    val oldFilter = prevFilter
+    val oldCards = prevVisibleCards
+    val newCards = cards
+    prevFilter = filter
+    prevVisibleCards = newCards
+    if (oldFilter == filter) return@LaunchedEffect
+
+    val oldIds = oldCards.map { it.id }.toSet()
+    val newIds = newCards.map { it.id }.toSet()
+    val leavingCards = oldCards.filter { it.id !in newIds }
+    val arrivingCards = newCards.filter { it.id !in oldIds }
+
+    val (exitDir, enterDir) =
+      when {
+        oldFilter == DeckFilter.CREDIT && filter == DeckFilter.DEBIT -> -1f to 1f
+        oldFilter == DeckFilter.DEBIT && filter == DeckFilter.CREDIT -> 1f to -1f
+        oldFilter == DeckFilter.CREDIT && filter == DeckFilter.ALL -> -1f to -1f
+        oldFilter == DeckFilter.DEBIT && filter == DeckFilter.ALL -> -1f to 1f
+        else -> -1f to 1f
+      }
+
+    exitingFlights.clear()
+    enteringEntries.clear()
+
+    // Calm, visible horizontal fly-out for cards leaving due to filter criteria
+    leavingCards.forEachIndexed { orderIdx, card ->
+      val pose = lastRenderedPose[card.id] ?: Triple(120f, 0.92f, 600f - orderIdx * 40f)
+      val flight =
+        FilterCardFlight(
+          card = card,
+          startYDp = pose.first,
+          startScale = pose.second,
+          startZ = 950f - orderIdx * 10f,
+          xFactor = Animatable(0f),
+          alpha = Animatable(1f),
+          rotZ = Animatable(0f),
+        )
+      exitingFlights.add(flight)
+      launch {
+        delay(orderIdx * 50L)
+        launch {
+          flight.xFactor.animateTo(
+            targetValue = exitDir * 1.28f,
+            animationSpec = tween(520, easing = CubicBezierEasing(0.32f, 0f, 0.28f, 1f)),
+          )
+        }
+        launch {
+          flight.rotZ.animateTo(
+            targetValue = exitDir * 7.5f,
+            animationSpec = tween(520, easing = CubicBezierEasing(0.32f, 0f, 0.28f, 1f)),
+          )
+        }
+        launch {
+          delay(240L)
+          flight.alpha.animateTo(0f, tween(280))
+        }
+        delay(540L)
+        exitingFlights.remove(flight)
+      }
+    }
+
+    // Smooth staggered horizontal arrival from left/right for newly matching cards
+    arrivingCards.forEachIndexed { orderIdx, card ->
+      val entry =
+        FilterCardEntry(
+          xFactor = Animatable(enterDir * 1.22f),
+          alpha = Animatable(0f),
+          rotZ = Animatable(enterDir * 6.5f),
+        )
+      enteringEntries[card.id] = entry
+      launch {
+        delay(orderIdx * 55L + 95L)
+        launch { entry.alpha.animateTo(1f, tween(220)) }
+        launch {
+          entry.xFactor.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(580, easing = CubicBezierEasing(0.18f, 0.90f, 0.24f, 1f)),
+          )
+        }
+        launch {
+          entry.rotZ.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(580, easing = CubicBezierEasing(0.18f, 0.90f, 0.24f, 1f)),
+          )
+        }
+        delay(600L)
+        enteringEntries.remove(card.id)
+      }
+    }
+  }
+
+  // Keep prevVisibleCards in sync when cards are added/deleted on the same filter
+  LaunchedEffect(cards) {
+    if (prevFilter == filter) {
+      prevVisibleCards = cards
+    }
   }
 
   // Keep continuous spring synchronized when activeCard changes externally (e.g. filter/add)
@@ -652,194 +805,231 @@ private fun CardStackStage(
         )
       }
 
-      // Card stack origin container with fly-out / deal-in filter transition
-      AnimatedContent(
-        targetState = filter,
-        transitionSpec = {
-          val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-          (slideInVertically(
-            animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
-          ) { dir * (it / 3) } +
-            scaleIn(
-              initialScale = 0.90f,
-              animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
-            ) +
-            fadeIn(tween(240, delayMillis = 45)))
-            .togetherWith(
-              slideOutVertically(
-                animationSpec = tween(210, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)),
-              ) { -dir * (it / 3) } +
-                scaleOut(
-                  targetScale = 0.84f,
-                  animationSpec = tween(210),
-                ) +
-                fadeOut(tween(170)),
-            )
-        },
-        label = "filter_deck_transition",
-        modifier = Modifier.fillMaxSize(),
-      ) { _ ->
-        Box(modifier = Modifier.fillMaxSize()) {
-          Box(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .offset(y = smallDeckOrigin.dp),
-            contentAlignment = Alignment.TopCenter,
-          ) {
-        val frontIndex = DeckMotion.wrap(position.roundToInt(), cards.size)
-        val isSmallStack = cards.size in 2..3
-        val wrapBias = if (isSmallStack) 0.5f else 0.45f
-        val frontBaseY = (frontTopTarget - smallDeckOrigin) / ratio
-        val maxBackDepth = (cards.size - 1).toFloat().coerceAtLeast(1f)
-        val perspectiveDecay =
-          when {
-            cards.size <= 6 -> 0.77f
-            cards.size <= 10 -> 0.76f
-            else -> 0.74f
-          }
-        val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
-
-        cards.forEachIndexed { index, card ->
-          val depth = DeckMotion.wrapFloat(index - position + wrapBias, cards.size) - wrapBias
-          val opacity =
+      // Card stack origin container with per-card horizontal filter flights & collapse/fan-out
+      Box(
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = stackVisibilityAlpha },
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .offset(y = smallDeckOrigin.dp),
+          contentAlignment = Alignment.TopCenter,
+        ) {
+          val viewportWPx = with(density) { viewportW.dp.toPx() }
+          val frontIndex = DeckMotion.wrap(position.roundToInt(), cards.size)
+          val isSmallStack = cards.size in 2..3
+          val wrapBias = if (isSmallStack) 0.5f else 0.45f
+          val frontBaseY = (frontTopTarget - smallDeckOrigin) / ratio
+          val collapsedYDp = frontBaseY * ratio
+          val maxBackDepth = (cards.size - 1).toFloat().coerceAtLeast(1f)
+          val perspectiveDecay =
             when {
-              cards.size == 1 -> 1f
-              isSmallStack -> {
-                val exitAlpha = DeckMotion.clamp((depth + 0.5f) * 2.4f, 0f, 1f)
-                val backAlpha = DeckMotion.clamp((cards.size - 0.5f - depth) * 2.4f, 0f, 1f)
-                exitAlpha * backAlpha
-              }
-              else -> {
-                val exitAlpha = DeckMotion.clamp((depth + 0.45f) * 2.4f, 0f, 1f)
-                val backAlpha = DeckMotion.clamp((cards.size - 0.45f - depth) * 2.4f, 0f, 1f)
-                exitAlpha * backAlpha
-              }
+              cards.size <= 6 -> 0.77f
+              cards.size <= 10 -> 0.76f
+              else -> 0.74f
             }
+          val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
 
-          if (opacity > 0.005f) {
-            val yDp =
-              when {
-                cards.size == 1 -> 0f
-                isSmallStack -> DeckMotion.curve(smallPoseStops, depth) * ratio
-                depth < 0f -> {
-                  val t = (-depth).coerceIn(0f, 1f)
-                  val eased = t * (1.25f - 0.25f * t)
-                  (frontBaseY + (exit - frontBaseY) * eased) * ratio
-                }
-                depth <= maxBackDepth -> {
-                  val norm = (1f - perspectiveDecay.pow(depth)) / decayDenom
-                  frontBaseY * (1f - norm) * ratio
-                }
-                else -> -12f * (depth - maxBackDepth).coerceIn(0f, 1f) * ratio
-              }
-            val scale =
-              when {
-                cards.size == 1 -> 1f - abs(singleCardDragY.floatValue) * 0.0005f
-                isSmallStack -> DeckMotion.curve(SMALL_DECK_SCALES, depth)
-                depth < 0f -> 1f + 0.08f * (-depth).coerceIn(0f, 1f)
-                else -> 0.52f + 0.48f * 0.86f.pow(depth)
-              }
-            // Flat, undistorted cards when unflipped — subtle centered parallax only once flipped open
-            val tiltX =
-              if (cards.size == 1 && !isFlipped) {
-                (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 5f
-              } else {
-                parallaxY * 1.6f * parallaxFactor
-              }
-            val activeParallaxShiftXPx = with(density) { (parallaxX * 2.6f * parallaxFactor).dp.toPx() }
-            val activeParallaxShiftYPx = with(density) { (parallaxY * 2.0f * parallaxFactor).dp.toPx() }
-            val isFrontmost = index == frontIndex
-            val cardZ = 800f - depth * 60f
-            val rearShadowDp = (8f - depth.coerceAtLeast(0f) * 1.1f).coerceIn(1.5f, 8f).dp
-
-            if (isFrontmost) {
-              key(card.id) {
-                FlippableCard(
-                  card = card,
-                  isFlipped = isFlipped && card.id == activeCard.id,
-                  numberRevealed = isNumberRevealed,
-                  copiedField = copiedField,
-                  onToggleFlip = {
-                    if (canAcceptCardTap()) {
-                      haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                      onToggleFlip()
-                    }
-                  },
-                  onToggleReveal = onToggleReveal,
-                  onCopyNumber = onCopyNumber,
-                  onEdit = onEdit,
-                  modifier =
-                    Modifier
-                      .width(cardWidthDp.dp)
-                      .zIndex(cardZ)
-                      .graphicsLayer {
-                        translationX = activeParallaxShiftXPx
-                        translationY =
-                          (if (cards.size == 1) singleCardDragY.floatValue
-                          else with(density) { yDp.dp.toPx() }) + activeParallaxShiftYPx
-                        rotationX = tiltX
-                        rotationY = parallaxX * 1.6f * parallaxFactor
-                        scaleX = scale
-                        scaleY = scale
-                        alpha = if (card.id == hiddenCardId) 0f else opacity
-                        transformOrigin =
-                          if (isFlipped || cards.size == 1) TransformOrigin(0.5f, 0.5f)
-                          else TransformOrigin(0.5f, 0f)
-                      }
-                      .onGloballyPositioned { coords ->
-                        val bounds: Rect = coords.boundsInWindow()
-                        onActiveCardBoundsChanged(
-                          android.graphics.Rect(
-                            bounds.left.roundToInt(),
-                            bounds.top.roundToInt(),
-                            bounds.right.roundToInt(),
-                            bounds.bottom.roundToInt(),
-                          ),
-                        )
-                      },
-                )
-              }
-            } else {
+          // Exiting cards from previous filter fly smoothly out sideways from their last exact slot
+          exitingFlights.forEach { flight ->
+            key("exit_${flight.card.id}") {
               Box(
                 modifier =
                   Modifier
                     .width(cardWidthDp.dp)
                     .aspectRatio(5f / 3f)
-                    .zIndex(cardZ)
+                    .zIndex(flight.startZ)
                     .graphicsLayer {
-                      translationY = with(density) { yDp.dp.toPx() }
-                      scaleX = scale
-                      scaleY = scale
-                      alpha = opacity
-                      transformOrigin = TransformOrigin(0.5f, 0f)
+                      translationX = flight.xFactor.value * viewportWPx
+                      translationY = with(density) { flight.startYDp.dp.toPx() }
+                      rotationZ = flight.rotZ.value
+                      scaleX = flight.startScale
+                      scaleY = flight.startScale
+                      alpha = flight.alpha.value
+                      transformOrigin = TransformOrigin(0.5f, 0.5f)
                     }
                     .shadow(
-                      elevation = rearShadowDp,
+                      elevation = 8.dp,
                       shape = RoundedCornerShape(16.dp),
                       ambientColor = Color(0x18101620),
                       spotColor = Color(0x320D1522),
                     )
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(
-                      enabled = opacity > 0.02f && depth > -0.45f,
-                      interactionSource = remember { MutableInteractionSource() },
-                      indication = null,
-                    ) {
-                      if (canAcceptCardTap()) {
-                        animateTo((position + depth).roundToInt().toFloat(), 0f, flipOnArrive = true)
-                      }
-                    },
+                    .clip(RoundedCornerShape(16.dp)),
               ) {
                 CardFrontFace(
-                  card = card,
-                  receded = isFlipped,
+                  card = flight.card,
+                  receded = false,
                   modifier = Modifier.fillMaxSize(),
                 )
               }
             }
           }
-        }
+
+          cards.forEachIndexed { index, card ->
+            val depth = DeckMotion.wrapFloat(index - position + wrapBias, cards.size) - wrapBias
+            val opacity =
+              when {
+                cards.size == 1 -> 1f
+                isSmallStack -> {
+                  val exitAlpha = DeckMotion.clamp((depth + 0.5f) * 2.4f, 0f, 1f)
+                  val backAlpha = DeckMotion.clamp((cards.size - 0.5f - depth) * 2.4f, 0f, 1f)
+                  exitAlpha * backAlpha
+                }
+                else -> {
+                  val exitAlpha = DeckMotion.clamp((depth + 0.45f) * 2.4f, 0f, 1f)
+                  val backAlpha = DeckMotion.clamp((cards.size - 0.45f - depth) * 2.4f, 0f, 1f)
+                  exitAlpha * backAlpha
+                }
+              }
+
+            if (opacity > 0.005f) {
+              val baseYDp =
+                when {
+                  cards.size == 1 -> 0f
+                  isSmallStack -> DeckMotion.curve(smallPoseStops, depth) * ratio
+                  depth < 0f -> {
+                    val t = (-depth).coerceIn(0f, 1f)
+                    val eased = t * (1.25f - 0.25f * t)
+                    (frontBaseY + (exit - frontBaseY) * eased) * ratio
+                  }
+                  depth <= maxBackDepth -> {
+                    val norm = (1f - perspectiveDecay.pow(depth)) / decayDenom
+                    frontBaseY * (1f - norm) * ratio
+                  }
+                  else -> -12f * (depth - maxBackDepth).coerceIn(0f, 1f) * ratio
+                }
+              val baseScale =
+                when {
+                  cards.size == 1 -> 1f - abs(singleCardDragY.floatValue) * 0.0005f
+                  isSmallStack -> DeckMotion.curve(SMALL_DECK_SCALES, depth)
+                  depth < 0f -> 1f + 0.08f * (-depth).coerceIn(0f, 1f)
+                  else -> 0.52f + 0.48f * 0.86f.pow(depth)
+                }
+              val isFrontmost = index == frontIndex
+              val cardZ = 800f - depth * 60f
+              lastRenderedPose[card.id] = Triple(baseYDp, baseScale, cardZ)
+
+              // Tuck background cards behind front slot when collapsed for Add/Delete focus, then fan out!
+              val yDp =
+                if (isFrontmost || cards.size == 1) baseYDp
+                else lerp(baseYDp, collapsedYDp, collapseProgress)
+              val scale =
+                if (isFrontmost || cards.size == 1) baseScale
+                else lerp(baseScale, 0.92f, collapseProgress)
+              val entry = enteringEntries[card.id]
+              val entryShiftXPx = (entry?.xFactor?.value ?: 0f) * viewportWPx
+              val entryRotZ = entry?.rotZ?.value ?: 0f
+              val entryAlpha = entry?.alpha?.value ?: 1f
+              val effectiveOpacity =
+                opacity * entryAlpha * (if (isFrontmost) 1f else (1f - collapseProgress).coerceIn(0f, 1f))
+
+              // Flat, undistorted cards when unflipped — subtle centered parallax only once flipped open
+              val tiltX =
+                if (cards.size == 1 && !isFlipped) {
+                  (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 5f
+                } else {
+                  parallaxY * 1.6f * parallaxFactor
+                }
+              val activeParallaxShiftXPx = with(density) { (parallaxX * 2.6f * parallaxFactor).dp.toPx() }
+              val activeParallaxShiftYPx = with(density) { (parallaxY * 2.0f * parallaxFactor).dp.toPx() }
+              val rearShadowDp = (8f - depth.coerceAtLeast(0f) * 1.1f).coerceIn(1.5f, 8f).dp
+
+              if (isFrontmost) {
+                key(card.id) {
+                  FlippableCard(
+                    card = card,
+                    isFlipped = isFlipped && card.id == activeCard.id,
+                    numberRevealed = isNumberRevealed,
+                    copiedField = copiedField,
+                    onToggleFlip = {
+                      if (canAcceptCardTap()) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onToggleFlip()
+                      }
+                    },
+                    onToggleReveal = onToggleReveal,
+                    onCopyNumber = onCopyNumber,
+                    onEdit = onEdit,
+                    modifier =
+                      Modifier
+                        .width(cardWidthDp.dp)
+                        .zIndex(cardZ)
+                        .graphicsLayer {
+                          translationX = activeParallaxShiftXPx + entryShiftXPx
+                          translationY =
+                            (if (cards.size == 1) singleCardDragY.floatValue
+                            else with(density) { yDp.dp.toPx() }) + activeParallaxShiftYPx
+                          rotationX = tiltX
+                          rotationY = parallaxX * 1.6f * parallaxFactor
+                          rotationZ = entryRotZ
+                          scaleX = scale
+                          scaleY = scale
+                          alpha = if (card.id == hiddenCardId) 0f else effectiveOpacity
+                          transformOrigin =
+                            if (isFlipped || cards.size == 1) TransformOrigin(0.5f, 0.5f)
+                            else TransformOrigin(0.5f, 0f)
+                        }
+                        .onGloballyPositioned { coords ->
+                          val bounds: Rect = coords.boundsInWindow()
+                          onActiveCardBoundsChanged(
+                            android.graphics.Rect(
+                              bounds.left.roundToInt(),
+                              bounds.top.roundToInt(),
+                              bounds.right.roundToInt(),
+                              bounds.bottom.roundToInt(),
+                            ),
+                          )
+                        },
+                  )
+                }
+              } else {
+                key(card.id) {
+                  Box(
+                    modifier =
+                      Modifier
+                        .width(cardWidthDp.dp)
+                        .aspectRatio(5f / 3f)
+                        .zIndex(cardZ)
+                        .graphicsLayer {
+                          translationX = entryShiftXPx
+                          translationY = with(density) { yDp.dp.toPx() }
+                          rotationZ = entryRotZ
+                          scaleX = scale
+                          scaleY = scale
+                          alpha = effectiveOpacity
+                          transformOrigin = TransformOrigin(0.5f, 0f)
+                        }
+                        .shadow(
+                          elevation = rearShadowDp,
+                          shape = RoundedCornerShape(16.dp),
+                          ambientColor = Color(0x18101620),
+                          spotColor = Color(0x320D1522),
+                        )
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(
+                          enabled = effectiveOpacity > 0.02f && depth > -0.45f && !stackCollapsed && !stackHidden,
+                          interactionSource = remember { MutableInteractionSource() },
+                          indication = null,
+                        ) {
+                          if (canAcceptCardTap()) {
+                            animateTo((position + depth).roundToInt().toFloat(), 0f, flipOnArrive = true)
+                          }
+                        },
+                  ) {
+                    CardFrontFace(
+                      card = card,
+                      receded = isFlipped,
+                      modifier = Modifier.fillMaxSize(),
+                    )
+                  }
+                }
+              }
+            }
+          }
         }
         // Contextual PiP button anchored right below the flipped front card (outside smallDeckOrigin offset)
         val frontCardOffsetTopDp =
@@ -855,7 +1045,7 @@ private fun CardStackStage(
           contentAlignment = Alignment.TopCenter,
         ) {
           AnimatedVisibility(
-            visible = isFlipped,
+            visible = isFlipped && !stackCollapsed && !stackHidden,
             enter =
               fadeIn(tween(200)) +
                 scaleIn(initialScale = 0.86f, animationSpec = spring(dampingRatio = 0.75f, stiffness = 440f)),
@@ -896,7 +1086,6 @@ private fun CardStackStage(
       }
     }
   }
-}
 }
 
 @Composable

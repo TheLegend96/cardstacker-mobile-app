@@ -504,6 +504,8 @@ fun CardBurnMidPreview() {
         onToggleViewMode = {},
         onOpenSettings = {},
         onActiveCardBoundsChanged = {},
+        stackCollapsed = true,
+        stackHidden = true,
       )
       com.deck.wallet.ui.components.CardBurnDisintegrationOverlay(
         card = previewCards.first(),

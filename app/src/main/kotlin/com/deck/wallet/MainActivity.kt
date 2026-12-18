@@ -79,6 +79,8 @@ class MainActivity : FragmentActivity() {
       var celebratingCard by remember { mutableStateOf<CardAddedTransition?>(null) }
       var burningCard by remember { mutableStateOf<CardAddedTransition?>(null) }
       var hiddenCardId by remember { mutableStateOf<String?>(null) }
+      var stackCollapsed by remember { mutableStateOf(false) }
+      var stackHidden by remember { mutableStateOf(false) }
 
       val activeCard = state.activeCard
       val autoEnterPip =
@@ -292,6 +294,9 @@ class MainActivity : FragmentActivity() {
             onImportBackupCards = viewModel::importCards,
             onActiveCardBoundsChanged = { rect -> activeCardBounds = rect },
             hiddenCardId = hiddenCardId,
+            stackCollapsed = stackCollapsed,
+            stackHidden = stackHidden,
+            suppressEmptyOnboarding = burningCard != null,
           )
 
           when (val sheet = activeSheet) {
@@ -307,6 +312,8 @@ class MainActivity : FragmentActivity() {
                 },
                 onSaveNewWithCelebration = { card, startRect ->
                   hiddenCardId = card.id
+                  stackCollapsed = true
+                  stackHidden = false
                   viewModel.saveCard(card)
                   celebratingCard = CardAddedTransition(card = card, startRect = startRect)
                   activeSheet = null
@@ -324,6 +331,8 @@ class MainActivity : FragmentActivity() {
                 },
                 onDelete = { card ->
                   burningCard = CardAddedTransition(card = card, startRect = activeCardBounds)
+                  stackCollapsed = true
+                  stackHidden = true
                   activeSheet = null
                   viewModel.deleteCard(card)
                 },
@@ -348,9 +357,13 @@ class MainActivity : FragmentActivity() {
               startRect = transition.startRect,
               targetRect = activeCardBounds,
               totalCardsCount = state.visibleCards.size.coerceAtLeast(1),
-              onTouchdownReveal = { hiddenCardId = null },
+              onTouchdownReveal = {
+                hiddenCardId = null
+                stackCollapsed = false
+              },
               onFinished = {
                 hiddenCardId = null
+                stackCollapsed = false
                 celebratingCard = null
               },
             )
@@ -361,7 +374,11 @@ class MainActivity : FragmentActivity() {
               card = transition.card,
               startRect = transition.startRect,
               totalCardsCount = (state.visibleCards.size + 1).coerceAtLeast(1),
-              onFinished = { burningCard = null },
+              onFinished = {
+                burningCard = null
+                stackHidden = false
+                stackCollapsed = false
+              },
             )
           }
         }
