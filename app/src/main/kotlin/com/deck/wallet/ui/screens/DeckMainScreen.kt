@@ -396,7 +396,7 @@ private fun CardStackStage(
     // Sacred top logo safe zone so even 10-20+ stacked cards never crowd or touch the Flame icon
     val logoHeightDp = if (viewportH <= 560f) 56f else 72f
     val logoTopBaseDp = if (viewportH <= 560f) 10f else 22f
-    val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 20f
+    val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 16f
     // Lift the stack and selected card ~120px (~44dp) higher so it sits comfortably above the thumb dock
     // and leaves clean breathing room below the flipped card for the PiP button
     val bottomDockReserve = if (viewportH <= 480f) 116f else 152f
@@ -409,12 +409,12 @@ private fun CardStackStage(
     val stackHeightForLayout =
       when (cards.size) {
         1 -> cardHeightDp
-        2 -> cardHeightDp + min(48f, maxSpreadDp * 0.36f)
-        3 -> cardHeightDp + min(84f, maxSpreadDp * 0.56f)
-        else -> cardHeightDp + min(maxSpreadDp, max(92f, cardHeightDp * 0.88f))
+        2 -> cardHeightDp + min(54f, maxSpreadDp * 0.38f)
+        3 -> cardHeightDp + min(96f, maxSpreadDp * 0.58f)
+        else -> cardHeightDp + min(maxSpreadDp, max(120f, cardHeightDp * 1.14f))
       }
     val smallDeckOrigin =
-      (logoSafeBottomDp + (available - stackHeightForLayout) * 0.42f)
+      (logoSafeBottomDp + (available - stackHeightForLayout) * 0.22f)
         .coerceAtLeast(logoSafeBottomDp)
     val frontTopTarget = smallDeckOrigin + (stackHeightForLayout - cardHeightDp)
     val exit = (viewportH - smallDeckOrigin) / ratio + 36f
@@ -636,9 +636,9 @@ private fun CardStackStage(
         val maxBackDepth = (cards.size - 1).toFloat().coerceAtLeast(1f)
         val perspectiveDecay =
           when {
-            cards.size <= 6 -> 0.68f
-            cards.size <= 10 -> 0.65f
-            else -> 0.62f
+            cards.size <= 6 -> 0.77f
+            cards.size <= 10 -> 0.76f
+            else -> 0.74f
           }
         val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
 
