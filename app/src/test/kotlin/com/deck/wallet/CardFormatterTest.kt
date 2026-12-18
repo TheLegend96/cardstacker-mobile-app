@@ -1,7 +1,9 @@
 package com.deck.wallet
 
 import androidx.compose.ui.text.AnnotatedString
+import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
+import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.ui.components.cardNumberVisualTransformation
 import com.deck.wallet.ui.components.expiryVisualTransformation
@@ -78,6 +80,17 @@ class CardFormatterTest {
     assertEquals("4532891044216993", draft.number)
     assertEquals("08/29", draft.expiry)
     assertEquals("PRUTHVIRAJ MANE", draft.holderName)
+    assertEquals("HDFC Bank", draft.nickname)
+  }
+
+  @Test
+  fun matchFinishFromRgbSamples_detectsCardColorsAndIndianBrands() {
+    assertEquals(CardFinish.COPPER, CardFormatter.matchFinishFromRgbSamples(List(20) { 0xFFD85C27.toInt() }))
+    assertEquals(CardFinish.EMERALD, CardFormatter.matchFinishFromRgbSamples(List(20) { 0xFF0E5A3E.toInt() }))
+    assertEquals(CardFinish.NAVY_PRISM, CardFormatter.matchFinishFromRgbSamples(List(20) { 0xFF0B1F3A.toInt() }))
+    assertEquals(CardFinish.SANDSTONE, CardFormatter.matchFinishFromRgbSamples(List(20) { 0xFFD9D2C7.toInt() }))
+    assertEquals(CardFinish.GOLD, CardFormatter.matchFinishFromRgbSamples(List(20) { 0xFF141414.toInt() }, "HDFC REGALIA GOLD"))
+    assertEquals(CardKind.CREDIT, CardFormatter.parseCardOcrText("SWIGGY HDFC CREDIT CARD\n4111 1111 1111 1111").detectedKind)
   }
 
   @Test

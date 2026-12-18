@@ -58,22 +58,28 @@ class DeckUiTest {
       )
     }
 
-    val inputs = composeTestRule.onAllNodes(hasSetTextAction())
-    inputs[0].performScrollTo().performClick()
+    // Step 0: Card number
+    val step0Inputs = composeTestRule.onAllNodes(hasSetTextAction())
+    step0Inputs[0].performScrollTo().performClick()
     "4532891044216995".forEach { ch ->
-      inputs[0].performTextInput(ch.toString())
+      step0Inputs[0].performTextInput(ch.toString())
     }
+    composeTestRule.onNodeWithText("Next").performScrollTo().performClick()
 
-    inputs[1].performScrollTo().performClick()
+    // Step 1: Expiry & CVV
+    val step1Inputs = composeTestRule.onAllNodes(hasSetTextAction())
+    step1Inputs[0].performScrollTo().performClick()
     "1027".forEach { ch ->
-      inputs[1].performTextInput(ch.toString())
+      step1Inputs[0].performTextInput(ch.toString())
     }
+    composeTestRule.onNodeWithText("Next").performScrollTo().performClick()
 
-    inputs[3].performScrollTo().performClick()
-    inputs[3].performTextInput("Pruthviraj Mane")
-
-    inputs[4].performScrollTo().performClick()
-    inputs[4].performTextInput("HDFC Test")
+    // Step 2: Cardholder & Card name
+    val step2Inputs = composeTestRule.onAllNodes(hasSetTextAction())
+    step2Inputs[0].performScrollTo().performClick()
+    step2Inputs[0].performTextInput("Pruthviraj Mane")
+    step2Inputs[1].performScrollTo().performClick()
+    step2Inputs[1].performTextInput("HDFC Test")
 
     composeTestRule.onNodeWithText("Add to wallet").performScrollTo().performClick()
 

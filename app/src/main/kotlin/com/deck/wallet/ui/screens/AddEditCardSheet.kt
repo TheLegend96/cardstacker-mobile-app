@@ -17,6 +17,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -55,6 +57,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,7 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -93,6 +95,7 @@ import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.ScannedCardDraft
 import com.deck.wallet.ocr.CardOcrHelper
 import com.deck.wallet.ui.components.CardFrontFace
+import com.deck.wallet.ui.components.FlippableCard
 import com.deck.wallet.ui.components.cardNumberVisualTransformation
 import com.deck.wallet.ui.components.expiryVisualTransformation
 import com.deck.wallet.ui.theme.DeckIcons
@@ -156,6 +159,10 @@ fun AddEditCardContent(
   val scope = rememberCoroutineScope()
 
   var isScanMode by remember { mutableStateOf(startInScanMode && existingCard == null) }
+  var isPostScanReview by remember { mutableStateOf(false) }
+  var showSwatchesInReview by remember { mutableStateOf(false) }
+  var activeStep by remember { mutableIntStateOf(0) } // 0: Number, 1: Dates & CVV, 2: Name
+
   var nickname by remember { mutableStateOf(existingCard?.nickname.orEmpty()) }
   var kind by remember { mutableStateOf(existingCard?.kind ?: defaultKind) }
   var rawDigits by remember { mutableStateOf(existingCard?.digitsOnly.orEmpty()) }
@@ -167,10 +174,10 @@ fun AddEditCardContent(
   var scanBusy by remember { mutableStateOf(false) }
   var scanStatusText by remember { mutableStateOf("Reading card…") }
   var scanErrorText by remember { mutableStateOf<String?>(null) }
-  var scanNotice by remember { mutableStateOf<String?>(null) }
   var liveHintText by remember { mutableStateOf("Point camera at your card") }
   var validationError by remember { mutableStateOf<String?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
+  var previewFlipped by remember { mutableStateOf(false) }
 
   var hasCameraPermission by remember {
     mutableStateOf(
@@ -183,14 +190,24 @@ fun AddEditCardContent(
   var pendingCameraFile by remember { mutableStateOf<File?>(null) }
   var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
+  LaunchedEffect(activeStep) {
+    previewFlipped = activeStep == 1
+  }
+
   fun applyScannedDraft(draft: ScannedCardDraft) {
     if (draft.number.isNotEmpty()) rawDigits = draft.number.filter(Char::isDigit).take(19)
     if (draft.expiry.isNotEmpty()) expiryDigits = draft.expiry.filter(Char::isDigit).take(4)
     if (draft.holderName.isNotEmpty() && holderName.isBlank()) holderName = draft.holderName
+    if (draft.nickname.isNotEmpty() && nickname.isBlank()) nickname = draft.nickname
+    if (draft.detectedKind != null) kind = draft.detectedKind
+    if (draft.finishId != null) finishId = draft.finishId
+
     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     scanErrorText = null
-    scanNotice = "Scanned card details — confirm below"
+    validationError = null
+    showSwatchesInReview = false
     isScanMode = false
+    isPostScanReview = true
   }
 
   fun handleOcrUri(uri: Uri, cleanupFile: File? = null, label: String = "Reading photo…") {
@@ -237,7 +254,7 @@ fun AddEditCardContent(
   val galleryLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
       if (uri != null) {
-        handleOcrUri(uri, label = "Reading card from photo…")
+        handleOcrUri(uri, label = "Reading card & matching color…")
       }
     }
 
@@ -248,7 +265,7 @@ fun AddEditCardContent(
       pendingCameraUri = null
       pendingCameraFile = null
       if (captured && uri != null) {
-        handleOcrUri(uri, file, label = "Reading captured photo…")
+        handleOcrUri(uri, file, label = "Reading card & matching color…")
       } else {
         file?.delete()
       }
@@ -272,19 +289,78 @@ fun AddEditCardContent(
   val selectedFinish =
     CardFinish.entries.firstOrNull { it.id == finishId } ?: CardFinish.NAVY_PRISM
 
+  val effectiveNickname =
+    nickname.trim().ifBlank {
+      if (detectedNetwork != CardNetwork.OTHER) "${detectedNetwork.label} ${kind.label}"
+      else "${kind.label} Card"
+    }
+
   val previewCard =
     CardItem(
       id = existingCard?.id ?: "preview",
-      nickname = nickname.ifBlank { "My card" },
+      nickname = nickname.ifBlank { if (isPostScanReview) effectiveNickname else "My card" },
       issuer = existingCard?.issuer.orEmpty(),
       kind = kind,
       network = detectedNetwork,
       number = rawDigits,
-      holderName = holderName,
+      holderName = holderName.ifBlank { "Cardholder" },
       expiry = formattedExpiry,
       cvv = cvv,
       finishId = finishId,
     )
+
+  fun attemptSave(allowAutoNickname: Boolean) {
+    val cleanHolder = holderName.trim()
+    val cleanName =
+      if (allowAutoNickname) effectiveNickname
+      else nickname.trim()
+    val expiryToSave = if (expiryDigits.isEmpty()) "" else formattedExpiry
+
+    when {
+      rawDigits.length != 4 && rawDigits.length !in 13..19 -> {
+        isPostScanReview = false
+        activeStep = 0
+        validationError = "Enter 4 or 13–19 digits for the card number."
+      }
+      !CardFormatter.isValidExpiry(expiryToSave) -> {
+        isPostScanReview = false
+        activeStep = 1
+        validationError = "Use MM/YY format for expiry."
+      }
+      cvv.isNotEmpty() && cvv.length !in 3..4 -> {
+        isPostScanReview = false
+        activeStep = 1
+        validationError = "CVV must be 3 or 4 digits."
+      }
+      cleanHolder.isEmpty() -> {
+        isPostScanReview = false
+        activeStep = 2
+        validationError = "Enter the cardholder name."
+      }
+      cleanName.isEmpty() -> {
+        isPostScanReview = false
+        activeStep = 2
+        validationError = "Give this card a name (e.g. HDFC Infinia)."
+      }
+      else -> {
+        onSave(
+          CardItem(
+            id = existingCard?.id ?: UUID.randomUUID().toString(),
+            nickname = cleanName,
+            issuer = existingCard?.issuer ?: cleanName,
+            kind = kind,
+            network = detectedNetwork,
+            number = rawDigits,
+            holderName = cleanHolder,
+            expiry = expiryToSave,
+            cvv = cvv,
+            finishId = finishId,
+            updatedAt = System.currentTimeMillis(),
+          ),
+        )
+      }
+    }
+  }
 
   Column(
     modifier =
@@ -304,8 +380,14 @@ fun AddEditCardContent(
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
       Text(
-        text = if (isScanMode) "Scan card" else if (existingCard != null) "Edit card" else "Add card",
-        fontSize = 24.sp,
+        text =
+          when {
+            isScanMode -> "Scan card"
+            isPostScanReview -> "Card scanned"
+            existingCard != null -> "Edit card"
+            else -> "Add card"
+          },
+        fontSize = 23.sp,
         fontWeight = FontWeight.SemiBold,
         color = Color(0xFF101012),
       )
@@ -317,14 +399,15 @@ fun AddEditCardContent(
           Row(
             modifier =
               Modifier
-                .height(38.dp)
+                .height(36.dp)
                 .clip(CircleShape)
                 .background(Color(0xFFF1F1F4))
                 .clickable {
                   scanErrorText = null
+                  isPostScanReview = false
                   isScanMode = true
                 }
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
@@ -332,10 +415,10 @@ fun AddEditCardContent(
               imageVector = DeckIcons.Camera,
               contentDescription = null,
               tint = Color(0xFF101012),
-              modifier = Modifier.size(16.dp),
+              modifier = Modifier.size(15.dp),
             )
             Text(
-              text = "Scan",
+              text = if (isPostScanReview) "Rescan" else "Scan",
               color = Color(0xFF101012),
               fontSize = 13.sp,
               fontWeight = FontWeight.Medium,
@@ -345,7 +428,7 @@ fun AddEditCardContent(
         Box(
           modifier =
             Modifier
-              .size(38.dp)
+              .size(36.dp)
               .clip(CircleShape)
               .background(Color(0xFFF1F1F4))
               .clickable(onClick = onDismiss),
@@ -355,7 +438,7 @@ fun AddEditCardContent(
             imageVector = DeckIcons.Close,
             contentDescription = "Close",
             tint = Color(0xFF101012),
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(16.dp),
           )
         }
       }
@@ -364,7 +447,7 @@ fun AddEditCardContent(
     if (isScanMode) {
       Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
-          text = "Hold your card in the frame for automatic detection, or choose a photo.",
+          text = "Point at your card — details and color match automatically.",
           fontSize = 14.sp,
           color = Color(0xFF656569),
         )
@@ -580,215 +663,334 @@ fun AddEditCardContent(
       return
     }
 
-    // Live interactive card hero + tactile finish color picker
+    if (isPostScanReview) {
+      // Snappy post-scan flow: auto-matched color + filled details, leaving only Credit vs Debit confirmation
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        CardFrontFace(
+          card = previewCard,
+          compact = false,
+          modifier =
+            Modifier
+              .width(252.dp)
+              .aspectRatio(5f / 3f)
+              .shadow(14.dp, RoundedCornerShape(16.dp)),
+        )
+
+        // Matched color & captured details summary row
+        Row(
+          modifier =
+            Modifier
+              .clip(CircleShape)
+              .background(Color(0xFFF3F3F6))
+              .clickable { showSwatchesInReview = !showSwatchesInReview }
+              .padding(horizontal = 14.dp, vertical = 7.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          FinishSwatchDot(finish = selectedFinish, sizeDp = 14)
+          Text(
+            text = "${selectedFinish.label} matched",
+            color = Color(0xFF101012),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+          )
+          Text(
+            text = "· Change",
+            color = Color(0xFF656569),
+            fontSize = 12.sp,
+          )
+        }
+
+        AnimatedVisibility(visible = showSwatchesInReview) {
+          FinishSwatchRail(
+            selectedFinishId = finishId,
+            onSelectFinish = { id ->
+              finishId = id
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            },
+          )
+        }
+
+        val summaryParts = buildList {
+          if (rawDigits.length >= 4) add("•••• ${rawDigits.takeLast(4)}")
+          if (formattedExpiry.isNotEmpty()) add("Exp $formattedExpiry")
+          if (holderName.isNotBlank()) add(holderName.trim())
+        }
+        if (summaryParts.isNotEmpty()) {
+          Text(
+            text = summaryParts.joinToString("  ·  "),
+            color = Color(0xFF545458),
+            fontSize = 13.sp,
+            fontFamily = FontFamily.Monospace,
+            textAlign = TextAlign.Center,
+          )
+        }
+
+        // Single prominent choice left for the user: Credit vs Debit
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Text(
+            text = "Is this a credit or debit card?",
+            color = Color(0xFF101012),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            CardKind.entries.forEach { option ->
+              val selected = kind == option
+              Box(
+                modifier =
+                  Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (selected) Color(0xFF101012) else Color(0xFFF3F3F6))
+                    .clickable {
+                      kind = option
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = option.label,
+                  color = if (selected) Color.White else Color(0xFF545458),
+                  fontSize = 15.sp,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+            }
+          }
+        }
+
+        Button(
+          onClick = { attemptSave(allowAutoNickname = true) },
+          shape = CircleShape,
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = Color.Black,
+              contentColor = Color.White,
+            ),
+          modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) {
+          Text("Add to wallet", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        TextButton(
+          onClick = {
+            isPostScanReview = false
+            activeStep = if (rawDigits.length < 4) 0 else if (holderName.isBlank()) 2 else 1
+          },
+        ) {
+          Text(
+            text = "Edit details or add CVV",
+            color = Color(0xFF656569),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+          )
+        }
+      }
+      return
+    }
+
+    // Interactive 3D Card Studio for Manual Entry / Edit
     Column(
       modifier = Modifier.fillMaxWidth(),
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      CardFrontFace(
+      FlippableCard(
         card = previewCard,
-        compact = false,
-        modifier =
-          Modifier
-            .width(244.dp)
-            .aspectRatio(5f / 3f)
-            .shadow(12.dp, RoundedCornerShape(16.dp)),
+        isFlipped = previewFlipped,
+        numberRevealed = true,
+        copiedField = null,
+        onToggleFlip = { previewFlipped = !previewFlipped },
+        onToggleReveal = {},
+        onCopyNumber = {},
+        onEdit = { activeStep = 2 },
+        modifier = Modifier.width(248.dp),
       )
 
-      Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Text(
-          text = "Card color · ${selectedFinish.label}",
-          color = Color(0xFF69696E),
-          fontSize = 12.sp,
-          fontWeight = FontWeight.Medium,
-        )
+      FinishSwatchRail(
+        selectedFinishId = finishId,
+        onSelectFinish = { id ->
+          finishId = id
+          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        },
+      )
+    }
 
-        Row(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .horizontalScroll(rememberScrollState())
-              .padding(horizontal = 4.dp),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          CardFinish.entries.forEach { finish ->
-            val selected = finish.id == finishId
-            val swatchBrush =
-              if (finish == CardFinish.COPPER) {
-                Brush.linearGradient(listOf(Color(0xFFE05724), Color(0xFFB83E4C), Color(0xFF283593)))
-              } else {
-                Brush.linearGradient(listOf(finish.secondaryColor, finish.baseColor))
-              }
-            Box(
-              modifier =
-                Modifier
-                  .size(36.dp)
-                  .clip(CircleShape)
-                  .then(
-                    if (selected) Modifier.border(2.dp, Color(0xFF101012), CircleShape)
-                    else Modifier,
-                  )
-                  .clickable {
-                    finishId = finish.id
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  }
-                  .padding(if (selected) 4.dp else 2.dp),
-              contentAlignment = Alignment.Center,
-            ) {
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-                    .background(swatchBrush)
-                    .border(1.dp, Color.Black.copy(alpha = 0.14f), CircleShape),
-              )
-            }
+    // Minimal Card Type + Step Navigator
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Row(
+        modifier =
+          Modifier
+            .clip(CircleShape)
+            .background(Color(0xFFF1F1F4))
+            .padding(3.dp),
+      ) {
+        CardKind.entries.forEach { option ->
+          val selected = kind == option
+          Box(
+            modifier =
+              Modifier
+                .height(30.dp)
+                .clip(CircleShape)
+                .then(if (selected) Modifier.background(Color.White) else Modifier)
+                .clickable { kind = option }
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = option.label,
+              color = if (selected) Color(0xFF101012) else Color(0xFF69696E),
+              fontSize = 12.sp,
+              fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            )
+          }
+        }
+      }
+
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf("Number", "Expiry", "Name").forEachIndexed { idx, title ->
+          val current = activeStep == idx
+          Box(
+            modifier =
+              Modifier
+                .height(30.dp)
+                .clip(CircleShape)
+                .background(if (current) Color(0xFF101012) else Color(0xFFF1F1F4))
+                .clickable {
+                  validationError = null
+                  activeStep = idx
+                }
+                .padding(horizontal = 11.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = title,
+              color = if (current) Color.White else Color(0xFF656569),
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Medium,
+            )
           }
         }
       }
     }
 
-    if (scanNotice != null) {
-      Text(
-        text = scanNotice!!,
-        color = Color(0xFF1F6B3A),
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
-      )
-    }
+    // Single Focused Clean Input Surface (never an overwhelming 5-box wall)
+    when (activeStep) {
+      0 -> {
+        MinimalStudioInput(
+          label = "Card number",
+          value = rawDigits,
+          onValueChange = { next ->
+            rawDigits = next.filter(Char::isDigit).take(19)
+            validationError = null
+          },
+          placeholder = "4532 8910 4421 6995",
+          textStyle =
+            TextStyle(
+              color = Color(0xFF101012),
+              fontSize = 19.sp,
+              fontWeight = FontWeight.Medium,
+              fontFamily = FontFamily.Monospace,
+            ),
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+          keyboardActions = KeyboardActions(onNext = { activeStep = 1 }),
+          visualTransformation =
+            remember(detectedNetwork, rawDigits.length) {
+              cardNumberVisualTransformation(detectedNetwork, rawDigits.length)
+            },
+          trailingBadge = if (rawDigits.length >= 4 && detectedNetwork != CardNetwork.OTHER) detectedNetwork.label else null,
+        )
+      }
 
-    // Card type segmented pill
-    Row(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .clip(CircleShape)
-          .background(Color(0xFFF0F0F3))
-          .padding(4.dp),
-    ) {
-      CardKind.entries.forEach { option ->
-        val selected = kind == option
-        Box(
-          modifier =
-            Modifier
-              .weight(1f)
-              .height(38.dp)
-              .then(
-                if (selected) Modifier.shadow(2.dp, CircleShape).clip(CircleShape).background(Color.White)
-                else Modifier.clip(CircleShape),
-              )
-              .clickable { kind = option },
-          contentAlignment = Alignment.Center,
+      1 -> {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Text(
-            text = "${option.label} card",
-            color = if (selected) Color(0xFF101012) else Color(0xFF656569),
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+          MinimalStudioInput(
+            label = "Expiry",
+            value = expiryDigits,
+            onValueChange = { next ->
+              expiryDigits = next.filter(Char::isDigit).take(4)
+              validationError = null
+            },
+            placeholder = "MM/YY",
+            textStyle =
+              TextStyle(
+                color = Color(0xFF101012),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.Monospace,
+              ),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+            visualTransformation = remember { expiryVisualTransformation() },
+            modifier = Modifier.weight(1f),
+          )
+          MinimalStudioInput(
+            label = "CVV (optional)",
+            value = cvv,
+            onValueChange = {
+              cvv = it.filter(Char::isDigit).take(4)
+              validationError = null
+            },
+            placeholder = "•••",
+            textStyle =
+              TextStyle(
+                color = Color(0xFF101012),
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Medium,
+                fontFamily = FontFamily.Monospace,
+              ),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { activeStep = 2 }),
+            modifier = Modifier.weight(1f),
           )
         }
       }
-    }
 
-    // Checkout-order form fields in dedicated focus-highlighted containers
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-      CardFormFieldBox(
-        label = "Card number",
-        value = rawDigits,
-        onValueChange = { next ->
-          rawDigits = next.filter(Char::isDigit).take(19)
-          validationError = null
-        },
-        placeholder = "Full 16 digits or last 4",
-        textStyle =
-          TextStyle(
-            color = Color(0xFF101012),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Medium,
-            fontFamily = FontFamily.Monospace,
-          ),
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-        visualTransformation =
-          remember(detectedNetwork, rawDigits.length) {
-            cardNumberVisualTransformation(detectedNetwork, rawDigits.length)
-          },
-        trailingBadge = if (rawDigits.length >= 4 && detectedNetwork != CardNetwork.OTHER) detectedNetwork.label else null,
-      )
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        CardFormFieldBox(
-          label = "Expiry",
-          value = expiryDigits,
-          onValueChange = { next ->
-            expiryDigits = next.filter(Char::isDigit).take(4)
-            validationError = null
-          },
-          placeholder = "MM/YY",
-          textStyle =
-            TextStyle(
-              color = Color(0xFF101012),
-              fontSize = 16.sp,
-              fontWeight = FontWeight.Medium,
-              fontFamily = FontFamily.Monospace,
-            ),
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-          visualTransformation = remember { expiryVisualTransformation() },
-          modifier = Modifier.weight(1f),
-        )
-
-        CardFormFieldBox(
-          label = "CVV",
-          value = cvv,
-          onValueChange = {
-            cvv = it.filter(Char::isDigit).take(4)
-            validationError = null
-          },
-          placeholder = "Optional",
-          textStyle =
-            TextStyle(
-              color = Color(0xFF101012),
-              fontSize = 16.sp,
-              fontWeight = FontWeight.Medium,
-              fontFamily = FontFamily.Monospace,
-            ),
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-          modifier = Modifier.weight(1f),
-        )
+      else -> {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          MinimalStudioInput(
+            label = "Cardholder name",
+            value = holderName,
+            onValueChange = {
+              holderName = it.take(42)
+              validationError = null
+            },
+            placeholder = "Pruthviraj Mane",
+            textStyle = TextStyle(color = Color(0xFF101012), fontSize = 17.sp, fontWeight = FontWeight.Medium),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+          )
+          MinimalStudioInput(
+            label = "Card name",
+            value = nickname,
+            onValueChange = {
+              nickname = it.take(38)
+              validationError = null
+            },
+            placeholder = "e.g. HDFC Infinia",
+            textStyle = TextStyle(color = Color(0xFF101012), fontSize = 17.sp, fontWeight = FontWeight.Medium),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { attemptSave(allowAutoNickname = false) }),
+          )
+        }
       }
-
-      CardFormFieldBox(
-        label = "Cardholder name",
-        value = holderName,
-        onValueChange = {
-          holderName = it.take(42)
-          validationError = null
-        },
-        placeholder = "Name on card",
-        textStyle = TextStyle(color = Color(0xFF101012), fontSize = 16.sp, fontWeight = FontWeight.Medium),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-      )
-
-      CardFormFieldBox(
-        label = "Card name",
-        value = nickname,
-        onValueChange = {
-          nickname = it.take(38)
-          validationError = null
-        },
-        placeholder = "e.g. HDFC Infinia",
-        textStyle = TextStyle(color = Color(0xFF101012), fontSize = 16.sp, fontWeight = FontWeight.Medium),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
-      )
     }
 
     if (validationError != null) {
@@ -824,39 +1026,14 @@ fun AddEditCardContent(
         }
       }
 
+      val isFinalAction = existingCard != null || activeStep == 2
       Button(
         onClick = {
-          val cleanName = nickname.trim()
-          val cleanHolder = holderName.trim()
-          val expiryToSave = if (expiryDigits.isEmpty()) "" else formattedExpiry
-          when {
-            rawDigits.length != 4 && rawDigits.length !in 13..19 ->
-              validationError = "Enter 4 or 13–19 digits for the card number."
-            !CardFormatter.isValidExpiry(expiryToSave) ->
-              validationError = "Use MM/YY format for expiry."
-            cvv.isNotEmpty() && cvv.length !in 3..4 ->
-              validationError = "CVV must be 3 or 4 digits."
-            cleanHolder.isEmpty() ->
-              validationError = "Enter the cardholder name."
-            cleanName.isEmpty() ->
-              validationError = "Give this card a name (e.g. HDFC Infinia)."
-            else -> {
-              onSave(
-                CardItem(
-                  id = existingCard?.id ?: UUID.randomUUID().toString(),
-                  nickname = cleanName,
-                  issuer = existingCard?.issuer ?: cleanName,
-                  kind = kind,
-                  network = detectedNetwork,
-                  number = rawDigits,
-                  holderName = cleanHolder,
-                  expiry = expiryToSave,
-                  cvv = cvv,
-                  finishId = finishId,
-                  updatedAt = System.currentTimeMillis(),
-                ),
-              )
-            }
+          if (!isFinalAction) {
+            validationError = null
+            activeStep += 1
+          } else {
+            attemptSave(allowAutoNickname = false)
           }
         },
         shape = CircleShape,
@@ -868,7 +1045,12 @@ fun AddEditCardContent(
         modifier = Modifier.weight(1f).height(52.dp),
       ) {
         Text(
-          text = if (existingCard != null) "Save changes" else "Add to wallet",
+          text =
+            when {
+              existingCard != null -> "Save changes"
+              activeStep < 2 -> "Next"
+              else -> "Add to wallet"
+            },
           fontSize = 15.sp,
           fontWeight = FontWeight.SemiBold,
         )
@@ -900,7 +1082,60 @@ fun AddEditCardContent(
 }
 
 @Composable
-private fun CardFormFieldBox(
+private fun FinishSwatchRail(
+  selectedFinishId: String,
+  onSelectFinish: (String) -> Unit,
+) {
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .horizontalScroll(rememberScrollState())
+        .padding(horizontal = 4.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    CardFinish.entries.forEach { finish ->
+      val selected = finish.id == selectedFinishId
+      Box(
+        modifier =
+          Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .then(
+              if (selected) Modifier.border(2.dp, Color(0xFF101012), CircleShape)
+              else Modifier,
+            )
+            .clickable { onSelectFinish(finish.id) }
+            .padding(if (selected) 3.dp else 2.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        FinishSwatchDot(finish = finish, sizeDp = 26)
+      }
+    }
+  }
+}
+
+@Composable
+private fun FinishSwatchDot(finish: CardFinish, sizeDp: Int) {
+  val swatchBrush =
+    if (finish == CardFinish.COPPER) {
+      Brush.linearGradient(listOf(Color(0xFFE05724), Color(0xFFB83E4C), Color(0xFF283593)))
+    } else {
+      Brush.linearGradient(listOf(finish.secondaryColor, finish.baseColor))
+    }
+  Box(
+    modifier =
+      Modifier
+        .size(sizeDp.dp)
+        .clip(CircleShape)
+        .background(swatchBrush)
+        .border(1.dp, Color.Black.copy(alpha = 0.14f), CircleShape),
+  )
+}
+
+@Composable
+private fun MinimalStudioInput(
   label: String,
   value: String,
   onValueChange: (String) -> Unit,
@@ -908,24 +1143,17 @@ private fun CardFormFieldBox(
   textStyle: TextStyle,
   keyboardOptions: KeyboardOptions,
   modifier: Modifier = Modifier,
+  keyboardActions: KeyboardActions = KeyboardActions.Default,
   visualTransformation: VisualTransformation = VisualTransformation.None,
   trailingBadge: String? = null,
 ) {
-  var isFocused by remember { mutableStateOf(false) }
-  val shape = RoundedCornerShape(14.dp)
-
   Column(
     modifier =
       modifier
         .fillMaxWidth()
-        .clip(shape)
-        .background(if (isFocused) Color.White else Color(0xFFF5F5F7))
-        .border(
-          width = if (isFocused) 1.5.dp else 1.dp,
-          color = if (isFocused) Color(0xFF101012) else Color(0xFFE7E7EB),
-          shape = shape,
-        )
-        .padding(horizontal = 14.dp, vertical = 10.dp),
+        .clip(RoundedCornerShape(16.dp))
+        .background(Color(0xFFF4F4F6))
+        .padding(horizontal = 16.dp, vertical = 12.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp),
   ) {
     Row(
@@ -935,8 +1163,8 @@ private fun CardFormFieldBox(
     ) {
       Text(
         text = label,
-        color = if (isFocused) Color(0xFF101012) else Color(0xFF69696E),
-        fontSize = 12.sp,
+        color = Color(0xFF69696E),
+        fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
       )
       if (trailingBadge != null) {
@@ -956,17 +1184,15 @@ private fun CardFormFieldBox(
       textStyle = textStyle,
       cursorBrush = SolidColor(Color(0xFF101012)),
       keyboardOptions = keyboardOptions,
+      keyboardActions = keyboardActions,
       visualTransformation = visualTransformation,
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .onFocusChanged { isFocused = it.isFocused },
+      modifier = Modifier.fillMaxWidth(),
       decorationBox = { innerTextField ->
         Box(modifier = Modifier.fillMaxWidth()) {
           if (value.isEmpty()) {
             Text(
               text = placeholder,
-              style = textStyle.copy(color = Color(0xFF8C8C92), fontWeight = FontWeight.Normal),
+              style = textStyle.copy(color = Color(0xFF9A9AA0), fontWeight = FontWeight.Normal),
             )
           }
           innerTextField()
@@ -1012,6 +1238,8 @@ private fun LiveCardScannerView(
     var boundProvider: ProcessCameraProvider? = null
     var accumulatedExpiry = ""
     var accumulatedHolder = ""
+    var accumulatedNickname = ""
+    var accumulatedKind: CardKind? = null
     var detectedAlready = false
     var isProcessingFrame = false
 
@@ -1052,12 +1280,17 @@ private fun LiveCardScannerView(
             onResult = { draft ->
               if (draft.expiry.isNotEmpty()) accumulatedExpiry = draft.expiry
               if (draft.holderName.isNotEmpty()) accumulatedHolder = draft.holderName
+              if (draft.nickname.isNotEmpty()) accumulatedNickname = draft.nickname
+              if (draft.detectedKind != null) accumulatedKind = draft.detectedKind
 
               val merged =
                 ScannedCardDraft(
                   number = draft.number,
                   expiry = draft.expiry.ifEmpty { accumulatedExpiry },
                   holderName = draft.holderName.ifEmpty { accumulatedHolder },
+                  nickname = draft.nickname.ifEmpty { accumulatedNickname },
+                  detectedKind = draft.detectedKind ?: accumulatedKind,
+                  finishId = draft.finishId,
                 )
 
               if (CardFormatter.isValidLuhn(merged.number) && !detectedAlready) {

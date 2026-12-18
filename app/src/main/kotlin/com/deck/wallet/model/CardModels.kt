@@ -35,55 +35,56 @@ enum class CardFinish(
   ),
   COPPER(
     id = "copper",
-    label = "Warm Copper",
+    label = "Coral Dusk",
     baseColor = Color(0xFF9C3E1C),
     secondaryColor = Color(0xFFD1602D),
     accentColor = Color(0xFFF09D6C),
     goldChip = true,
   ),
-  SLATE(
-    id = "slate",
-    label = "Brushed Slate",
-    baseColor = Color(0xFF23252A),
-    secondaryColor = Color(0xFF3A3E46),
-    accentColor = Color(0xFF8C93A0),
-    goldChip = false,
-  ),
-  BURGUNDY(
-    id = "burgundy",
-    label = "Oxblood",
-    baseColor = Color(0xFF440B1B),
-    secondaryColor = Color(0xFF6E1A32),
-    accentColor = Color(0xFFC96880),
+  GOLD(
+    id = "gold",
+    label = "Champagne Gold",
+    baseColor = Color(0xFFB9934C),
+    secondaryColor = Color(0xFFE0C382),
+    accentColor = Color(0xFFF5E1AF),
+    darkInkOnCard = true,
     goldChip = true,
-  ),
-  COBALT(
-    id = "cobalt",
-    label = "Royal Cobalt",
-    baseColor = Color(0xFF0A2A5E),
-    secondaryColor = Color(0xFF174A94),
-    accentColor = Color(0xFF6BA0EA),
-    goldChip = false,
   ),
   EMERALD(
     id = "emerald",
-    label = "Deep Emerald",
+    label = "Emeralde Green",
     baseColor = Color(0xFF0A3327),
     secondaryColor = Color(0xFF155743),
     accentColor = Color(0xFF63B396),
     goldChip = true,
   ),
-  OBSIDIAN(
-    id = "obsidian",
-    label = "Obsidian",
-    baseColor = Color(0xFF151414),
-    secondaryColor = Color(0xFF2A2827),
-    accentColor = Color(0xFFAD8159),
+  COBALT(
+    id = "cobalt",
+    label = "Sapphiro Blue",
+    baseColor = Color(0xFF0A2A5E),
+    secondaryColor = Color(0xFF174A94),
+    accentColor = Color(0xFF6BA0EA),
+    goldChip = false,
+  ),
+  BURGUNDY(
+    id = "burgundy",
+    label = "Magnus Wine",
+    baseColor = Color(0xFF440B1B),
+    secondaryColor = Color(0xFF6E1A32),
+    accentColor = Color(0xFFC96880),
     goldChip = true,
+  ),
+  CRIMSON(
+    id = "crimson",
+    label = "Ruby Pulse",
+    baseColor = Color(0xFF7B1228),
+    secondaryColor = Color(0xFFBA2643),
+    accentColor = Color(0xFFFF7A90),
+    goldChip = false,
   ),
   VIOLET_INK(
     id = "plum",
-    label = "Deep Plum",
+    label = "Violet Cashback",
     baseColor = Color(0xFF311E4F),
     secondaryColor = Color(0xFF4D3178),
     accentColor = Color(0xFFA086CC),
@@ -91,15 +92,31 @@ enum class CardFinish(
   ),
   TEAL(
     id = "teal",
-    label = "Forest Teal",
+    label = "Diners Teal",
     baseColor = Color(0xFF11393E),
     secondaryColor = Color(0xFF1E5D64),
     accentColor = Color(0xFF6BB5BC),
     goldChip = false,
   ),
+  OBSIDIAN(
+    id = "obsidian",
+    label = "Stealth Obsidian",
+    baseColor = Color(0xFF151414),
+    secondaryColor = Color(0xFF2A2827),
+    accentColor = Color(0xFFAD8159),
+    goldChip = true,
+  ),
+  SLATE(
+    id = "slate",
+    label = "Brushed Graphite",
+    baseColor = Color(0xFF23252A),
+    secondaryColor = Color(0xFF3A3E46),
+    accentColor = Color(0xFF8C93A0),
+    goldChip = false,
+  ),
   SANDSTONE(
     id = "sandstone",
-    label = "Titanium Stone",
+    label = "Platinum Metal",
     baseColor = Color(0xFFE6DFD4),
     secondaryColor = Color(0xFFD2C8B8),
     accentColor = Color(0xFF8E7B64),
@@ -166,6 +183,9 @@ data class ScannedCardDraft(
   val number: String = "",
   val expiry: String = "",
   val holderName: String = "",
+  val nickname: String = "",
+  val detectedKind: CardKind? = null,
+  val finishId: String? = null,
 )
 
 object CardFormatter {
@@ -350,11 +370,140 @@ object CardFormatter {
         .maxByOrNull { it.count { ch -> ch == ' ' } * 10 + it.length }
         .orEmpty()
 
+    val nickname = detectCardNickname(rawText)
+    val upper = rawText.uppercase()
+    val detectedKind =
+      when {
+        Regex("""\bDEBIT\b""").containsMatchIn(upper) -> CardKind.DEBIT
+        Regex("""\bCREDIT\b""").containsMatchIn(upper) -> CardKind.CREDIT
+        else -> null
+      }
+
     return ScannedCardDraft(
       number = bestNumber,
       expiry = expiry,
       holderName = holder,
+      nickname = nickname,
+      detectedKind = detectedKind,
     )
+  }
+
+  fun detectCardNickname(rawText: String): String {
+    val upper = rawText.uppercase()
+    return when {
+      upper.contains("SWIGGY") -> "Swiggy HDFC"
+      upper.contains("INFINIA") -> "HDFC Infinia"
+      upper.contains("MILLENNIA") -> "HDFC Millennia"
+      upper.contains("REGALIA") && upper.contains("GOLD") -> "HDFC Regalia Gold"
+      upper.contains("REGALIA") -> "HDFC Regalia"
+      upper.contains("DINERS") -> "HDFC Diners"
+      upper.contains("EMERALDE") -> "ICICI Emeralde"
+      upper.contains("SAPPHIRO") -> "ICICI Sapphiro"
+      upper.contains("RUBYX") -> "ICICI Rubyx"
+      upper.contains("CORAL") -> "ICICI Coral"
+      upper.contains("AMAZON") -> "Amazon Pay ICICI"
+      upper.contains("CASHBACK") && upper.contains("SBI") -> "SBI Cashback"
+      upper.contains("MAGNUS") -> "Axis Magnus"
+      upper.contains("FLIPKART") && upper.contains("AXIS") -> "Flipkart Axis"
+      upper.contains("AIRTEL") && upper.contains("AXIS") -> "Airtel Axis"
+      upper.contains("ACE") && upper.contains("AXIS") -> "Axis Ace"
+      upper.contains("SCAPIA") -> "Scapia Federal"
+      upper.contains("ONECARD") || upper.contains("ONE CARD") -> "OneCard"
+      upper.contains("TATA NEU") -> "Tata Neu"
+      upper.contains("HSBC") && upper.contains("PREMIER") -> "HSBC Premier"
+      upper.contains("HSBC") -> "HSBC"
+      upper.contains("IDFC") -> "IDFC FIRST"
+      upper.contains("AMERICAN EXPRESS") || upper.contains("AMEX") -> "American Express"
+      upper.contains("HDFC") -> "HDFC Bank"
+      upper.contains("ICICI") -> "ICICI Bank"
+      upper.contains("SBI") -> "SBI Card"
+      upper.contains("AXIS") -> "Axis Bank"
+      upper.contains("KOTAK") -> "Kotak"
+      upper.contains("FEDERAL") -> "Federal Bank"
+      upper.contains("INDUSIND") -> "IndusInd"
+      upper.contains("YES BANK") -> "YES Bank"
+      else -> ""
+    }
+  }
+
+  /**
+   * Maps sampled RGB card interior pixels (plus optional OCR brand hints) to the closest
+   * CardFinish palette using HSV + luminance clustering.
+   */
+  fun matchFinishFromRgbSamples(rgbPixels: List<Int>, ocrText: String = ""): CardFinish {
+    val upper = ocrText.uppercase()
+    val brandHint: CardFinish? =
+      when {
+        upper.contains("SWIGGY") -> CardFinish.COPPER
+        upper.contains("INFINIA") -> CardFinish.NAVY_PRISM
+        upper.contains("REGALIA") && upper.contains("GOLD") -> CardFinish.GOLD
+        upper.contains("EMERALDE") -> CardFinish.EMERALD
+        upper.contains("SAPPHIRO") -> CardFinish.COBALT
+        upper.contains("MAGNUS") -> CardFinish.BURGUNDY
+        upper.contains("CASHBACK") && upper.contains("SBI") -> CardFinish.VIOLET_INK
+        else -> null
+      }
+
+    if (rgbPixels.isEmpty()) return brandHint ?: CardFinish.NAVY_PRISM
+
+    data class HsvSample(val h: Float, val s: Float, val v: Float)
+
+    val samples =
+      rgbPixels.map { argb ->
+        val r = ((argb shr 16) and 0xFF) / 255f
+        val g = ((argb shr 8) and 0xFF) / 255f
+        val b = (argb and 0xFF) / 255f
+        val maxC = maxOf(r, g, b)
+        val minC = minOf(r, g, b)
+        val delta = maxC - minC
+        val s = if (maxC == 0f) 0f else delta / maxC
+        val h =
+          when {
+            delta == 0f -> 0f
+            maxC == r -> 60f * (((g - b) / delta) % 6f)
+            maxC == g -> 60f * (((b - r) / delta) + 2f)
+            else -> 60f * (((r - g) / delta) + 4f)
+          }.let { if (it < 0f) it + 360f else it }
+        HsvSample(h, s, maxC)
+      }
+
+    // Filter out pure paper/specular glare highlights unless the card itself is bright platinum
+    val nonGlare = samples.filterNot { it.v > 0.94f && it.s < 0.12f }
+    val working = if (nonGlare.size >= samples.size / 3) nonGlare else samples
+    val chromatic = working.filter { it.s >= 0.22f && it.v >= 0.15f }
+
+    if (chromatic.size < working.size * 0.28f) {
+      val avgV = working.map { it.v }.average().toFloat()
+      val achromaticFinish =
+        when {
+          avgV >= 0.62f -> CardFinish.SANDSTONE
+          avgV >= 0.23f -> CardFinish.SLATE
+          else -> CardFinish.OBSIDIAN
+        }
+      return if (achromaticFinish == CardFinish.OBSIDIAN && brandHint != null) brandHint else achromaticFinish
+    }
+
+    // Circular mean hue + median saturation/value of chromatic pixels
+    var sinSum = 0.0
+    var cosSum = 0.0
+    for (sample in chromatic) {
+      val rad = Math.toRadians(sample.h.toDouble())
+      sinSum += kotlin.math.sin(rad)
+      cosSum += kotlin.math.cos(rad)
+    }
+    var meanHue = Math.toDegrees(kotlin.math.atan2(sinSum, cosSum)).toFloat()
+    if (meanHue < 0f) meanHue += 360f
+    val avgV = chromatic.map { it.v }.average().toFloat()
+
+    return when {
+      meanHue in 8f..35f -> CardFinish.COPPER
+      meanHue in 35f..58f -> CardFinish.GOLD
+      meanHue in 58f..162f -> CardFinish.EMERALD
+      meanHue in 162f..198f -> CardFinish.TEAL
+      meanHue in 198f..246f -> if (avgV < 0.34f) CardFinish.NAVY_PRISM else CardFinish.COBALT
+      meanHue in 246f..312f -> CardFinish.VIOLET_INK
+      else -> if (avgV < 0.44f) CardFinish.BURGUNDY else CardFinish.CRIMSON
+    }
   }
 
   private fun normalizeOcrDigits(token: String): String =

@@ -111,7 +111,24 @@ object CardOcrHelper {
       val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
       recognizer.process(image)
         .addOnSuccessListener { result ->
-          val draft = CardFormatter.parseCardOcrText(result.text)
+          val parsed = CardFormatter.parseCardOcrText(result.text)
+          val draft =
+            if (CardFormatter.isValidLuhn(parsed.number)) {
+              val bmp = runCatching { imageProxy.toBitmap() }.getOrNull()
+              val matchedFinish =
+                if (bmp != null) {
+                  try {
+                    detectFinishFromBitmap(bmp, result.text)
+                  } finally {
+                    bmp.recycle()
+                  }
+                } else {
+                  null
+                }
+              parsed.copy(finishId = matchedFinish?.id ?: parsed.finishId)
+            } else {
+              parsed
+            }
           onResult(draft)
         }
         .addOnFailureListener { error ->
@@ -129,20 +146,51 @@ object CardOcrHelper {
   }
 
   private suspend fun recognizeBestOrientation(bitmap: Bitmap): ScannedCardDraft {
-    val upright = CardFormatter.parseCardOcrText(recognizeText(InputImage.fromBitmap(bitmap, 0)))
+    val raw0 = recognizeText(InputImage.fromBitmap(bitmap, 0))
+    val upright = CardFormatter.parseCardOcrText(raw0)
     if (CardFormatter.isValidLuhn(upright.number) || (upright.number.isNotEmpty() && upright.expiry.isNotEmpty())) {
-      return upright
+      return upright.copy(finishId = detectFinishFromBitmap(bitmap, raw0).id)
     }
-    // Fallback for sideways card photos stored without EXIF orientation metadata
     var best = upright
+    var bestRaw = raw0
     for (angle in intArrayOf(90, 270)) {
-      val rotated = CardFormatter.parseCardOcrText(recognizeText(InputImage.fromBitmap(bitmap, angle)))
-      if (CardFormatter.isValidLuhn(rotated.number)) return rotated
+      val rawRot = recognizeText(InputImage.fromBitmap(bitmap, angle))
+      val rotated = CardFormatter.parseCardOcrText(rawRot)
+      if (CardFormatter.isValidLuhn(rotated.number)) {
+        return rotated.copy(finishId = detectFinishFromBitmap(bitmap, rawRot).id)
+      }
       if (rotated.number.length > best.number.length || (best.number.isEmpty() && rotated.expiry.isNotEmpty())) {
         best = rotated
+        bestRaw = rawRot
       }
     }
-    return best
+    return best.copy(finishId = detectFinishFromBitmap(bitmap, bestRaw).id)
+  }
+
+  private fun detectFinishFromBitmap(bitmap: Bitmap, ocrText: String): com.deck.wallet.model.CardFinish {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w < 10 || h < 10) return com.deck.wallet.model.CardFinish.NAVY_PRISM
+
+    // Sample interior grid (20%..80% bounds) to ignore outer surface/bezel around the physical card
+    val pixels = ArrayList<Int>(96)
+    val startX = (w * 0.20f).toInt()
+    val endX = (w * 0.80f).toInt().coerceAtLeast(startX + 1)
+    val startY = (h * 0.20f).toInt()
+    val endY = (h * 0.80f).toInt().coerceAtLeast(startY + 1)
+    val stepX = ((endX - startX) / 12).coerceAtLeast(1)
+    val stepY = ((endY - startY) / 8).coerceAtLeast(1)
+
+    var y = startY
+    while (y < endY) {
+      var x = startX
+      while (x < endX) {
+        pixels.add(bitmap.getPixel(x, y))
+        x += stepX
+      }
+      y += stepY
+    }
+    return CardFormatter.matchFinishFromRgbSamples(pixels, ocrText)
   }
 
   private fun decodeOrientedBitmap(context: Context, uri: Uri): Bitmap? {

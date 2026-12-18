@@ -191,7 +191,6 @@ fun CardFrontFace(
                 colors = listOf(Color(0xFF1C1C1E), Color(0xFF2E3035), Color(0xFF18191B)),
               ),
           )
-          // Fine brushed diagonal sheen lines
           val step = size.width / 18f
           for (i in -6..22) {
             val x = i * step
@@ -203,6 +202,132 @@ fun CardFrontFace(
             )
           }
         }
+        CardFinish.GOLD -> {
+          drawRect(
+            brush =
+              Brush.linearGradient(
+                colors = listOf(Color(0xFFEBD395), Color(0xFFC8A156), Color(0xFF9E7730)),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+              ),
+          )
+          drawCircle(
+            brush =
+              Brush.radialGradient(
+                colors = listOf(Color(0xFFFFF1C7).copy(alpha = 0.28f), Color.Transparent),
+                center = Offset(size.width * 0.85f, size.height * 0.14f),
+                radius = size.maxDimension * 0.60f,
+              ),
+          )
+        }
+        CardFinish.EMERALD -> {
+          drawRect(
+            brush =
+              Brush.linearGradient(
+                colors = listOf(finish.secondaryColor, finish.baseColor, Color(0xFF062119)),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+              ),
+          )
+          drawCircle(
+            brush =
+              Brush.radialGradient(
+                colors = listOf(finish.accentColor.copy(alpha = 0.20f), Color.Transparent),
+                center = Offset(size.width * 0.88f, size.height * 0.14f),
+                radius = size.maxDimension * 0.60f,
+              ),
+          )
+        }
+        CardFinish.COBALT -> {
+          drawRect(
+            brush =
+              Brush.linearGradient(
+                colors = listOf(Color(0xFF1A58B2), Color(0xFF0C2E6B), Color(0xFF061B44)),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+              ),
+          )
+          drawCircle(
+            brush =
+              Brush.radialGradient(
+                colors = listOf(Color(0xFF76B4FF).copy(alpha = 0.24f), Color.Transparent),
+                center = Offset(size.width * 0.82f, size.height * 0.18f),
+                radius = size.maxDimension * 0.55f,
+              ),
+          )
+        }
+        CardFinish.BURGUNDY -> {
+          drawRect(
+            brush =
+              Brush.linearGradient(
+                colors = listOf(Color(0xFF7A1D38), Color(0xFF4C0D20), Color(0xFF2B0611)),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+              ),
+          )
+          drawCircle(
+            brush =
+              Brush.radialGradient(
+                colors = listOf(Color(0xFFE07A96).copy(alpha = 0.18f), Color.Transparent),
+                center = Offset(size.width * 0.90f, size.height * 0.12f),
+                radius = size.maxDimension * 0.58f,
+              ),
+          )
+        }
+        CardFinish.CRIMSON -> {
+          drawRect(
+            brush =
+              Brush.linearGradient(
+                colors = listOf(Color(0xFFC52B4A), Color(0xFF83132B), Color(0xFF480917)),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+              ),
+          )
+          drawCircle(
+            brush =
+              Brush.radialGradient(
+                colors = listOf(Color(0xFFFF8AA0).copy(alpha = 0.22f), Color.Transparent),
+                center = Offset(size.width * 0.86f, size.height * 0.16f),
+                radius = size.maxDimension * 0.58f,
+              ),
+          )
+        }
+        CardFinish.OBSIDIAN -> {
+          drawRect(
+            brush =
+              Brush.linearGradient(
+                colors = listOf(Color(0xFF2B2826), Color(0xFF161515), Color(0xFF0C0C0D)),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+              ),
+          )
+          drawLine(
+            color = Color(0xFFD4A46A).copy(alpha = 0.22f),
+            start = Offset(0f, size.height * 0.86f),
+            end = Offset(size.width, size.height * 0.62f),
+            strokeWidth = 1.4f,
+          )
+        }
+        CardFinish.SANDSTONE -> {
+          drawRect(
+            brush =
+              Brush.linearGradient(
+                colors = listOf(Color(0xFFF0EBE3), Color(0xFFDDD5C8), Color(0xFFC9BFAE)),
+                start = Offset(0f, 0f),
+                end = Offset(size.width, size.height),
+              ),
+          )
+          val step = size.width / 26f
+          for (i in 0..26) {
+            val x = i * step
+            drawLine(
+              color = Color(0xFF5D5346).copy(alpha = 0.04f),
+              start = Offset(x, 0f),
+              end = Offset(x, size.height),
+              strokeWidth = 1f,
+            )
+          }
+        }
         else -> {
           drawRect(
             brush =
@@ -210,6 +335,14 @@ fun CardFrontFace(
                 colors = listOf(finish.secondaryColor, finish.baseColor),
                 start = Offset(0f, 0f),
                 end = Offset(size.width, size.height),
+              ),
+          )
+          drawCircle(
+            brush =
+              Brush.radialGradient(
+                colors = listOf(finish.accentColor.copy(alpha = 0.22f), Color.Transparent),
+                center = Offset(size.width * 0.90f, size.height * 0.14f),
+                radius = size.maxDimension * 0.62f,
               ),
           )
         }
