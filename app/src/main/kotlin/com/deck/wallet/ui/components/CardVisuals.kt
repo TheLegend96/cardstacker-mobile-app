@@ -62,6 +62,8 @@ fun FlippableCard(
   onCopyNumber: () -> Unit,
   onEdit: () -> Unit,
   modifier: Modifier = Modifier,
+  frontFlipHint: String? = null,
+  backFlipHint: String? = null,
 ) {
   val rotation by
     animateFloatAsState(
@@ -82,7 +84,7 @@ fun FlippableCard(
     modifier =
       modifier
         .fillMaxWidth()
-        .aspectRatio(1.586f)
+        .aspectRatio(5f / 3f)
         .graphicsLayer {
           rotationY = rotation
           scaleX = flipScale
@@ -100,6 +102,7 @@ fun FlippableCard(
     if (!showingBack) {
       CardFrontFace(
         card = card,
+        flipHint = frontFlipHint,
         modifier =
           Modifier
             .fillMaxSize()
@@ -118,6 +121,7 @@ fun FlippableCard(
         onCopyNumber = onCopyNumber,
         onEdit = onEdit,
         onFlipFront = onToggleFlip,
+        flipHint = backFlipHint,
         modifier =
           Modifier.fillMaxSize().graphicsLayer {
             rotationY = 180f
@@ -379,6 +383,7 @@ fun CardFrontFace(
   modifier: Modifier = Modifier,
   compact: Boolean = false,
   receded: Boolean = false,
+  flipHint: String? = null,
 ) {
   val finish = card.finish
   val ink = if (finish.darkInkOnCard) Color(0xFF140C08) else Color(0xFFFDFBF7)
@@ -474,6 +479,15 @@ fun CardFrontFace(
 
         Box(modifier = Modifier.align(Alignment.BottomEnd)) {
           NetworkWordmark(network = card.network, ink = ink)
+        }
+        if (flipHint != null) {
+          Text(
+            text = flipHint,
+            color = ink.copy(alpha = 0.65f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.align(Alignment.BottomCenter),
+          )
         }
       }
     }
@@ -623,6 +637,7 @@ fun CardBackFace(
   onFlipFront: () -> Unit,
   modifier: Modifier = Modifier,
   backStyle: CardBackStyle = CardBackStyle.BRUSHED_METAL,
+  flipHint: String? = null,
 ) {
   val finish = card.finish
   val isSwiggyWarm = finish == CardFinish.COPPER
@@ -722,7 +737,7 @@ fun CardBackFace(
             text = numberText,
             color = ink,
             fontFamily = FontFamily.Monospace,
-            fontSize = if (numberText.length > 19) 14.sp else 17.sp,
+            fontSize = 16.5.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.8.sp,
             maxLines = 1,
@@ -794,6 +809,14 @@ fun CardBackFace(
           }
         }
 
+        if (flipHint != null) {
+          Text(
+            text = flipHint,
+            color = ink.copy(alpha = 0.65f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+          )
+        }
         if (card.hasFullNumber || card.cvv.isNotBlank()) {
           Box(
             modifier =

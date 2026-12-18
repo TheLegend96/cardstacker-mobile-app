@@ -238,7 +238,7 @@ object CardFormatter {
   fun formatMasked(last4: String): String = "••••  ••••  ••••  ${last4.takeLast(4).padStart(4, '•')}"
 
   fun formatInputGroups(rawDigits: String, network: CardNetwork = detectNetwork(rawDigits)): String {
-    val digits = rawDigits.filter(Char::isDigit).take(19)
+    val digits = rawDigits.filter(Char::isDigit).take(16)
     if (digits.isEmpty()) return ""
     if (network == CardNetwork.AMEX && digits.length <= 15) {
       val a = digits.take(4)
@@ -310,11 +310,11 @@ object CardFormatter {
   fun parseCardOcrText(rawText: String): ScannedCardDraft {
     val lines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
     val candidates = mutableListOf<String>()
-    val panRegex = Regex("""(?<!\d)(?:\d[ \t\-]*){13,19}(?!\d)""")
+    val panRegex = Regex("""(?<!\d)(?:\d[ \t\-]*){13,16}(?!\d)""")
     for (line in lines) {
       panRegex.findAll(line).forEach { match ->
         val cleaned = match.value.filter(Char::isDigit)
-        if (cleaned.length in 13..19) candidates.add(cleaned)
+        if (cleaned.length in 13..16) candidates.add(cleaned)
       }
     }
 

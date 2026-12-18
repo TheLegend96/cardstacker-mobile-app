@@ -1,5 +1,10 @@
 package com.deck.wallet.ui.screens
 
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -48,6 +53,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -73,8 +79,10 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -104,7 +112,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private val POSE_RAW_STOPS = floatArrayOf(338f, 254f, 178f, 110f, 51f, 0f, -15f)
-private val SCALE_STOPS = floatArrayOf(1.09f, 1f, 0.955f, 0.91f, 0.865f, 0.82f, 0.775f, 0.73f)
+private val SCALE_STOPS = floatArrayOf(1.10f, 1f, 0.925f, 0.855f, 0.785f, 0.715f, 0.645f, 0.58f)
 
 @Composable
 fun DeckMainScreen(
@@ -405,6 +413,60 @@ private fun CardStackStage(
   val density = LocalDensity.current
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
+  val context = LocalContext.current
+  val isPreview = LocalInspectionMode.current
+
+  // Subtle phone-tilt parallax (auto-calibrates smoothly around resting holding angle)
+  var parallaxX by remember { mutableFloatStateOf(0f) }
+  var parallaxY by remember { mutableFloatStateOf(0f) }
+
+  DisposableEffect(isPreview) {
+    if (isPreview) return@DisposableEffect onDispose {}
+    val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+    val sensor =
+      sensorManager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+        ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+    if (sensorManager == null || sensor == null) return@DisposableEffect onDispose {}
+
+    var baseRoll = 0f
+    var basePitch = 0f
+    var initialized = false
+    val rotMatrix = FloatArray(9)
+    val orientation = FloatArray(3)
+
+    val listener =
+      object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+          SensorManager.getRotationMatrixFromVector(rotMatrix, event.values)
+          SensorManager.getOrientation(rotMatrix, orientation)
+          val pitch = orientation[1]
+          val roll = orientation[2]
+          if (!initialized) {
+            basePitch = pitch
+            baseRoll = roll
+            initialized = true
+            return
+          }
+          // Slowly drift resting baseline so holding phone at any angle feels centered
+          basePitch += (pitch - basePitch) * 0.015f
+          baseRoll += (roll - baseRoll) * 0.015f
+
+          val targetX = ((roll - baseRoll) * 2.8f).coerceIn(-1f, 1f)
+          val targetY = ((pitch - basePitch) * 2.8f).coerceIn(-1f, 1f)
+          val nextX = parallaxX + (targetX - parallaxX) * 0.16f
+          val nextY = parallaxY + (targetY - parallaxY) * 0.16f
+          if (abs(nextX - parallaxX) > 0.004f) parallaxX = nextX
+          if (abs(nextY - parallaxY) > 0.004f) parallaxY = nextY
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+      }
+
+    sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+    onDispose {
+      sensorManager.unregisterListener(listener)
+    }
+  }
 
   val activeIndex = cards.indexOfFirst { it.id == activeCard.id }.coerceAtLeast(0)
   var position by remember(cards.size) { mutableFloatStateOf(activeIndex.toFloat()) }
@@ -484,12 +546,12 @@ private fun CardStackStage(
     val viewportW = maxWidth.value
     val viewportH = maxHeight.value
 
-    // Balanced lower-center placement with bigger true-proportion card stack
+    // Balanced lower-center placement with crisp 3D depth & comfortable card proportions
     val brandHeight = if (viewportH <= 560f) 72f else 98f
     val bottomDockReserve = if (viewportH <= 480f) 94f else 104f
     val available = max(160f, viewportH - brandHeight - bottomDockReserve)
-    val cardWidthDp = min(480f, min(viewportW * 0.94f, available / 1.15f))
-    val cardHeightDp = cardWidthDp / 1.586f
+    val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.26f))
+    val cardHeightDp = cardWidthDp * 3f / 5f
 
     val ratio = cardWidthDp / 440f
     val spread = min(320f, available / ratio - 264f)
@@ -706,17 +768,19 @@ private fun CardStackStage(
               when {
                 cards.size == 1 -> 1f - abs(singleCardDragY.floatValue) * 0.0005f
                 isSmallStack -> {
-                  val smallScales = floatArrayOf(1.06f, 1f, 0.955f, 0.91f, 0.865f)
+                  val smallScales = floatArrayOf(1.06f, 1f, 0.925f, 0.855f, 0.785f)
                   DeckMotion.curve(smallScales, depth)
                 }
                 else -> DeckMotion.curve(SCALE_STOPS, depth)
               }
             val tiltX =
               if (cards.size == 1) {
-                (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 8f
+                (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 8f + parallaxY * 2.5f
               } else {
-                0f
+                parallaxY * 2.2f
               }
+            val parallaxShiftXPx = with(density) { (parallaxX * (3.5f + depth * 3.8f)).dp.toPx() }
+            val parallaxShiftYPx = with(density) { (parallaxY * (2.0f + depth * 2.4f)).dp.toPx() }
             val isFrontmost = index == frontIndex
             val cardZ = 800f - depth * 90f
 
@@ -740,10 +804,12 @@ private fun CardStackStage(
                     .width(cardWidthDp.dp)
                     .zIndex(cardZ)
                     .graphicsLayer {
+                      translationX = parallaxShiftXPx
                       translationY =
-                        if (cards.size == 1) singleCardDragY.floatValue
-                        else with(density) { yDp.dp.toPx() }
+                        (if (cards.size == 1) singleCardDragY.floatValue
+                        else with(density) { yDp.dp.toPx() }) + parallaxShiftYPx
                       rotationX = tiltX
+                      rotationY = parallaxX * 2.6f
                       scaleX = scale
                       scaleY = scale
                       alpha = opacity
@@ -766,10 +832,13 @@ private fun CardStackStage(
                 modifier =
                   Modifier
                     .width(cardWidthDp.dp)
-                    .aspectRatio(1.586f)
+                    .aspectRatio(5f / 3f)
                     .zIndex(cardZ)
                     .graphicsLayer {
-                      translationY = with(density) { yDp.dp.toPx() }
+                      translationX = parallaxShiftXPx
+                      translationY = with(density) { yDp.dp.toPx() } + parallaxShiftYPx
+                      rotationX = parallaxY * 1.4f
+                      rotationY = parallaxX * 1.8f
                       scaleX = scale
                       scaleY = scale
                       alpha = opacity

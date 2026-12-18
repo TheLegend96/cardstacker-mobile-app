@@ -214,7 +214,7 @@ fun AddEditCardContent(
   }
 
   fun applyScannedDraft(draft: ScannedCardDraft) {
-    if (draft.number.isNotEmpty()) rawDigits = draft.number.filter(Char::isDigit).take(19)
+    if (draft.number.isNotEmpty()) rawDigits = draft.number.filter(Char::isDigit).take(16)
     if (draft.expiry.isNotEmpty()) expiryDigits = draft.expiry.filter(Char::isDigit).take(4)
     if (draft.holderName.isNotEmpty() && holderName.isBlank()) holderName = draft.holderName
     if (draft.nickname.isNotEmpty() && nickname.isBlank()) nickname = draft.nickname
@@ -346,10 +346,10 @@ fun AddEditCardContent(
     val expiryToSave = if (expiryDigits.isEmpty()) "" else formattedExpiry
 
     when {
-      rawDigits.length != 4 && rawDigits.length !in 13..19 -> {
+      rawDigits.length != 4 && rawDigits.length !in 13..16 -> {
         isPostScanReview = false
         cardFlipped = false
-        validationError = "Enter 4 or 13–19 digits for the card number."
+        validationError = "Enter 4 or 13–16 digits for the card number."
       }
       cleanHolder.isEmpty() -> {
         isPostScanReview = false
@@ -714,6 +714,8 @@ fun AddEditCardContent(
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           cardFlipped = !cardFlipped
         },
+        frontFlipHint = "Tap card to flip",
+        backFlipHint = "Tap card to flip",
         modifier = Modifier.width(256.dp),
       )
 
@@ -831,11 +833,10 @@ fun AddEditCardContent(
       return
     }
 
-    // Type selector + Flip toggle row (clean manual flip between Front and Back fields)
-    Row(
+    // Centered Credit / Debit selector (flip cue lives subtly on the card itself)
+    Box(
       modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
+      contentAlignment = Alignment.Center,
     ) {
       Row(
         modifier =
@@ -849,7 +850,7 @@ fun AddEditCardContent(
           Box(
             modifier =
               Modifier
-                .height(32.dp)
+                .height(34.dp)
                 .clip(CircleShape)
                 .then(
                   if (selected) Modifier.shadow(1.dp, CircleShape).background(Color.White)
@@ -859,33 +860,18 @@ fun AddEditCardContent(
                   kind = option
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 20.dp),
             contentAlignment = Alignment.Center,
           ) {
             Text(
               text = option.label,
               color = if (selected) Color(0xFF101012) else Color(0xFF69696E),
-              fontSize = 12.sp,
+              fontSize = 13.sp,
               fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             )
           }
         }
       }
-
-      Text(
-        text = if (cardFlipped) "← Flip to edit front" else "Tap card to add Expiry & CVV →",
-        color = Color(0xFF656569),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        modifier =
-          Modifier
-            .clip(CircleShape)
-            .clickable {
-              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-              cardFlipped = !cardFlipped
-            }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-      )
     }
 
     // Grouped Form Container synchronized with Card Front (Name, Holder, 16-digit Number) vs Card Back (Expiry, CVV)
@@ -941,7 +927,7 @@ fun AddEditCardContent(
             label = "Card number",
             value = rawDigits,
             onValueChange = { next ->
-              val clean = next.filter(Char::isDigit).take(19)
+              val clean = next.filter(Char::isDigit).take(16)
               val prevLen = rawDigits.length
               rawDigits = clean
               validationError = null

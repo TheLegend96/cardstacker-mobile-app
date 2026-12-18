@@ -95,8 +95,8 @@ class CardFormatterTest {
 
   @Test
   fun cardNumberVisualTransformation_mapsOffsetsMonotonicallyWithoutCursorReversal() {
-    for (len in 0..19) {
-      val digits = "4532891044216995123".take(len)
+    for (len in 0..16) {
+      val digits = "4532891044216995".take(len)
       val tx = cardNumberVisualTransformation(CardNetwork.VISA, digits.length)
       val result = tx.filter(AnnotatedString(digits))
       assertEquals(CardFormatter.formatInputGroups(digits, CardNetwork.VISA), result.text.text)
