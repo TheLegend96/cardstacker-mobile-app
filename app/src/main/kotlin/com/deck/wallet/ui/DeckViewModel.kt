@@ -1,0 +1,274 @@
+package com.deck.wallet.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.deck.wallet.data.EncryptedCardVault
+import com.deck.wallet.data.SettingsStore
+import com.deck.wallet.model.AppSettings
+import com.deck.wallet.model.CardItem
+import com.deck.wallet.model.CardKind
+import com.deck.wallet.model.DeckFilter
+import com.deck.wallet.model.DeckViewMode
+import com.deck.wallet.model.SampleCards
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class DeckUiState(
+  val cards: List<CardItem> = emptyList(),
+  val filter: DeckFilter = DeckFilter.ALL,
+  val activeCardId: String? = null,
+  val isFlipped: Boolean = false,
+  val isNumberRevealed: Boolean = false,
+  val pipCvvVisible: Boolean = true,
+  val copiedField: String? = null,
+  val settings: AppSettings = AppSettings(),
+  val isLocked: Boolean = false,
+  val lockError: String? = null,
+  val isLoaded: Boolean = false,
+) {
+  val visibleCards: List<CardItem>
+    get() =
+      when (filter) {
+        DeckFilter.ALL -> cards
+        DeckFilter.CREDIT -> cards.filter { it.kind == CardKind.CREDIT }
+        DeckFilter.DEBIT -> cards.filter { it.kind == CardKind.DEBIT }
+      }
+
+  val activeCard: CardItem?
+    get() = visibleCards.firstOrNull { it.id == activeCardId } ?: visibleCards.firstOrNull()
+}
+
+class DeckViewModel(application: Application) : AndroidViewModel(application) {
+  private val vault = EncryptedCardVault(application)
+  private val settingsStore = SettingsStore(application)
+
+  private val _uiState = MutableStateFlow(DeckUiState())
+  val uiState: StateFlow<DeckUiState> = _uiState.asStateFlow()
+
+  private var autoHideJob: Job? = null
+  private var copyClearJob: Job? = null
+
+  init {
+    val initialSettings = settingsStore.load()
+    _uiState.update {
+      it.copy(
+        settings = initialSettings,
+        isLocked = initialSettings.requireBiometric,
+        isNumberRevealed = !initialSettings.maskNumbersByDefault,
+      )
+    }
+    viewModelScope.launch {
+      val savedCards = vault.loadCards()
+      _uiState.update { state ->
+        state.copy(
+          cards = savedCards,
+          activeCardId = savedCards.firstOrNull()?.id,
+          isLoaded = true,
+        )
+      }
+    }
+  }
+
+  fun unlockSucceeded() {
+    _uiState.update { it.copy(isLocked = false, lockError = null) }
+  }
+
+  fun unlockFailed(message: String) {
+    _uiState.update { it.copy(lockError = message) }
+  }
+
+  fun lockIfRequired() {
+    if (_uiState.value.settings.requireBiometric) {
+      _uiState.update {
+        it.copy(
+          isLocked = true,
+          isNumberRevealed = !it.settings.maskNumbersByDefault,
+          isFlipped = false,
+        )
+      }
+    }
+  }
+
+  fun selectFilter(filter: DeckFilter) {
+    _uiState.update { state ->
+      val nextVisible =
+        when (filter) {
+          DeckFilter.ALL -> state.cards
+          DeckFilter.CREDIT -> state.cards.filter { it.kind == CardKind.CREDIT }
+          DeckFilter.DEBIT -> state.cards.filter { it.kind == CardKind.DEBIT }
+        }
+      val nextActive =
+        if (nextVisible.any { it.id == state.activeCardId }) state.activeCardId
+        else nextVisible.firstOrNull()?.id
+      state.copy(
+        filter = filter,
+        activeCardId = nextActive,
+        isFlipped = false,
+        isNumberRevealed = !state.settings.maskNumbersByDefault,
+      )
+    }
+  }
+
+  fun selectCard(cardId: String) {
+    if (_uiState.value.activeCardId == cardId) return
+    autoHideJob?.cancel()
+    _uiState.update {
+      it.copy(
+        activeCardId = cardId,
+        isFlipped = false,
+        isNumberRevealed = !it.settings.maskNumbersByDefault,
+      )
+    }
+  }
+
+  fun selectCardAndFlip(cardId: String) {
+    autoHideJob?.cancel()
+    _uiState.update {
+      it.copy(
+        activeCardId = cardId,
+        isFlipped = true,
+        isNumberRevealed = !it.settings.maskNumbersByDefault,
+      )
+    }
+  }
+
+  fun cycleNextCardInPip() {
+    val visible = _uiState.value.visibleCards
+    if (visible.size < 2) return
+    val currentIndex = visible.indexOfFirst { it.id == _uiState.value.activeCard?.id }.coerceAtLeast(0)
+    val next = visible[(currentIndex + 1) % visible.size]
+    _uiState.update { it.copy(activeCardId = next.id) }
+  }
+
+  fun toggleFlip() {
+    autoHideJob?.cancel()
+    _uiState.update {
+      val nextFlipped = !it.isFlipped
+      it.copy(
+        isFlipped = nextFlipped,
+        isNumberRevealed = if (!nextFlipped) !it.settings.maskNumbersByDefault else it.isNumberRevealed,
+      )
+    }
+  }
+
+  fun toggleReveal() {
+    autoHideJob?.cancel()
+    val next = !_uiState.value.isNumberRevealed
+    _uiState.update { it.copy(isNumberRevealed = next) }
+    if (next && _uiState.value.settings.maskNumbersByDefault) {
+      autoHideJob =
+        viewModelScope.launch {
+          delay(25_000L)
+          _uiState.update { it.copy(isNumberRevealed = false) }
+        }
+    }
+  }
+
+  fun prepareForPip(card: CardItem) {
+    autoHideJob?.cancel()
+    _uiState.update {
+      it.copy(
+        activeCardId = card.id,
+        pipCvvVisible = true,
+      )
+    }
+  }
+
+  fun togglePipCvv() {
+    _uiState.update { it.copy(pipCvvVisible = !it.pipCvvVisible) }
+  }
+
+  fun markCopied(field: String) {
+    copyClearJob?.cancel()
+    _uiState.update { it.copy(copiedField = field) }
+    copyClearJob =
+      viewModelScope.launch {
+        delay(1_800L)
+        _uiState.update { if (it.copiedField == field) it.copy(copiedField = null) else it }
+      }
+  }
+
+  fun toggleViewMode() {
+    val current = _uiState.value.settings
+    val nextMode =
+      if (current.viewMode == DeckViewMode.STACK) DeckViewMode.LIST else DeckViewMode.STACK
+    updateSettings(current.copy(viewMode = nextMode))
+  }
+
+  fun updateSettings(updated: AppSettings) {
+    settingsStore.save(updated)
+    _uiState.update {
+      it.copy(
+        settings = updated,
+        isNumberRevealed = if (!updated.maskNumbersByDefault) true else it.isNumberRevealed,
+      )
+    }
+  }
+
+  fun saveCard(card: CardItem) {
+    val current = _uiState.value.cards
+    val exists = current.any { it.id == card.id }
+    val updatedCards =
+      if (exists) current.map { if (it.id == card.id) card else it }
+      else listOf(card) + current
+    val nextFilter =
+      if (_uiState.value.filter != DeckFilter.ALL &&
+        _uiState.value.filter.name != card.kind.name
+      ) {
+        DeckFilter.ALL
+      } else {
+        _uiState.value.filter
+      }
+    _uiState.update {
+      it.copy(
+        cards = updatedCards,
+        filter = nextFilter,
+        activeCardId = card.id,
+      )
+    }
+    viewModelScope.launch { vault.saveCards(updatedCards) }
+  }
+
+  fun deleteCard(card: CardItem) {
+    val updatedCards = _uiState.value.cards.filterNot { it.id == card.id }
+    _uiState.update {
+      it.copy(
+        cards = updatedCards,
+        activeCardId = updatedCards.firstOrNull()?.id,
+        isFlipped = false,
+      )
+    }
+    viewModelScope.launch { vault.saveCards(updatedCards) }
+  }
+
+  fun loadSampleDeck() {
+    val starter = SampleCards.createStarterDeck()
+    _uiState.update {
+      it.copy(
+        cards = starter,
+        filter = DeckFilter.ALL,
+        activeCardId = starter.firstOrNull()?.id,
+        isFlipped = false,
+      )
+    }
+    viewModelScope.launch { vault.saveCards(starter) }
+  }
+
+  fun clearAllCards() {
+    _uiState.update {
+      it.copy(
+        cards = emptyList(),
+        filter = DeckFilter.ALL,
+        activeCardId = null,
+        isFlipped = false,
+      )
+    }
+    viewModelScope.launch { vault.saveCards(emptyList()) }
+  }
+}

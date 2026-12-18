@@ -1,0 +1,298 @@
+package com.deck.wallet
+
+import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.res.Configuration
+import android.graphics.Rect
+import android.os.Build
+import android.os.Bundle
+import android.os.PersistableBundle
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.deck.wallet.model.CardItem
+import com.deck.wallet.model.CardKind
+import com.deck.wallet.model.DeckFilter
+import com.deck.wallet.pip.PipController
+import com.deck.wallet.security.BiometricHelper
+import com.deck.wallet.ui.DeckViewModel
+import com.deck.wallet.ui.screens.AddEditCardSheet
+import com.deck.wallet.ui.screens.DeckMainScreen
+import com.deck.wallet.ui.screens.PipReadingOverlay
+import com.deck.wallet.ui.screens.SettingsSheet
+import com.deck.wallet.ui.theme.DeckTheme
+
+private sealed interface ActiveSheet {
+  data class Add(val scanFirst: Boolean) : ActiveSheet
+  data class Edit(val card: CardItem) : ActiveSheet
+  data object Settings : ActiveSheet
+}
+
+class MainActivity : FragmentActivity() {
+  private val viewModel: DeckViewModel by viewModels()
+  private var isInPipMode by mutableStateOf(false)
+  private var activeCardBounds: Rect? = null
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    isInPipMode = isInPictureInPictureMode
+    enableEdgeToEdge()
+
+    setContent {
+      val state by viewModel.uiState.collectAsStateWithLifecycle()
+      var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
+
+      val activeCard = state.activeCard
+      val autoEnterPip =
+        !state.isLocked &&
+          state.settings.autoPipOnDetails &&
+          activeCard != null &&
+          (state.isFlipped || state.isNumberRevealed)
+
+      // Keep FLAG_SECURE synchronized with user preference
+      LaunchedEffect(state.settings.blockScreenshots) {
+        if (state.settings.blockScreenshots) {
+          window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE,
+          )
+        } else {
+          window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+      }
+
+      // Prompt biometric unlock automatically on initial locked launch
+      LaunchedEffect(state.isLocked, state.isLoaded) {
+        if (state.isLocked && state.isLoaded && !isInPipMode) {
+          triggerUnlock()
+        }
+      }
+
+      // Keep PiP params up to date with active card, CVV state, and auto-enter eligibility
+      LaunchedEffect(
+        activeCard?.id,
+        activeCard?.hasFullNumber,
+        state.pipCvvVisible,
+        state.visibleCards.size,
+        autoEnterPip,
+        isInPipMode,
+      ) {
+        if (activeCard != null) {
+          PipController.updateParams(
+            activity = this@MainActivity,
+            cvvVisible = state.pipCvvVisible,
+            hasCopyableNumber = activeCard.hasFullNumber,
+            hasMultipleCards = state.visibleCards.size > 1,
+            autoEnterEnabled = autoEnterPip,
+            sourceRect = activeCardBounds,
+          )
+        }
+      }
+
+      // Register RemoteAction receiver while in PiP mode
+      DisposableEffect(isInPipMode) {
+        if (!isInPipMode) return@DisposableEffect onDispose {}
+        val receiver =
+          object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+              if (intent?.action != PipController.ACTION_PIP_CONTROL) return
+              when (intent.getIntExtra(PipController.EXTRA_CONTROL_TYPE, 0)) {
+                PipController.CONTROL_TOGGLE_CVV -> viewModel.togglePipCvv()
+                PipController.CONTROL_COPY_NUMBER -> {
+                  viewModel.uiState.value.activeCard?.let { card ->
+                    if (card.hasFullNumber) {
+                      copySensitive(card.digitsOnly, "Card number")
+                    }
+                  }
+                }
+                PipController.CONTROL_NEXT_CARD -> viewModel.cycleNextCardInPip()
+              }
+            }
+          }
+        ContextCompat.registerReceiver(
+          this@MainActivity,
+          receiver,
+          IntentFilter(PipController.ACTION_PIP_CONTROL),
+          ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose { unregisterReceiver(receiver) }
+      }
+
+      DeckTheme(preference = state.settings.themePreference) {
+        if (isInPipMode) {
+          PipReadingOverlay(
+            card = activeCard,
+            cvvVisible = state.pipCvvVisible,
+          )
+        } else {
+          DeckMainScreen(
+            cards = state.cards,
+            filter = state.filter,
+            activeCardId = state.activeCardId,
+            isFlipped = state.isFlipped,
+            isNumberRevealed = state.isNumberRevealed,
+            copiedField = state.copiedField,
+            settings = state.settings,
+            isLocked = state.isLocked,
+            lockError = state.lockError,
+            onUnlockClick = { triggerUnlock() },
+            onSelectFilter = viewModel::selectFilter,
+            onSelectCard = viewModel::selectCard,
+            onSelectCardAndFlip = viewModel::selectCardAndFlip,
+            onToggleFlip = viewModel::toggleFlip,
+            onToggleReveal = viewModel::toggleReveal,
+            onCopyNumber = { card ->
+              if (card.hasFullNumber) {
+                copySensitive(card.digitsOnly, "Card number")
+                viewModel.markCopied("number")
+              }
+            },
+            onCopyExpiry = { card ->
+              if (card.expiry.isNotBlank()) {
+                copySensitive(card.expiry, "Expiry")
+                viewModel.markCopied("expiry")
+              }
+            },
+            onCopyCvv = { card ->
+              if (card.cvv.isNotBlank()) {
+                copySensitive(card.cvv, "CVV")
+                viewModel.markCopied("cvv")
+              }
+            },
+            onFloatPip = { card ->
+              viewModel.prepareForPip(card)
+              val entered =
+                PipController.enterPip(
+                  activity = this@MainActivity,
+                  cvvVisible = true,
+                  hasCopyableNumber = card.hasFullNumber,
+                  hasMultipleCards = state.visibleCards.size > 1,
+                  autoEnterEnabled = state.settings.autoPipOnDetails,
+                  sourceRect = activeCardBounds,
+                )
+              if (!entered) {
+                Toast.makeText(
+                  this@MainActivity,
+                  "Picture-in-Picture is disabled in system settings for Deck.",
+                  Toast.LENGTH_SHORT,
+                ).show()
+              }
+            },
+            onOpenAdd = { scanFirst -> activeSheet = ActiveSheet.Add(scanFirst) },
+            onOpenEdit = { card -> activeSheet = ActiveSheet.Edit(card) },
+            onToggleViewMode = viewModel::toggleViewMode,
+            onOpenSettings = { activeSheet = ActiveSheet.Settings },
+            onLoadSampleDeck = viewModel::loadSampleDeck,
+            onActiveCardBoundsChanged = { rect -> activeCardBounds = rect },
+          )
+
+          when (val sheet = activeSheet) {
+            is ActiveSheet.Add ->
+              AddEditCardSheet(
+                existingCard = null,
+                defaultKind = if (state.filter == DeckFilter.DEBIT) CardKind.DEBIT else CardKind.CREDIT,
+                startInScanMode = sheet.scanFirst,
+                onDismiss = { activeSheet = null },
+                onSave = { card ->
+                  viewModel.saveCard(card)
+                  activeSheet = null
+                },
+              )
+            is ActiveSheet.Edit ->
+              AddEditCardSheet(
+                existingCard = sheet.card,
+                defaultKind = sheet.card.kind,
+                startInScanMode = false,
+                onDismiss = { activeSheet = null },
+                onSave = { card ->
+                  viewModel.saveCard(card)
+                  activeSheet = null
+                },
+                onDelete = { card ->
+                  viewModel.deleteCard(card)
+                  activeSheet = null
+                },
+              )
+            is ActiveSheet.Settings ->
+              SettingsSheet(
+                settings = state.settings,
+                hasCards = state.cards.isNotEmpty(),
+                biometricAvailable = BiometricHelper.isDeviceAuthAvailable(this@MainActivity),
+                onUpdateSettings = viewModel::updateSettings,
+                onLoadSampleDeck = viewModel::loadSampleDeck,
+                onClearAllCards = viewModel::clearAllCards,
+                onDismiss = { activeSheet = null },
+              )
+            null -> Unit
+          }
+        }
+      }
+    }
+  }
+
+  override fun onPictureInPictureModeChanged(
+    isInPictureInPictureMode: Boolean,
+    newConfig: Configuration,
+  ) {
+    super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+    isInPipMode = isInPictureInPictureMode
+  }
+
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+      val state = viewModel.uiState.value
+      val card = state.activeCard ?: return
+      val shouldAutoPip =
+        !state.isLocked &&
+          state.settings.autoPipOnDetails &&
+          (state.isFlipped || state.isNumberRevealed)
+      if (shouldAutoPip) {
+        viewModel.prepareForPip(card)
+        PipController.enterPip(
+          activity = this,
+          cvvVisible = true,
+          hasCopyableNumber = card.hasFullNumber,
+          hasMultipleCards = state.visibleCards.size > 1,
+          autoEnterEnabled = false,
+          sourceRect = activeCardBounds,
+        )
+      }
+    }
+  }
+
+  private fun triggerUnlock() {
+    BiometricHelper.promptUnlock(
+      activity = this,
+      onSuccess = { viewModel.unlockSucceeded() },
+      onFailure = { message -> viewModel.unlockFailed(message) },
+    )
+  }
+
+  private fun copySensitive(value: String, label: String) {
+    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clip = ClipData.newPlainText(label, value)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      clip.description.extras =
+        PersistableBundle().apply {
+          putBoolean("android.content.extra.IS_SENSITIVE", true)
+        }
+    }
+    clipboard.setPrimaryClip(clip)
+  }
+}
