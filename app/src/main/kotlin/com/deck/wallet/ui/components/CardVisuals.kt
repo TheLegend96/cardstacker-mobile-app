@@ -335,45 +335,18 @@ enum class CardBackStyle {
 }
 
 @Composable
-fun CardBackFace(
-  card: CardItem,
-  numberRevealed: Boolean,
-  copiedField: String?,
-  onToggleReveal: () -> Unit,
-  onCopyNumber: () -> Unit,
-  onEdit: () -> Unit,
-  onFlipFront: () -> Unit,
+fun CardBrushedMetalSurface(
+  finish: CardFinish,
   modifier: Modifier = Modifier,
   backStyle: CardBackStyle = CardBackStyle.BRUSHED_METAL,
+  cornerRadius: Dp = 16.dp,
 ) {
-  val finish = card.finish
   val isSwiggyWarm = finish == CardFinish.COPPER
   val isLightInkSurface = finish.darkInkOnCard || isSwiggyWarm
   val ink = if (isLightInkSurface) Color(0xFF140C08) else Color.White
-  val mutedInk = ink.copy(alpha = 0.72f)
-  val chipBg = if (isLightInkSurface) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
-  val chipBorder = if (isLightInkSurface) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.18f)
 
-  val numberText =
-    if (numberRevealed && card.hasFullNumber) {
-      card.digitsOnly.chunked(4).joinToString(" ")
-    } else {
-      "•••• •••• •••• ${card.last4}"
-    }
-
-  Box(
-    modifier =
-      modifier
-        .background(finish.baseColor)
-        .clickable(
-          interactionSource = remember { MutableInteractionSource() },
-          indication = null,
-          onClick = onFlipFront,
-        ),
-  ) {
-    // 3 distinct clean card-back background iterations (zero stripe interference)
+  Box(modifier = modifier.background(finish.baseColor)) {
     Canvas(modifier = Modifier.fillMaxSize()) {
-      // Base finish gradient
       when {
         isSwiggyWarm -> {
           drawRect(
@@ -389,7 +362,7 @@ fun CardBackFace(
           drawRect(
             brush =
               Brush.linearGradient(
-                colors = listOf(Color(0xFF061224), Color(0xFF122C52), Color(0xFF071428)),
+                colors = listOf(Color(0xFF061224), Color(0xFF122C52), Color(0xFF07162C)),
                 start = Offset(0f, 0f),
                 end = Offset(size.width, size.height),
               ),
@@ -409,7 +382,6 @@ fun CardBackFace(
 
       when (backStyle) {
         CardBackStyle.SATIN_GLOW -> {
-          // Option A: Opposing soft radial corner glows + quiet satin sheen
           drawCircle(
             brush =
               Brush.radialGradient(
@@ -439,7 +411,6 @@ fun CardBackFace(
         }
 
         CardBackStyle.BRUSHED_METAL -> {
-          // Option B: Fine brushed micro-lines + crisp diagonal metallic reflection
           val step = size.width / 24f
           for (i in -8..28) {
             val x = i * step
@@ -465,7 +436,6 @@ fun CardBackFace(
         }
 
         CardBackStyle.RECESSED_WELL -> {
-          // Option C: Deep matte finish with subtle corner rim glow
           drawCircle(
             brush =
               Brush.radialGradient(
@@ -481,12 +451,56 @@ fun CardBackFace(
       }
     }
 
-    // Crisp 1dp metallic inner edge rim
     Box(
       modifier =
         Modifier
           .fillMaxSize()
-          .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(16.dp)),
+          .border(1.dp, Color.White.copy(alpha = 0.20f), RoundedCornerShape(cornerRadius)),
+    )
+  }
+}
+
+@Composable
+fun CardBackFace(
+  card: CardItem,
+  numberRevealed: Boolean,
+  copiedField: String?,
+  onToggleReveal: () -> Unit,
+  onCopyNumber: () -> Unit,
+  onEdit: () -> Unit,
+  onFlipFront: () -> Unit,
+  modifier: Modifier = Modifier,
+  backStyle: CardBackStyle = CardBackStyle.BRUSHED_METAL,
+) {
+  val finish = card.finish
+  val isSwiggyWarm = finish == CardFinish.COPPER
+  val isLightInkSurface = finish.darkInkOnCard || isSwiggyWarm
+  val ink = if (isLightInkSurface) Color(0xFF140C08) else Color.White
+  val mutedInk = ink.copy(alpha = 0.72f)
+  val chipBg = if (isLightInkSurface) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
+  val chipBorder = if (isLightInkSurface) Color.Black.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.18f)
+
+  val numberText =
+    if (numberRevealed && card.hasFullNumber) {
+      card.digitsOnly.chunked(4).joinToString(" ")
+    } else {
+      "•••• •••• •••• ${card.last4}"
+    }
+
+  Box(
+    modifier =
+      modifier
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onFlipFront,
+        ),
+  ) {
+    CardBrushedMetalSurface(
+      finish = finish,
+      backStyle = backStyle,
+      cornerRadius = 16.dp,
+      modifier = Modifier.fillMaxSize(),
     )
 
     Column(

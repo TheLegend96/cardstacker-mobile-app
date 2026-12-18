@@ -41,6 +41,14 @@ class CardFormatterTest {
   }
 
   @Test
+  fun formatSingleLineGroupsForPip_keepsAll16DigitsInOneRow() {
+    val groups = CardFormatter.formatSingleLineGroupsForPip("4532891044216995", CardNetwork.VISA)
+    assertEquals(listOf("4532", "8910", "4421", "6995"), groups)
+    val amex = CardFormatter.formatSingleLineGroupsForPip("378282246310005", CardNetwork.AMEX)
+    assertEquals(listOf("3782", "822463", "10005"), amex)
+  }
+
+  @Test
   fun parseCardOcrText_extractsPanExpiryAndHolder() {
     val raw =
       """

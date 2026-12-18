@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
@@ -58,23 +59,23 @@ class DeckUiTest {
     }
 
     val inputs = composeTestRule.onAllNodes(hasSetTextAction())
-    inputs[0].performClick()
-    inputs[0].performTextInput("HDFC Test")
-
-    inputs[1].performClick()
+    inputs[0].performScrollTo().performClick()
     "4532891044216995".forEach { ch ->
+      inputs[0].performTextInput(ch.toString())
+    }
+
+    inputs[1].performScrollTo().performClick()
+    "1027".forEach { ch ->
       inputs[1].performTextInput(ch.toString())
     }
 
-    inputs[2].performClick()
-    inputs[2].performTextInput("Pruthviraj Mane")
+    inputs[3].performScrollTo().performClick()
+    inputs[3].performTextInput("Pruthviraj Mane")
 
-    inputs[3].performClick()
-    "1027".forEach { ch ->
-      inputs[3].performTextInput(ch.toString())
-    }
+    inputs[4].performScrollTo().performClick()
+    inputs[4].performTextInput("HDFC Test")
 
-    composeTestRule.onNodeWithText("Add to wallet").performClick()
+    composeTestRule.onNodeWithText("Add to wallet").performScrollTo().performClick()
 
     assertEquals("4532891044216995", savedCard?.number)
     assertEquals("10/27", savedCard?.expiry)

@@ -171,7 +171,7 @@ fun PipWindowPreview() {
   }
 }
 
-@Preview(name = "5. Add Card Form", showBackground = true, widthDp = 390, heightDp = 700)
+@Preview(name = "5. Add Card Form", showBackground = true, widthDp = 390, heightDp = 820)
 @Composable
 fun AddCardFormPreview() {
   DeckTheme(preference = ThemePreference.LIGHT) {

@@ -240,8 +240,29 @@ object CardFormatter {
   }
 
   /**
-   * Splits a card number into 2 balanced rows of 4-digit chunks so digits stay ~2x larger
-   * and faster to scan inside a compact Android PiP window.
+   * Splits a card number into 4-digit (or Amex 4-6-5) chunks rendered on a single
+   * horizontal line inside Android PiP so users can read left-to-right effortlessly.
+   */
+  fun formatSingleLineGroupsForPip(
+    rawDigits: String,
+    network: CardNetwork = detectNetwork(rawDigits),
+  ): List<String> {
+    val digits = rawDigits.filter(Char::isDigit)
+    if (digits.length <= 4) {
+      return listOf("••••", "••••", "••••", digits.padStart(4, '•'))
+    }
+    if (network == CardNetwork.AMEX && digits.length == 15) {
+      return listOf(
+        digits.substring(0, 4),
+        digits.substring(4, 10),
+        digits.substring(10),
+      )
+    }
+    return digits.chunked(4)
+  }
+
+  /**
+   * Splits a card number into 2 balanced rows of 4-digit chunks.
    */
   fun formatChunksForPip(
     rawDigits: String,
