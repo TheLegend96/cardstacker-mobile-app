@@ -192,8 +192,16 @@ fun AddEditCardContent(
   var kind by remember { mutableStateOf(existingCard?.kind ?: defaultKind) }
   var rawDigits by remember { mutableStateOf(initialDigits) }
   var holderName by remember { mutableStateOf(existingCard?.holderName.orEmpty()) }
-  var expiryDigits by remember { mutableStateOf(existingCard?.expiry.orEmpty().filter(Char::isDigit).take(4)) }
-  var cvv by remember { mutableStateOf(existingCard?.cvv.orEmpty()) }
+  var expiryDigits by remember {
+    mutableStateOf(
+      (existingCard?.expiry ?: initialDraft?.expiry).orEmpty().filter(Char::isDigit).take(4),
+    )
+  }
+  var cvv by remember {
+    mutableStateOf(
+      (existingCard?.cvv ?: initialDraft?.cvv).orEmpty().filter(Char::isDigit).take(4),
+    )
+  }
   var note by remember { mutableStateOf(existingCard?.note.orEmpty()) }
   var pinned by remember { mutableStateOf(existingCard?.pinned ?: false) }
   var finishId by remember { mutableStateOf(existingCard?.finishId ?: initialDraft?.finishId ?: CardFinish.NAVY_PRISM.id) }
@@ -237,6 +245,10 @@ fun AddEditCardContent(
         if (detected != CardNetwork.OTHER) chosenNetwork = detected
       }
     }
+    val cleanExpiry = draft.expiry.filter(Char::isDigit).take(4)
+    if (cleanExpiry.isNotEmpty()) expiryDigits = cleanExpiry
+    val cleanCvv = draft.cvv.filter(Char::isDigit).take(4)
+    if (cleanCvv.isNotEmpty()) cvv = cleanCvv
     if (draft.finishId != null) finishId = draft.finishId
 
     haptics.performHapticFeedback(HapticFeedbackType.LongPress)

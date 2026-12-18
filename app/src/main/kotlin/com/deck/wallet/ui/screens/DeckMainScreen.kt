@@ -156,6 +156,7 @@ fun DeckMainScreen(
   onSaveFirstCard: (CardItem) -> Unit = {},
   onImportBackupCards: (List<CardItem>) -> Unit = {},
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
+  onLaunchOnboardingScanner: (((com.deck.wallet.model.ScannedCardDraft) -> Unit, () -> Unit) -> Unit)? = null,
   hiddenCardId: String? = null,
   stackCollapsed: Boolean = false,
   stackHidden: Boolean = false,
@@ -206,6 +207,7 @@ fun DeckMainScreen(
           onSaveFirstCard = onSaveFirstCard,
           onImportBackupCards = onImportBackupCards,
           onOpenSettings = onOpenSettings,
+          onLaunchFullScreenScanner = onLaunchOnboardingScanner,
         )
       }
     } else if (activeCard != null) {

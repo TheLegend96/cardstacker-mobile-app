@@ -326,9 +326,147 @@ object CardFormatter {
 
   fun parseCardOcrText(rawText: String): ScannedCardDraft {
     val bestNumber = extractPanNumber(rawText)
+    val bestExpiry = extractExpiryDate(rawText)
+    val bestCvv = extractCvv(rawText, bestNumber)
     return ScannedCardDraft(
       number = bestNumber,
+      expiry = bestExpiry,
+      cvv = bestCvv,
     )
+  }
+
+  /**
+   * Extracts card expiry in MM/YY format, preferring explicit expiry labels
+   * (VALID THRU / EXP / GOOD THRU) and skipping VALID FROM / MEMBER SINCE dates.
+   * When multiple unlabeled dates appear, selects the latest plausible expiry date.
+   */
+  fun extractExpiryDate(rawText: String): String {
+    val lines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    if (lines.isEmpty()) return ""
+
+    val expiryLabelRegex = Regex("""\b(EXP|EXPIRES|EXPIRY|THRU|THROUGH|UNTIL|END|GOOD\s*THRU|VALID\s*THRU|VALID\s*UNTIL)\b""", RegexOption.IGNORE_CASE)
+    val issueLabelRegex = Regex("""\b(FROM|SINCE|ISSUED|MEMBER\s*SINCE|VALID\s*FROM)\b""", RegexOption.IGNORE_CASE)
+    val dateRegex = Regex("""(?<!\d)([0-1Oo]?\d)\s*[/\-]\s*(20)?([2-4]\d)(?!\d)""")
+
+    fun parseCandidate(match: MatchResult): Pair<String, Int>? {
+      val monthStr = normalizeOcrDigits(match.groupValues[1]).padStart(2, '0')
+      val month = monthStr.toIntOrNull() ?: return null
+      if (month !in 1..12) return null
+      val year2Str = normalizeOcrDigits(match.groupValues[3])
+      val year2 = year2Str.toIntOrNull() ?: return null
+      if (year2 !in 20..49) return null
+      return "$monthStr/$year2Str" to (year2 * 12 + month)
+    }
+
+    val labeled = mutableListOf<Pair<String, Int>>()
+    val unlabeled = mutableListOf<Pair<String, Int>>()
+
+    for (i in lines.indices) {
+      val line = lines[i]
+      val prevLine = lines.getOrNull(i - 1).orEmpty()
+      val hasExpiryLabel = expiryLabelRegex.containsMatchIn(line)
+      val hasIssueLabel = issueLabelRegex.containsMatchIn(line) && !hasExpiryLabel
+      val prevHasExpiryLabel = expiryLabelRegex.containsMatchIn(prevLine)
+      val prevHasIssueLabel = issueLabelRegex.containsMatchIn(prevLine) && !prevHasExpiryLabel
+
+      val matches = dateRegex.findAll(line).toList()
+      if (matches.isEmpty()) continue
+
+      if (hasExpiryLabel) {
+        // If line contains both "FROM 08/24 THRU 08/29", take the date after the expiry label first
+        val labelEnd = expiryLabelRegex.findAll(line).lastOrNull()?.range?.last ?: 0
+        val afterLabel = matches.filter { it.range.first >= labelEnd }.mapNotNull(::parseCandidate)
+        val picked = afterLabel.ifEmpty { matches.mapNotNull(::parseCandidate) }
+        labeled.addAll(picked)
+      } else if (!hasIssueLabel && prevHasExpiryLabel && !prevHasIssueLabel) {
+        labeled.addAll(matches.mapNotNull(::parseCandidate))
+      } else if (!hasIssueLabel) {
+        val plausible = matches.mapNotNull(::parseCandidate).filter { (_, score) ->
+          val yr = (score - 1) / 12
+          yr in 24..45
+        }
+        unlabeled.addAll(plausible)
+      }
+    }
+
+    return labeled.maxByOrNull { it.second }?.first
+      ?: unlabeled.maxByOrNull { it.second }?.first
+      ?: ""
+  }
+
+  /**
+   * Conservatively extracts a 3-digit (or 4-digit Amex) CVV/CVC only when explicitly
+   * labeled or appearing as an isolated 3-digit token that cannot be a PAN chunk,
+   * phone number prefix, year, or address fragment.
+   */
+  fun extractCvv(rawText: String, panDigits: String = ""): String {
+    val lines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    if (lines.isEmpty()) return ""
+
+    val isAmex = panDigits.startsWith("34") || panDigits.startsWith("37")
+    val expectedLen = if (isAmex) 4 else 3
+    val panClean = panDigits.filter(Char::isDigit)
+
+    val labelRegex =
+      Regex("""\b(CVV2?|CVC2?|CSC|CID|SECURITY\s*CODE|VERIFICATION\s*CODE)\b""", RegexOption.IGNORE_CASE)
+    val noiseLineRegex =
+      Regex("""\b(TOLL|FREE|HELP|HELPLINE|CALL|TEL|PHONE|FAX|WWW|HTTP|BANK|LTD|LIMITED|ROAD|PLOT|STREET|FLOOR|SECTOR|PINCODE|ZIP|IFSC|MICR|CUSTOMER|CARE|SUPPORT|SMS|EMAIL|COM|IN|VALID|THRU|EXP|DATE|SINCE|FROM|CARD|CREDIT|DEBIT|RUPAY|VISA|MASTERCARD|AMEX|PLATINUM|SIGNATURE|INFINITE|WORLD|SELECT|TITANIUM)\b""", RegexOption.IGNORE_CASE)
+
+    fun isPlausibleCvv(code: String): Boolean {
+      if (code.length != expectedLen || !code.all(Char::isDigit)) return false
+      if (panClean.length >= 13 && panClean.contains(code)) {
+        // Only reject exact substring if it wasn't explicitly labeled; caller decides
+        return false
+      }
+      if (code.startsWith("180") || code.startsWith("186")) return false
+      if (expectedLen == 4 && (code.startsWith("19") || code.startsWith("20"))) return false
+      return true
+    }
+
+    // 1. Explicit CVV/CVC/CSC label on same line or immediately following line
+    for (i in lines.indices) {
+      val line = lines[i]
+      val labelMatch = labelRegex.find(line) ?: continue
+      val after = line.substring(labelMatch.range.last + 1)
+      val sameLineDigit =
+        Regex("""(?<!\d)([0-9OoIl]{$expectedLen})(?!\d)""").find(after)?.let { m ->
+          normalizeOcrDigits(m.groupValues[1])
+        }
+      if (sameLineDigit != null && sameLineDigit.length == expectedLen && sameLineDigit.all(Char::isDigit)) {
+        return sameLineDigit
+      }
+      val before = line.substring(0, labelMatch.range.first)
+      val beforeDigit =
+        Regex("""(?<!\d)([0-9OoIl]{$expectedLen})(?!\d)""").findAll(before).lastOrNull()?.let { m ->
+          normalizeOcrDigits(m.groupValues[1])
+        }
+      if (beforeDigit != null && beforeDigit.length == expectedLen && beforeDigit.all(Char::isDigit)) {
+        return beforeDigit
+      }
+      val nextLine = lines.getOrNull(i + 1).orEmpty()
+      val nextLineNoDates =
+        nextLine.replace(Regex("""(?<!\d)[0-1Oo]?\d\s*[/\-]\s*(?:20)?[2-4]\d(?!\d)"""), " ")
+      val nextDigit =
+        Regex("""(?<!\d)([0-9OoIl]{$expectedLen})(?!\d)""").find(nextLineNoDates)?.let { m ->
+          normalizeOcrDigits(m.groupValues[1])
+        }
+      if (nextDigit != null && nextDigit.length == expectedLen && nextDigit.all(Char::isDigit)) {
+        return nextDigit
+      }
+    }
+
+    // 2. Conservative standalone 3-digit line fallback (typical back-of-card signature box)
+    if (!isAmex) {
+      for (line in lines) {
+        if (noiseLineRegex.containsMatchIn(line) || line.contains("/") || line.contains("-")) continue
+        val cleaned = line.trim()
+        if (Regex("""^\d{3}$""").matches(cleaned) && isPlausibleCvv(cleaned)) {
+          return cleaned
+        }
+      }
+    }
+
+    return ""
   }
 
   /**

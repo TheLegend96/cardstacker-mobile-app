@@ -23,7 +23,33 @@ class CardOcrAndFormattingTest {
       "4532891044216993",
       CardFormatter.extractPanNumber("4532\n8 910\n4421\n6993"),
     )
-    assertEquals("", CardFormatter.parseCardOcrText("4532 8910 4421 6993\n08/29\nCVV 418").expiry)
+    val draft = CardFormatter.parseCardOcrText("4532 8910 4421 6993\n08/29\nCVV 418")
+    assertEquals("4532891044216993", draft.number)
+    assertEquals("08/29", draft.expiry)
+    assertEquals("418", draft.cvv)
+
+    // When CVV is not visible, capture number + expiry cleanly and leave CVV empty
+    val frontOnly = CardFormatter.parseCardOcrText("4532 8910 4421 6993\nVALID FROM 08/24\nVALID THRU 08/29")
+    assertEquals("4532891044216993", frontOnly.number)
+    assertEquals("08/29", frontOnly.expiry)
+    assertEquals("", frontOnly.cvv)
+
+    // Two-column stacked back-of-card layout: labels row followed by values row
+    val stackedBack = CardFormatter.parseCardOcrText("4532 8910 4421 6993\nVALID THRU CVV\n09/30 726")
+    assertEquals("4532891044216993", stackedBack.number)
+    assertEquals("09/30", stackedBack.expiry)
+    assertEquals("726", stackedBack.cvv)
+
+    // Amex 4-digit CID
+    val amex = CardFormatter.parseCardOcrText("3782 822463 10005\nEXP 11/28\nCID 8342")
+    assertEquals("378282246310005", amex.number)
+    assertEquals("11/28", amex.expiry)
+    assertEquals("8342", amex.cvv)
+
+    // Standalone 3-digit line on signature strip is captured; toll-free noise is ignored
+    val standaloneBack = CardFormatter.parseCardOcrText("4532 8910 4421 6993\nTOLL FREE 1800 202 6161\n609")
+    assertEquals("4532891044216993", standaloneBack.number)
+    assertEquals("609", standaloneBack.cvv)
   }
 
   @Test

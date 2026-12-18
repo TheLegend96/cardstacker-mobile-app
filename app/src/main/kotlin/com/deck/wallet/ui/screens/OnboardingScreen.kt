@@ -100,8 +100,6 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.ScannedCardDraft
-import com.deck.wallet.ocr.Lens24Scanner
-import com.deck.wallet.ocr.rememberLens24CardScannerLauncher
 import com.deck.wallet.ui.components.CardScanCapturePanel
 import com.deck.wallet.ui.components.CarrierSelectorRow
 import com.deck.wallet.ui.components.BestForPickerRow
@@ -165,6 +163,7 @@ fun OnboardingExperience(
   onImportBackupCards: (List<CardItem>) -> Unit,
   onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
+  onLaunchFullScreenScanner: (((ScannedCardDraft) -> Unit, () -> Unit) -> Unit)? = null,
   initialStep: OnboardingStep =
     if (hasCompletedOnboardingBefore) OnboardingStep.CAPTURE_METHOD else OnboardingStep.WELCOME,
   initialSlideIndex: Int = 0,
@@ -245,6 +244,10 @@ fun OnboardingExperience(
         if (detected != CardNetwork.OTHER) chosenNetwork = detected
       }
     }
+    val cleanExpiry = draft.expiry.filter(Char::isDigit).take(4)
+    if (cleanExpiry.isNotEmpty()) expiryDigits = cleanExpiry
+    val cleanCvv = draft.cvv.filter(Char::isDigit).take(4)
+    if (cleanCvv.isNotEmpty()) cvv = cleanCvv
     if (draft.finishId != null) finishId = draft.finishId
 
     cameFromCapture = true
@@ -254,22 +257,6 @@ fun OnboardingExperience(
     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     currentStep = OnboardingStep.CARD_IDENTITY
   }
-
-  val lens24Launcher =
-    rememberLens24CardScannerLauncher(
-      onScanned = { draft -> applyCapturedDraft(draft) },
-      onManualInput = {
-        cameFromCapture = false
-        stepError = null
-        currentStep = OnboardingStep.CARD_IDENTITY
-      },
-      onCancel = { captureSubMode = CaptureSubMode.MENU },
-      onError = {
-        cameFromCapture = false
-        stepError = null
-        currentStep = OnboardingStep.CARD_IDENTITY
-      },
-    )
 
   fun navigateBack(): Boolean {
     stepError = null
@@ -410,8 +397,15 @@ fun OnboardingExperience(
               subMode = captureSubMode,
               onSelectSubMode = { next ->
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (next == CaptureSubMode.SCAN) {
-                  lens24Launcher.launch(Lens24Scanner.buildScanIntent(context))
+                if (next == CaptureSubMode.SCAN && onLaunchFullScreenScanner != null) {
+                  onLaunchFullScreenScanner(
+                    { draft -> applyCapturedDraft(draft) },
+                    {
+                      cameFromCapture = false
+                      stepError = null
+                      currentStep = OnboardingStep.CARD_IDENTITY
+                    },
+                  )
                 } else {
                   captureSubMode = next
                 }

@@ -51,7 +51,7 @@ class CardFormatterTest {
   }
 
   @Test
-  fun parseCardOcrText_extractsPanOnlyLeavingManualFieldsClean() {
+  fun parseCardOcrText_extractsPanAndExpiryLeavingCvvEmptyWhenHidden() {
     val raw =
       """
       HDFC BANK
@@ -61,12 +61,13 @@ class CardFormatterTest {
       """.trimIndent()
     val draft = CardFormatter.parseCardOcrText(raw)
     assertEquals("4111111111111111", draft.number)
-    assertEquals("", draft.expiry)
+    assertEquals("08/29", draft.expiry)
+    assertEquals("", draft.cvv)
     assertEquals("", draft.holderName)
   }
 
   @Test
-  fun parseCardOcrText_reconstructs2x2GridPanCleanly() {
+  fun parseCardOcrText_reconstructs2x2GridPanAndPicksExpiryOverValidFrom() {
     val raw =
       """
       HDFC BANK
@@ -78,7 +79,8 @@ class CardFormatterTest {
       """.trimIndent()
     val draft = CardFormatter.parseCardOcrText(raw)
     assertEquals("4532891044216993", draft.number)
-    assertEquals("", draft.expiry)
+    assertEquals("08/29", draft.expiry)
+    assertEquals("", draft.cvv)
     assertEquals("", draft.holderName)
   }
 

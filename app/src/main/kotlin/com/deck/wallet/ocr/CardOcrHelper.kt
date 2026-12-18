@@ -8,7 +8,9 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
 import android.net.Uri
+import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageProxy
 import androidx.exifinterface.media.ExifInterface
 import com.deck.wallet.model.CardFinish
@@ -28,6 +30,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+
+data class LiveScanObservation(
+  val draft: ScannedCardDraft = ScannedCardDraft(),
+  val panBoxes: List<RectF> = emptyList(),
+  val expiryBox: RectF? = null,
+  val cvvBox: RectF? = null,
+  val candidateBoxes: List<RectF> = emptyList(),
+  val imageWidth: Int = 1,
+  val imageHeight: Int = 1,
+  val isCvvLabeled: Boolean = false,
+)
 
 object CardOcrHelper {
   private val recognizer: TextRecognizer by lazy {
@@ -106,6 +119,210 @@ object CardOcrHelper {
         Result.failure(e)
       }
     }
+
+  /**
+   * High-speed full-frame live analyzer using InputImage.fromMediaImage directly
+   * (zero Bitmap allocation/rotation per frame) and returning exact text bounding boxes
+   * so the viewfinder can highlight detected numbers, expiry, and CVV in green.
+   */
+  @OptIn(ExperimentalGetImage::class)
+  fun analyzeLiveFrameFast(
+    imageProxy: ImageProxy,
+    sampleCardFinish: Boolean,
+    onResult: (LiveScanObservation) -> Unit,
+    onError: (Throwable) -> Unit,
+    onComplete: () -> Unit,
+  ) {
+    try {
+      val mediaImage = imageProxy.image
+      if (mediaImage == null) {
+        imageProxy.close()
+        onComplete()
+        return
+      }
+      val rotation = imageProxy.imageInfo.rotationDegrees
+      val isSwapped = rotation == 90 || rotation == 270
+      val uprightWidth = if (isSwapped) imageProxy.height else imageProxy.width
+      val uprightHeight = if (isSwapped) imageProxy.width else imageProxy.height
+
+      // Sample card color quickly from YUV planes before closing imageProxy when requested
+      val sampledFinishId =
+        if (sampleCardFinish) runCatching { sampleFinishFromYuv(imageProxy)?.id }.getOrNull()
+        else null
+
+      val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
+      recognizer.process(inputImage)
+        .addOnSuccessListener { visionText ->
+          val observation =
+            buildLiveObservation(
+              visionText = visionText,
+              imageWidth = uprightWidth,
+              imageHeight = uprightHeight,
+              finishId = sampledFinishId,
+            )
+          onResult(observation)
+        }
+        .addOnFailureListener { onError(it) }
+        .addOnCompleteListener {
+          imageProxy.close()
+          onComplete()
+        }
+    } catch (t: Throwable) {
+      runCatching { imageProxy.close() }
+      onError(t)
+      onComplete()
+    }
+  }
+
+  private fun buildLiveObservation(
+    visionText: Text,
+    imageWidth: Int,
+    imageHeight: Int,
+    finishId: String?,
+  ): LiveScanObservation {
+    val parsed = parseVisionText(visionText)
+    val lines =
+      visionText.textBlocks
+        .flatMap { it.lines }
+        .filter { it.boundingBox != null && it.text.isNotBlank() }
+
+    val panDigits = parsed.number
+    val isValidPan = panDigits.length in 13..16 && CardFormatter.isValidLuhn(panDigits)
+    val panBoxes = mutableListOf<RectF>()
+    val candidateBoxes = mutableListOf<RectF>()
+    var expiryBox: RectF? = null
+    var cvvBox: RectF? = null
+    val cvvLabelRegex = Regex("""\b(CVV2?|CVC2?|CSC|CID|SECURITY\s*CODE)\b""", RegexOption.IGNORE_CASE)
+    val isCvvLabeled = parsed.cvv.isNotEmpty() && cvvLabelRegex.containsMatchIn(visionText.text)
+
+    val panChunks4 = if (isValidPan) panDigits.chunked(4).filter { it.length >= 3 } else emptyList()
+    val expiryCompact = parsed.expiry.filter(Char::isDigit)
+
+    for (line in lines) {
+      val box = line.boundingBox ?: continue
+      val text = line.text
+      val onlyDigits = text.filter(Char::isDigit)
+      val normDigits = normalizeLineForBoxMatch(text)
+
+      // Match PAN boxes: full number inline or any 4-digit chunk belonging to the PAN
+      if (isValidPan) {
+        val matchesWhole = normDigits.contains(panDigits) || onlyDigits.contains(panDigits)
+        val matchesChunk =
+          normDigits.length in 3..16 &&
+            (panDigits.contains(normDigits) || panChunks4.any { normDigits.contains(it) })
+        if (matchesWhole || matchesChunk) {
+          panBoxes.add(RectF(box))
+        }
+      } else if (onlyDigits.length >= 4 && !text.contains("/")) {
+        // Subtle live indicator showing the scanner is actively reading digit clusters
+        candidateBoxes.add(RectF(box))
+      }
+
+      // Match expiry box
+      if (parsed.expiry.isNotEmpty() && expiryBox == null) {
+        val hasSlashDate = text.contains("/") || text.contains("-")
+        if (hasSlashDate && onlyDigits.contains(expiryCompact)) {
+          expiryBox = RectF(box)
+        }
+      }
+
+      // Match CVV box
+      if (parsed.cvv.isNotEmpty() && cvvBox == null) {
+        val tokenRegex = Regex("""(?<!\d)${Regex.escape(parsed.cvv)}(?!\d)""")
+        if (tokenRegex.containsMatchIn(text)) {
+          // Prefer line containing CVV label or compact standalone element
+          val matchingElement =
+            line.elements.firstOrNull { el ->
+              el.boundingBox != null && el.text.filter(Char::isDigit) == parsed.cvv
+            }
+          cvvBox = RectF(matchingElement?.boundingBox ?: box)
+        }
+      }
+    }
+
+    val finalDraft =
+      if (finishId != null && isValidPan) parsed.copy(finishId = finishId)
+      else parsed
+
+    return LiveScanObservation(
+      draft = finalDraft,
+      panBoxes = panBoxes,
+      expiryBox = expiryBox,
+      cvvBox = cvvBox,
+      candidateBoxes = candidateBoxes,
+      imageWidth = imageWidth.coerceAtLeast(1),
+      imageHeight = imageHeight.coerceAtLeast(1),
+      isCvvLabeled = isCvvLabeled,
+    )
+  }
+
+  private fun normalizeLineForBoxMatch(text: String): String =
+    buildString {
+      for (ch in text) {
+        when (ch) {
+          in '0'..'9' -> append(ch)
+          'O', 'o', 'D', 'Q' -> append('0')
+          'I', 'l', 'L', '|', '!' -> append('1')
+          'Z' -> append('2')
+          'S', 's' -> append('5')
+          'G' -> append('6')
+          'T' -> append('7')
+          'B' -> append('8')
+          'g', 'q' -> append('9')
+        }
+      }
+    }
+
+  /**
+   * Samples an 8x6 grid from the center region of a YUV_420_888 ImageProxy
+   * without allocating a Bitmap, returning the nearest CardFinish.
+   */
+  private fun sampleFinishFromYuv(imageProxy: ImageProxy): CardFinish? {
+    val planes = imageProxy.planes
+    if (planes.size < 3) return null
+    val w = imageProxy.width
+    val h = imageProxy.height
+    if (w < 16 || h < 16) return null
+
+    val yPlane = planes[0]
+    val uPlane = planes[1]
+    val vPlane = planes[2]
+    val yBuf = yPlane.buffer
+    val uBuf = uPlane.buffer
+    val vBuf = vPlane.buffer
+
+    val startX = (w * 0.25f).toInt()
+    val endX = (w * 0.75f).toInt().coerceAtLeast(startX + 1)
+    val startY = (h * 0.25f).toInt()
+    val endY = (h * 0.75f).toInt().coerceAtLeast(startY + 1)
+    val stepX = ((endX - startX) / 8).coerceAtLeast(1)
+    val stepY = ((endY - startY) / 6).coerceAtLeast(1)
+
+    val rgbSamples = ArrayList<Int>(48)
+    var y = startY
+    while (y < endY) {
+      var x = startX
+      while (x < endX) {
+        val yIdx = y * yPlane.rowStride + x * yPlane.pixelStride
+        val uvX = x / 2
+        val uvY = y / 2
+        val uIdx = uvY * uPlane.rowStride + uvX * uPlane.pixelStride
+        val vIdx = uvY * vPlane.rowStride + uvX * vPlane.pixelStride
+        if (yIdx in 0 until yBuf.limit() && uIdx in 0 until uBuf.limit() && vIdx in 0 until vBuf.limit()) {
+          val yVal = (yBuf.get(yIdx).toInt() and 0xFF)
+          val uVal = (uBuf.get(uIdx).toInt() and 0xFF) - 128
+          val vVal = (vBuf.get(vIdx).toInt() and 0xFF) - 128
+          val r = (yVal + 1.402f * vVal).toInt().coerceIn(0, 255)
+          val g = (yVal - 0.344136f * uVal - 0.714136f * vVal).toInt().coerceIn(0, 255)
+          val b = (yVal + 1.772f * uVal).toInt().coerceIn(0, 255)
+          rgbSamples.add((0xFF shl 24) or (r shl 16) or (g shl 8) or b)
+        }
+        x += stepX
+      }
+      y += stepY
+    }
+    return if (rgbSamples.isEmpty()) null else CardFormatter.matchFinishFromRgbSamples(rgbSamples)
+  }
 
   fun analyzeLiveFrame(
     imageProxy: ImageProxy,
