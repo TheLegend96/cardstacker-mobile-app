@@ -462,21 +462,49 @@ object DeckIcons {
     }
   }
 
-  val Flash: ImageVector by lazy {
-    strokeIcon("Flash") {
+  val Torch: ImageVector by lazy {
+    strokeIcon("Torch") {
+      // Flashlight bezel head
       path(
         stroke = strokeBrush,
         strokeLineWidth = 1.6f,
         strokeLineCap = StrokeCap.Round,
         strokeLineJoin = StrokeJoin.Round,
       ) {
-        moveTo(13f, 3f)
-        lineTo(5f, 14f)
-        lineTo(11.5f, 14f)
-        lineTo(11f, 21f)
-        lineTo(19f, 10f)
-        lineTo(12.5f, 10f)
+        moveTo(7.5f, 7f)
+        lineTo(16.5f, 7f)
+        lineTo(14.5f, 10.8f)
+        lineTo(9.5f, 10.8f)
         close()
+      }
+      // Flashlight cylindrical handle
+      path(
+        stroke = strokeBrush,
+        strokeLineWidth = 1.6f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+      ) {
+        moveTo(9.8f, 10.8f)
+        lineTo(9.8f, 19.5f)
+        quadTo(9.8f, 21f, 12f, 21f)
+        quadTo(14.2f, 21f, 14.2f, 19.5f)
+        lineTo(14.2f, 10.8f)
+        // Power switch tick on handle
+        moveTo(12f, 13.8f)
+        lineTo(12f, 15.8f)
+      }
+      // Light beam rays above lens
+      path(
+        stroke = strokeBrush,
+        strokeLineWidth = 1.6f,
+        strokeLineCap = StrokeCap.Round,
+      ) {
+        moveTo(12f, 2.2f)
+        lineTo(12f, 4.4f)
+        moveTo(7.4f, 3.2f)
+        lineTo(8.7f, 4.8f)
+        moveTo(16.6f, 3.2f)
+        lineTo(15.3f, 4.8f)
       }
     }
   }
@@ -499,6 +527,62 @@ object DeckIcons {
         moveTo(5f, 19.5f)
         lineTo(4.5f, 15.5f)
         lineTo(8.5f, 15.5f)
+      }
+    }
+  }
+
+  val ArrowLeft: ImageVector by lazy {
+    strokeIcon("ArrowLeft") {
+      path(
+        stroke = strokeBrush,
+        strokeLineWidth = 1.7f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+      ) {
+        moveTo(19f, 12f)
+        lineTo(5f, 12f)
+        moveTo(11f, 6f)
+        lineTo(5f, 12f)
+        lineTo(11f, 18f)
+      }
+    }
+  }
+
+  val ArrowRight: ImageVector by lazy {
+    strokeIcon("ArrowRight") {
+      path(
+        stroke = strokeBrush,
+        strokeLineWidth = 1.7f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+      ) {
+        moveTo(5f, 12f)
+        lineTo(19f, 12f)
+        moveTo(13f, 6f)
+        lineTo(19f, 12f)
+        lineTo(13f, 18f)
+      }
+    }
+  }
+
+  val ShieldCheck: ImageVector by lazy {
+    strokeIcon("ShieldCheck") {
+      path(
+        stroke = strokeBrush,
+        strokeLineWidth = 1.6f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+      ) {
+        moveTo(12f, 3f)
+        lineTo(19f, 6f)
+        lineTo(19f, 11.5f)
+        curveTo(19f, 16.2f, 15.9f, 19.5f, 12f, 21f)
+        curveTo(8.1f, 19.5f, 5f, 16.2f, 5f, 11.5f)
+        lineTo(5f, 6f)
+        close()
+        moveTo(9f, 12f)
+        lineTo(11f, 14f)
+        lineTo(15.2f, 9.8f)
       }
     }
   }

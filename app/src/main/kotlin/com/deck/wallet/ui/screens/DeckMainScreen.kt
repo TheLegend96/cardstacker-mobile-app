@@ -141,7 +141,8 @@ fun DeckMainScreen(
   onOpenEdit: (CardItem) -> Unit,
   onToggleViewMode: () -> Unit,
   onOpenSettings: () -> Unit,
-  onLoadSampleDeck: () -> Unit,
+  onSaveFirstCard: (CardItem) -> Unit = {},
+  onImportBackupCards: (List<CardItem>) -> Unit = {},
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -183,10 +184,10 @@ fun DeckMainScreen(
         .navigationBarsPadding(),
   ) {
     if (cards.isEmpty()) {
-      EmptyWalletView(
-        onAddManual = { onOpenAdd(false) },
-        onScanCard = { onOpenAdd(true) },
-        onLoadSample = onLoadSampleDeck,
+      OnboardingExperience(
+        hasCompletedOnboardingBefore = settings.hasCompletedOnboarding,
+        onSaveFirstCard = onSaveFirstCard,
+        onImportBackupCards = onImportBackupCards,
         onOpenSettings = onOpenSettings,
       )
     } else if (activeCard != null) {
@@ -223,185 +224,6 @@ fun DeckMainScreen(
             onAddCard = { onOpenAdd(false) },
           )
         }
-      }
-    }
-  }
-}
-
-@Composable
-private fun EmptyWalletView(
-  onAddManual: () -> Unit,
-  onScanCard: () -> Unit,
-  onLoadSample: () -> Unit,
-  onOpenSettings: () -> Unit,
-) {
-  val colors = DeckPalette.colors
-  Column(
-    modifier =
-      Modifier
-        .fillMaxSize()
-        .padding(horizontal = 24.dp)
-        .padding(top = 24.dp),
-    verticalArrangement = Arrangement.Center,
-    horizontalAlignment = Alignment.CenterHorizontally,
-  ) {
-    Box(
-      modifier = Modifier.width(250.dp).height(210.dp),
-      contentAlignment = Alignment.BottomCenter,
-    ) {
-      Box(
-        modifier =
-          Modifier
-            .width(220.dp)
-            .aspectRatio(1.62f)
-            .offset(x = (-12).dp, y = (-42).dp)
-            .graphicsLayer { rotationZ = -17f }
-            .shadow(10.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-              Brush.linearGradient(
-                listOf(Color(0xFFADB0B4), Color(0xFFFAFAFA), Color(0xFFC9CDD7), Color(0xFF8A939B)),
-              ),
-            ),
-      )
-      Box(
-        modifier =
-          Modifier
-            .width(220.dp)
-            .aspectRatio(1.62f)
-            .offset(x = 12.dp, y = (-26).dp)
-            .graphicsLayer { rotationZ = 13f }
-            .shadow(10.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-              Brush.linearGradient(
-                listOf(Color(0xFFFE294E), Color(0xFFFE5933), Color(0xFFFF9053)),
-              ),
-            ),
-      )
-      Box(
-        modifier =
-          Modifier
-            .width(228.dp)
-            .aspectRatio(1.62f)
-            .graphicsLayer { rotationZ = -4f }
-            .shadow(14.dp, RoundedCornerShape(16.dp))
-            .clip(RoundedCornerShape(16.dp))
-            .background(
-              Brush.linearGradient(
-                listOf(Color(0xFF4E4E50), Color(0xFF222225), Color(0xFF101011)),
-              ),
-            )
-            .padding(16.dp),
-      ) {
-        Text(
-          text = "Deck",
-          color = Color.White,
-          fontWeight = FontWeight.Bold,
-          fontSize = 18.sp,
-          modifier = Modifier.align(Alignment.TopStart),
-        )
-        Image(
-          painter = painterResource(id = R.drawable.deck_flame),
-          contentDescription = null,
-          modifier = Modifier.size(30.dp).align(Alignment.TopEnd),
-        )
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          modifier = Modifier.align(Alignment.CenterStart),
-        ) {
-          EmvChip(gold = false, width = 28.dp, height = 20.dp)
-          Icon(
-            imageVector = DeckIcons.Contactless,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.82f),
-            modifier = Modifier.size(16.dp),
-          )
-        }
-        Text(
-          text = "••••  ••••  ••••  0001",
-          color = Color(0xFFEEEEEE),
-          fontFamily = FontFamily.Monospace,
-          fontSize = 11.sp,
-          modifier = Modifier.align(Alignment.BottomStart),
-        )
-      }
-    }
-
-    Spacer(Modifier.height(34.dp))
-
-    Text(
-      text = "Start your deck",
-      fontSize = 34.sp,
-      fontWeight = FontWeight.SemiBold,
-      color = colors.textPrimary,
-      textAlign = TextAlign.Center,
-    )
-    Spacer(Modifier.height(8.dp))
-    Text(
-      text = "Add your credit or debit cards. Float any card in PiP.",
-      style = MaterialTheme.typography.bodyMedium,
-      color = Color(0xFF68615C),
-      textAlign = TextAlign.Center,
-    )
-
-    Spacer(Modifier.height(26.dp))
-
-    Column(
-      modifier = Modifier.width(310.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-      Button(
-        onClick = onScanCard,
-        shape = CircleShape,
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = Color(0xFF191817),
-            contentColor = Color.White,
-          ),
-        modifier = Modifier.fillMaxWidth().height(54.dp),
-      ) {
-        Icon(DeckIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Scan a card", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-      }
-
-      Button(
-        onClick = onAddManual,
-        shape = CircleShape,
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = Color.White.copy(alpha = 0.9f),
-            contentColor = colors.textPrimary,
-          ),
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .height(54.dp)
-            .border(1.dp, Color(0x19453124), CircleShape),
-      ) {
-        Icon(DeckIcons.Edit, contentDescription = null, modifier = Modifier.size(17.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Enter manually", fontSize = 15.sp, fontWeight = FontWeight.Medium)
-      }
-
-      TextButton(onClick = onLoadSample) {
-        Text(
-          text = "Try the demo deck →",
-          color = Color(0xFF625B55),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.Medium,
-        )
-      }
-      TextButton(onClick = onOpenSettings) {
-        Text(
-          text = "Settings & backup",
-          color = Color(0xFF817A74),
-          fontSize = 12.sp,
-          fontWeight = FontWeight.Normal,
-        )
       }
     }
   }
@@ -614,11 +436,20 @@ private fun CardStackStage(
       }
 
     val singleCardDragY = remember { mutableFloatStateOf(0f) }
-    val dragDistancePx = with(density) { 96.dp.toPx() }
-    val dragSlopPx = with(density) { 12.dp.toPx() }
-    val minCommitPx = with(density) { 20.dp.toPx() }
+    val dragDistancePx = with(density) { (if (cards.size <= 3) 72.dp else 88.dp).toPx() }
+    val dragSlopPx = with(density) { 6.dp.toPx() }
+    val minCommitPx = with(density) { 16.dp.toPx() }
     val ignoreTapsUntilMs = remember { mutableLongStateOf(0L) }
+    val lastDownWasStationaryTap = remember { mutableStateOf(false) }
     val velocityTracker = remember { VelocityTracker() }
+
+    fun canAcceptCardTap(): Boolean {
+      if (!lastDownWasStationaryTap.value) return false
+      if (android.os.SystemClock.uptimeMillis() < ignoreTapsUntilMs.longValue) return false
+      if (abs(position - target) > 0.08f) return false
+      lastDownWasStationaryTap.value = false
+      return true
+    }
 
     Box(
       modifier =
@@ -628,59 +459,82 @@ private fun CardStackStage(
             awaitEachGesture {
               val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
               val downPos = down.position
-              var lastPos = downPos
-              var startPos = position
-              var movedBeyondSlop = false
-              var detented = false
-              var pointerStillDown = true
+              val downUptime = down.uptimeMillis
+              val wasSettledOnDown =
+                abs(position - target) < 0.08f &&
+                  abs(velocity) < 0.14f &&
+                  (springJob?.isActive != true)
 
-              while (pointerStillDown) {
+              lastDownWasStationaryTap.value = false
+              velocityTracker.resetTracking()
+              velocityTracker.addPosition(downUptime, downPos)
+
+              var lastPos = downPos
+              var lastUptime = downUptime
+              var startPos = position
+              var maxTravelPx = 0f
+              var movedBeyondSlop = false
+              var multiTouch = false
+              var detented = false
+
+              while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                val change = event.changes.firstOrNull { it.id == down.id }
-                if (change == null || !change.pressed) {
-                  pointerStillDown = false
-                  break
+                if (event.changes.count { it.pressed } > 1) {
+                  multiTouch = true
                 }
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+
+                // Measure movement & velocity BEFORE checking !pressed so fast 1-frame flicks are caught
                 lastPos = change.position
+                lastUptime = change.uptimeMillis
+                velocityTracker.addPosition(lastUptime, lastPos)
+
                 val dx = lastPos.x - downPos.x
                 val dy = lastPos.y - downPos.y
                 val dist = kotlin.math.hypot(dx, dy)
+                if (dist > maxTravelPx) maxTravelPx = dist
 
-                if (!movedBeyondSlop && dist > dragSlopPx) {
+                if (!movedBeyondSlop && (maxTravelPx > dragSlopPx || multiTouch)) {
                   movedBeyondSlop = true
-                  ignoreTapsUntilMs.longValue = change.uptimeMillis + 300L
+                  ignoreTapsUntilMs.longValue = android.os.SystemClock.uptimeMillis() + 380L
                   if (cards.size >= 2) {
                     stopSpring()
                     startPos = position
-                    velocityTracker.resetTracking()
                   }
                 }
 
                 if (movedBeyondSlop) {
+                  // Consume EVERY drag event including the final UP event so clickable children never fire
                   change.consume()
-                  ignoreTapsUntilMs.longValue = change.uptimeMillis + 280L
-                  if (cards.size == 1) {
-                    val maxPullPx = with(density) { 46.dp.toPx() }
-                    singleCardDragY.floatValue = maxPullPx * kotlin.math.tanh(dy / (maxPullPx * 2.1f))
-                    if (!detented && abs(dy) > with(density) { 36.dp.toPx() }) {
-                      detented = true
-                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                  } else {
-                    if (isFlipped) onToggleFlip()
-                    velocityTracker.addPosition(change.uptimeMillis, lastPos)
-                    position = startPos + dy / dragDistancePx
-                    val rounded = DeckMotion.wrap(position.roundToInt(), cards.size)
-                    if (rounded != lastHapticIndex) {
-                      lastHapticIndex = rounded
-                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  ignoreTapsUntilMs.longValue = android.os.SystemClock.uptimeMillis() + 380L
+                  if (change.pressed) {
+                    if (cards.size == 1) {
+                      val maxPullPx = with(density) { 46.dp.toPx() }
+                      singleCardDragY.floatValue = maxPullPx * kotlin.math.tanh(dy / (maxPullPx * 2.1f))
+                      if (!detented && abs(dy) > with(density) { 36.dp.toPx() }) {
+                        detented = true
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      }
+                    } else {
+                      if (isFlipped) onToggleFlip()
+                      position = startPos + dy / dragDistancePx
+                      val rounded = DeckMotion.wrap(position.roundToInt(), cards.size)
+                      if (rounded != lastHapticIndex) {
+                        lastHapticIndex = rounded
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      }
                     }
                   }
+                }
+
+                if (!change.pressed) {
+                  break
                 }
               }
 
               if (movedBeyondSlop) {
-                ignoreTapsUntilMs.longValue = android.os.SystemClock.uptimeMillis() + 260L
+                lastDownWasStationaryTap.value = false
+                ignoreTapsUntilMs.longValue = android.os.SystemClock.uptimeMillis() + 240L
                 if (cards.size == 1) {
                   scope.launch {
                     var v = 0f
@@ -709,21 +563,31 @@ private fun CardStackStage(
                   val baseSteps = (totalDy / dragDistancePx).roundToInt()
                   val flickBonus =
                     when {
-                      abs(velY) > 3800f -> sign(velY).toInt() * 2
-                      abs(velY) > 2000f -> sign(velY).toInt()
+                      abs(velY) > 3600f -> sign(velY).toInt() * 2
+                      abs(velY) > 1800f -> sign(velY).toInt()
                       else -> 0
                     }
                   var steps = (baseSteps + flickBonus).coerceIn(-3, 3)
                   if (steps == 0) {
                     steps =
                       when {
-                        abs(velY) > 320f -> sign(velY).toInt()
+                        abs(velY) > 260f -> sign(velY).toInt()
                         abs(totalDy) > minCommitPx -> sign(totalDy).toInt()
                         else -> 0
                       }
                   }
                   val releaseVelocity = DeckMotion.clamp((velY / 1000f) * 1.4f, -8f, 8f)
                   animateTo(startPos.roundToInt().toFloat() + steps, releaseVelocity)
+                }
+              } else {
+                if (!wasSettledOnDown && cards.size >= 2) {
+                  // Touching a moving stack stops/settles it smoothly rather than opening/flipping
+                  lastDownWasStationaryTap.value = false
+                  animateTo(position.roundToInt().toFloat(), 0f)
+                } else {
+                  val heldDuration = lastUptime - downUptime
+                  lastDownWasStationaryTap.value =
+                    !multiTouch && maxTravelPx <= dragSlopPx && heldDuration in 0L..420L
                 }
               }
             }
@@ -817,7 +681,7 @@ private fun CardStackStage(
                 numberRevealed = isNumberRevealed,
                 copiedField = copiedField,
                 onToggleFlip = {
-                  if (android.os.SystemClock.uptimeMillis() >= ignoreTapsUntilMs.longValue) {
+                  if (canAcceptCardTap()) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     onToggleFlip()
                   }
@@ -882,7 +746,7 @@ private fun CardStackStage(
                       interactionSource = remember { MutableInteractionSource() },
                       indication = null,
                     ) {
-                      if (android.os.SystemClock.uptimeMillis() >= ignoreTapsUntilMs.longValue) {
+                      if (canAcceptCardTap()) {
                         animateTo((position + depth).roundToInt().toFloat(), 0f, flipOnArrive = true)
                       }
                     },

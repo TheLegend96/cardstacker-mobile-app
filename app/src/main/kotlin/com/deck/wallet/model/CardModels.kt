@@ -177,6 +177,7 @@ data class AppSettings(
   val autoPipOnDetails: Boolean = true,
   val autoClearClipboard: Boolean = true,
   val blockScreenshots: Boolean = false,
+  val hasCompletedOnboarding: Boolean = false,
   val viewMode: DeckViewMode = DeckViewMode.STACK,
   val themePreference: ThemePreference = ThemePreference.SYSTEM,
 )
@@ -324,129 +325,140 @@ object CardFormatter {
   }
 
   fun parseCardOcrText(rawText: String): ScannedCardDraft {
+    val bestNumber = extractPanNumber(rawText)
+    return ScannedCardDraft(
+      number = bestNumber,
+    )
+  }
+
+  /**
+   * Focuses strictly on extracting a Luhn-valid 15/16-digit PAN across inline rows,
+   * spaced groups, 8-8 pairs, and stacked 4x4 vertical card grids.
+   */
+  fun extractPanNumber(rawText: String): String {
     val lines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
-    val candidates = mutableListOf<String>()
+    if (lines.isEmpty()) return ""
+
+    val luhnCandidates = mutableListOf<String>()
+    val fallbackCandidates = mutableListOf<String>()
+
+    // 1. Direct per-line 13-16 digit runs (clean digits first, then normalized embossed confusions)
     val panRegex = Regex("""(?<!\d)(?:\d[ \t\-]*){13,16}(?!\d)""")
     for (line in lines) {
       panRegex.findAll(line).forEach { match ->
         val cleaned = match.value.filter(Char::isDigit)
-        if (cleaned.length in 13..16) candidates.add(cleaned)
+        if (cleaned.length in 13..16) {
+          if (isValidLuhn(cleaned)) luhnCandidates.add(cleaned) else fallbackCandidates.add(cleaned)
+        }
       }
     }
 
-    // Reconstruct PANs split across lines / 2x2 grids (common on vertical & flat Indian cards)
-    val joined = lines.joinToString(" ")
-    val digitRun =
-      Regex("""\b\d{4}[\s\-]+\d{4}[\s\-]+\d{4}[\s\-]+\d{3,4}\b""")
-        .find(joined)
-        ?.value
-        ?.filter(Char::isDigit)
-    if (digitRun != null) candidates.add(digitRun)
-
-    val fourDigitGroups = Regex("""(?<!\d)\d{4}(?!\d)""").findAll(joined).map { it.value }.toList()
-    for (i in 0..(fourDigitGroups.size - 4)) {
-      val combined = fourDigitGroups[i] + fourDigitGroups[i + 1] + fourDigitGroups[i + 2] + fourDigitGroups[i + 3]
-      if (isValidLuhn(combined)) candidates.add(combined)
-    }
-
-    // Also try strict Luhn-verified digit normalization (e.g. 'O' -> '0', 'I' -> '1') on numeric-heavy runs
-    val ocrDigitTokenRegex = Regex("""(?<!\w)[0-9OoIl|SBZ]{4}(?:[\s\-]*[0-9OoIl|SBZ]{3,6}){2,3}(?!\w)""")
+    // 2. Normalized per-line token runs for metallic/glare digit confusions (strict Luhn check)
+    val ocrDigitRunRegex = Regex("""(?<!\w)[0-9OoDdQqIlL|!SBsZGgT]{3,}(?:[\s\-]*[0-9OoDdQqIlL|!SBsZGgT]{3,})*(?!\w)""")
     for (line in lines) {
-      ocrDigitTokenRegex.findAll(line).forEach { match ->
-        val normalized = normalizeOcrDigits(match.value)
-        if (normalized.length in 13..19 && isValidLuhn(normalized)) {
-          candidates.add(normalized)
+      ocrDigitRunRegex.findAll(line).forEach { match ->
+        val norm = normalizeOcrDigits(match.value)
+        if (norm.length in 15..16 && isValidLuhn(norm) && looksLikeCardBin(norm)) {
+          luhnCandidates.add(norm)
         }
       }
     }
 
-    val bestNumber =
-      candidates.firstOrNull { isValidLuhn(it) }
-        ?: candidates.maxByOrNull { it.length }
-        ?: Regex("""(?:[*•xX]{2,}[\s\-]*)+(\d{4})\b""").find(rawText)?.groupValues?.getOrNull(1)
-        ?: ""
-
-    val expiry = extractBestExpiry(rawText)
-    val cvv = extractCvv(rawText)
-
-    val ignoredWords = setOf(
-      "VALID", "THRU", "FROM", "EXPIRES", "EXP", "MONTH", "YEAR", "CREDIT", "DEBIT",
-      "BANK", "VISA", "MASTERCARD", "RUPAY", "AMEX", "PLATINUM", "SIGNATURE", "CARD",
-      "MEMBER", "SINCE", "GOOD", "ELECTRONIC", "USE", "ONLY", "INDIA", "INTERNATIONAL",
-      "GLOBAL", "CONTACTLESS", "TITANIUM", "PREMIER", "SELECT", "WORLD", "HDFC",
-      "ICICI", "SBI", "HSBC", "AXIS", "KOTAK", "IDFC", "FEDERAL",
-    )
-    val holder =
-      lines
-        .filter { line ->
-          line.length in 4..32 &&
-            line.none(Char::isDigit) &&
-            Regex("""^[A-Za-z][A-Za-z .'-]+$""").matches(line) &&
-            line.uppercase().split(" ").none { it in ignoredWords }
-        }
-        .maxByOrNull { it.count { ch -> ch == ' ' } * 10 + it.length }
-        .orEmpty()
-
-    val nickname = detectCardNickname(rawText)
-    val upper = rawText.uppercase()
-    val detectedKind =
-      when {
-        Regex("""\bDEBIT\b""").containsMatchIn(upper) -> CardKind.DEBIT
-        Regex("""\bCREDIT\b""").containsMatchIn(upper) -> CardKind.CREDIT
-        else -> null
+    // 3. Multi-line reconstruction across joined OCR lines (handles 2x8 & 4x4 vertical cards)
+    val joined = lines.joinToString(" ")
+    Regex("""\b\d{4}[\s\-]+\d{4}[\s\-]+\d{4}[\s\-]+\d{3,4}\b""")
+      .findAll(joined)
+      .forEach { m ->
+        val digits = m.value.filter(Char::isDigit)
+        if (isValidLuhn(digits)) luhnCandidates.add(digits) else fallbackCandidates.add(digits)
       }
 
-    return ScannedCardDraft(
-      number = bestNumber,
-      expiry = expiry,
-      holderName = holder,
-      cvv = cvv,
-      nickname = nickname,
-      detectedKind = detectedKind,
-    )
-  }
+    // 4. Token-level 4-digit & 8-digit sliding reconstruction (tolerates 1 intervening noise token like a year)
+    val normTokens =
+      Regex("""[0-9OoDdQqIlL|!SBsZGgT]{4,8}""")
+        .findAll(joined)
+        .map { normalizeOcrDigits(it.value) }
+        .filter { token -> token.length == 4 || token.length == 8 }
+        .toList()
 
-  private fun extractCvv(rawText: String): String {
-    val labeled = Regex("""(?i)\b(?:CVV|CVC|CID|CSC)\b[\s:#\-]*(\d{3,4})\b""").find(rawText)
-    return labeled?.groupValues?.getOrNull(1).orEmpty()
-  }
-
-  fun detectCardNickname(rawText: String): String {
-    val upper = rawText.uppercase()
-    return when {
-      upper.contains("SWIGGY") -> "Swiggy HDFC"
-      upper.contains("INFINIA") -> "HDFC Infinia"
-      upper.contains("MILLENNIA") -> "HDFC Millennia"
-      upper.contains("REGALIA") && upper.contains("GOLD") -> "HDFC Regalia Gold"
-      upper.contains("REGALIA") -> "HDFC Regalia"
-      upper.contains("DINERS") -> "HDFC Diners"
-      upper.contains("EMERALDE") -> "ICICI Emeralde"
-      upper.contains("SAPPHIRO") -> "ICICI Sapphiro"
-      upper.contains("RUBYX") -> "ICICI Rubyx"
-      upper.contains("CORAL") -> "ICICI Coral"
-      upper.contains("AMAZON") -> "Amazon Pay ICICI"
-      upper.contains("CASHBACK") && upper.contains("SBI") -> "SBI Cashback"
-      upper.contains("MAGNUS") -> "Axis Magnus"
-      upper.contains("FLIPKART") && upper.contains("AXIS") -> "Flipkart Axis"
-      upper.contains("AIRTEL") && upper.contains("AXIS") -> "Airtel Axis"
-      upper.contains("ACE") && upper.contains("AXIS") -> "Axis Ace"
-      upper.contains("SCAPIA") -> "Scapia Federal"
-      upper.contains("ONECARD") || upper.contains("ONE CARD") -> "OneCard"
-      upper.contains("TATA NEU") -> "Tata Neu"
-      upper.contains("HSBC") && upper.contains("PREMIER") -> "HSBC Premier"
-      upper.contains("HSBC") -> "HSBC"
-      upper.contains("IDFC") -> "IDFC FIRST"
-      upper.contains("AMERICAN EXPRESS") || upper.contains("AMEX") -> "American Express"
-      upper.contains("HDFC") -> "HDFC Bank"
-      upper.contains("ICICI") -> "ICICI Bank"
-      upper.contains("SBI") -> "SBI Card"
-      upper.contains("AXIS") -> "Axis Bank"
-      upper.contains("KOTAK") -> "Kotak"
-      upper.contains("FEDERAL") -> "Federal Bank"
-      upper.contains("INDUSIND") -> "IndusInd"
-      upper.contains("YES BANK") -> "YES Bank"
-      else -> ""
+    // Pairwise 8+8 vertical split
+    val eightTokens = normTokens.filter { it.length == 8 }
+    for (i in eightTokens.indices) {
+      for (j in (i + 1) until eightTokens.size) {
+        val candidate = eightTokens[i] + eightTokens[j]
+        if (isValidLuhn(candidate) && looksLikeCardBin(candidate)) {
+          luhnCandidates.add(candidate)
+        }
+      }
     }
+
+    // Adjacent and skip-1-noise 4x4 combinations across vertical/stacked cards
+    val fourTokens = normTokens.filter { it.length == 4 }.take(10)
+    if (fourTokens.size >= 4) {
+      for (i in 0..(fourTokens.size - 4)) {
+        val adj = fourTokens[i] + fourTokens[i + 1] + fourTokens[i + 2] + fourTokens[i + 3]
+        if (isValidLuhn(adj) && looksLikeCardBin(adj)) {
+          luhnCandidates.add(adj)
+        }
+      }
+      if (luhnCandidates.isEmpty()) {
+        for (a in 0 until fourTokens.size - 3) {
+          for (b in a + 1 until fourTokens.size - 2) {
+            for (c in b + 1 until fourTokens.size - 1) {
+              for (d in c + 1 until fourTokens.size) {
+                val combined = fourTokens[a] + fourTokens[b] + fourTokens[c] + fourTokens[d]
+                if (isValidLuhn(combined) && looksLikeCardBin(combined)) {
+                  luhnCandidates.add(combined)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    // 5. Fallback substring scan of all digits concatenated per line or pure-digit vertical lines if glare split groups
+    if (luhnCandidates.isEmpty()) {
+      val digitHeavyJoined =
+        lines
+          .filter { line ->
+            line.length in 3..24 &&
+              !line.contains("/") &&
+              line.count { it.isLetter() } <= line.count { it.isDigit() }
+          }
+          .joinToString("") { normalizeOcrDigits(it) }
+      val searchPools = lines.map { normalizeOcrDigits(it) } + digitHeavyJoined
+      for (digits in searchPools) {
+        if (digits.length in 15..24) {
+          for (start in 0..(digits.length - 15)) {
+            val len16 = if (start + 16 <= digits.length) digits.substring(start, start + 16) else null
+            if (len16 != null && isValidLuhn(len16) && looksLikeCardBin(len16)) {
+              luhnCandidates.add(len16)
+              break
+            }
+            val len15 = digits.substring(start, start + 15)
+            if ((len15.startsWith("34") || len15.startsWith("37")) && isValidLuhn(len15)) {
+              luhnCandidates.add(len15)
+              break
+            }
+          }
+        }
+      }
+    }
+
+    return luhnCandidates.maxByOrNull { it.length }
+      ?: fallbackCandidates.maxByOrNull { it.length }
+      ?: ""
+  }
+
+  private fun looksLikeCardBin(digits: String): Boolean {
+    if (digits.length !in 13..16) return false
+    return digits.startsWith("34") ||
+      digits.startsWith("37") ||
+      digits.startsWith("4") ||
+      digits.startsWith("5") ||
+      digits.startsWith("6") ||
+      digits.startsWith("8")
   }
 
   /**
@@ -534,151 +546,15 @@ object CardFormatter {
       for (ch in token) {
         when (ch) {
           in '0'..'9' -> append(ch)
-          'O', 'o' -> append('0')
-          'I', 'l', '|' -> append('1')
+          'O', 'o', 'D', 'Q' -> append('0')
+          'I', 'l', 'L', '|', '!' -> append('1')
           'Z' -> append('2')
-          'S' -> append('5')
+          'S', 's' -> append('5')
+          'G' -> append('6')
+          'T' -> append('7')
           'B' -> append('8')
+          'g', 'q' -> append('9')
         }
       }
     }
-
-  private fun extractBestExpiry(rawText: String): String {
-    val expiryRegex = Regex("""\b(0[1-9]|1[0-2])\s*[/\-]\s*(?:20)?(\d{2})\b""")
-    val matches = expiryRegex.findAll(rawText).toList()
-    if (matches.isEmpty()) return ""
-    val upper = rawText.uppercase()
-    val preferred =
-      matches.lastOrNull { m ->
-        val prefix = upper.substring((m.range.first - 20).coerceAtLeast(0), m.range.first)
-        prefix.contains("THRU") || prefix.contains("EXP") || prefix.contains("END") || prefix.contains("TO")
-      }
-    val chosen =
-      preferred
-        ?: matches.maxByOrNull { m ->
-          val yy = m.groupValues[2].toIntOrNull() ?: 0
-          val mm = m.groupValues[1].toIntOrNull() ?: 0
-          yy * 100 + mm
-        }
-    return chosen?.let { "${it.groupValues[1]}/${it.groupValues[2]}" }.orEmpty()
-  }
-}
-
-object SampleCards {
-  fun createStarterDeck(): List<CardItem> {
-    val now = System.currentTimeMillis()
-    return listOf(
-      CardItem(
-        id = "sample-infinia",
-        nickname = "HDFC Infinia",
-        issuer = "HDFC Bank",
-        kind = CardKind.CREDIT,
-        network = CardNetwork.VISA,
-        number = "4532891044216995",
-        holderName = "Pruthviraj Mane",
-        expiry = "08/29",
-        cvv = "418",
-        finishId = CardFinish.NAVY_PRISM.id,
-        note = "Travel & lounges",
-        updatedAt = now,
-      ),
-      CardItem(
-        id = "sample-swiggy",
-        nickname = "Swiggy HDFC",
-        issuer = "HDFC Bank",
-        kind = CardKind.CREDIT,
-        network = CardNetwork.MASTERCARD,
-        number = "5412780422190832",
-        holderName = "Pruthviraj Mane",
-        expiry = "11/28",
-        cvv = "762",
-        finishId = CardFinish.COPPER.id,
-        note = "Food & online",
-        updatedAt = now - 1000,
-      ),
-      CardItem(
-        id = "sample-hsbc",
-        nickname = "HSBC Premier",
-        issuer = "HSBC",
-        kind = CardKind.CREDIT,
-        network = CardNetwork.MASTERCARD,
-        number = "5291340081144216",
-        holderName = "Pruthviraj Mane",
-        expiry = "04/30",
-        cvv = "905",
-        finishId = CardFinish.SLATE.id,
-        note = "Zero forex",
-        updatedAt = now - 2000,
-      ),
-      CardItem(
-        id = "sample-idfc",
-        nickname = "IDFC FIRST",
-        issuer = "IDFC FIRST Bank",
-        kind = CardKind.DEBIT,
-        network = CardNetwork.VISA,
-        number = "4147209188307024",
-        holderName = "Pruthviraj Mane",
-        expiry = "06/29",
-        cvv = "234",
-        finishId = CardFinish.BURGUNDY.id,
-        note = "Salary account",
-        updatedAt = now - 3000,
-      ),
-      CardItem(
-        id = "sample-emeralde",
-        nickname = "ICICI Emeralde",
-        issuer = "ICICI Bank",
-        kind = CardKind.CREDIT,
-        network = CardNetwork.VISA,
-        number = "4386510299471560",
-        holderName = "Pruthviraj Mane",
-        expiry = "09/29",
-        cvv = "641",
-        finishId = CardFinish.EMERALD.id,
-        note = "Primary bills",
-        updatedAt = now - 4000,
-      ),
-      CardItem(
-        id = "sample-cashback",
-        nickname = "SBI Cashback",
-        issuer = "State Bank of India",
-        kind = CardKind.CREDIT,
-        network = CardNetwork.VISA,
-        number = "4716902311584281",
-        holderName = "Pruthviraj Mane",
-        expiry = "02/28",
-        cvv = "519",
-        finishId = CardFinish.VIOLET_INK.id,
-        note = "Online 5% back",
-        updatedAt = now - 5000,
-      ),
-      CardItem(
-        id = "sample-yes",
-        nickname = "YES Bank Select",
-        issuer = "YES Bank",
-        kind = CardKind.DEBIT,
-        network = CardNetwork.MASTERCARD,
-        number = "5521940072319802",
-        holderName = "Pruthviraj Mane",
-        expiry = "12/28",
-        cvv = "387",
-        finishId = CardFinish.COBALT.id,
-        updatedAt = now - 6000,
-      ),
-      CardItem(
-        id = "sample-federal",
-        nickname = "Federal Titanium",
-        issuer = "Federal Bank",
-        kind = CardKind.DEBIT,
-        network = CardNetwork.RUPAY,
-        number = "6070941288036148",
-        holderName = "Pruthviraj Mane",
-        expiry = "05/29",
-        cvv = "814",
-        finishId = CardFinish.SANDSTONE.id,
-        note = "UPI & ATM",
-        updatedAt = now - 7000,
-      ),
-    )
-  }
 }

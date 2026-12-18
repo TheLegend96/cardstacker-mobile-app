@@ -51,7 +51,7 @@ class CardFormatterTest {
   }
 
   @Test
-  fun parseCardOcrText_extractsPanExpiryAndHolder() {
+  fun parseCardOcrText_extractsPanOnlyLeavingManualFieldsClean() {
     val raw =
       """
       HDFC BANK
@@ -61,12 +61,12 @@ class CardFormatterTest {
       """.trimIndent()
     val draft = CardFormatter.parseCardOcrText(raw)
     assertEquals("4111111111111111", draft.number)
-    assertEquals("08/29", draft.expiry)
-    assertEquals("SANJAY MEENA", draft.holderName)
+    assertEquals("", draft.expiry)
+    assertEquals("", draft.holderName)
   }
 
   @Test
-  fun parseCardOcrText_reconstructs2x2GridAndPrefersValidThruOverValidFrom() {
+  fun parseCardOcrText_reconstructs2x2GridPanCleanly() {
     val raw =
       """
       HDFC BANK
@@ -78,9 +78,8 @@ class CardFormatterTest {
       """.trimIndent()
     val draft = CardFormatter.parseCardOcrText(raw)
     assertEquals("4532891044216993", draft.number)
-    assertEquals("08/29", draft.expiry)
-    assertEquals("PRUTHVIRAJ MANE", draft.holderName)
-    assertEquals("HDFC Bank", draft.nickname)
+    assertEquals("", draft.expiry)
+    assertEquals("", draft.holderName)
   }
 
   @Test
@@ -90,7 +89,7 @@ class CardFormatterTest {
     assertEquals(CardFinish.NAVY_PRISM, CardFormatter.matchFinishFromRgbSamples(List(20) { 0xFF0B1F3A.toInt() }))
     assertEquals(CardFinish.SANDSTONE, CardFormatter.matchFinishFromRgbSamples(List(20) { 0xFFD9D2C7.toInt() }))
     assertEquals(CardFinish.GOLD, CardFormatter.matchFinishFromRgbSamples(List(20) { 0xFF141414.toInt() }, "HDFC REGALIA GOLD"))
-    assertEquals(CardKind.CREDIT, CardFormatter.parseCardOcrText("SWIGGY HDFC CREDIT CARD\n4111 1111 1111 1111").detectedKind)
+    assertEquals("4111111111111111", CardFormatter.extractPanNumber("SWIGGY HDFC CREDIT CARD\n4111 1111 1111 1111"))
   }
 
   @Test

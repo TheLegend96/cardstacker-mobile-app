@@ -10,7 +10,6 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
-import com.deck.wallet.model.SampleCards
 import com.deck.wallet.shortcuts.DeckShortcutsHelper
 import com.deck.wallet.widget.DeckPipWidgetProvider
 import kotlinx.coroutines.Job
@@ -67,9 +66,16 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     }
     viewModelScope.launch {
       val savedCards = vault.loadCards().sortedWith(compareByDescending { it.pinned })
+      val upgradedSettings =
+        if (savedCards.isNotEmpty() && !initialSettings.hasCompletedOnboarding) {
+          initialSettings.copy(hasCompletedOnboarding = true).also { settingsStore.save(it) }
+        } else {
+          initialSettings
+        }
       _uiState.update { state ->
         state.copy(
           cards = savedCards,
+          settings = upgradedSettings,
           activeCardId = savedCards.firstOrNull()?.id,
           isLoaded = true,
         )
@@ -235,11 +241,14 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
       } else {
         _uiState.value.filter
       }
+    val updatedSettings = _uiState.value.settings.copy(hasCompletedOnboarding = true)
+    settingsStore.save(updatedSettings)
     _uiState.update {
       it.copy(
         cards = updatedCards,
         filter = nextFilter,
         activeCardId = card.id,
+        settings = updatedSettings,
       )
     }
     syncSystemIntegrations(updatedCards)
@@ -259,29 +268,27 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch { vault.saveCards(updatedCards) }
   }
 
-  fun loadSampleDeck() {
-    val starter = SampleCards.createStarterDeck()
-    _uiState.update {
-      it.copy(
-        cards = starter,
-        filter = DeckFilter.ALL,
-        activeCardId = starter.firstOrNull()?.id,
-        isFlipped = false,
-      )
-    }
-    syncSystemIntegrations(starter)
-    viewModelScope.launch { vault.saveCards(starter) }
+  fun replayWelcomeGuide() {
+    val updated = _uiState.value.settings.copy(hasCompletedOnboarding = false)
+    updateSettings(updated)
   }
 
   fun importCards(imported: List<CardItem>) {
     val mergedById = (_uiState.value.cards + imported).associateBy { it.id }
     val merged = mergedById.values.toList().sortedWith(compareByDescending { it.pinned })
+    val updatedSettings =
+      if (merged.isNotEmpty()) {
+        _uiState.value.settings.copy(hasCompletedOnboarding = true).also { settingsStore.save(it) }
+      } else {
+        _uiState.value.settings
+      }
     _uiState.update {
       it.copy(
         cards = merged,
         filter = DeckFilter.ALL,
         activeCardId = merged.firstOrNull()?.id,
         isFlipped = false,
+        settings = updatedSettings,
       )
     }
     syncSystemIntegrations(merged)

@@ -275,7 +275,8 @@ class MainActivity : FragmentActivity() {
             onOpenEdit = { card -> activeSheet = ActiveSheet.Edit(card) },
             onToggleViewMode = viewModel::toggleViewMode,
             onOpenSettings = { activeSheet = ActiveSheet.Settings },
-            onLoadSampleDeck = viewModel::loadSampleDeck,
+            onSaveFirstCard = viewModel::saveCard,
+            onImportBackupCards = viewModel::importCards,
             onActiveCardBoundsChanged = { rect -> activeCardBounds = rect },
           )
 
@@ -313,7 +314,7 @@ class MainActivity : FragmentActivity() {
                 biometricAvailable = BiometricHelper.isDeviceAuthAvailable(this@MainActivity),
                 onUpdateSettings = viewModel::updateSettings,
                 onImportCards = viewModel::importCards,
-                onLoadSampleDeck = viewModel::loadSampleDeck,
+                onReplayOnboarding = viewModel::replayWelcomeGuide,
                 onClearAllCards = viewModel::clearAllCards,
                 onDismiss = { activeSheet = null },
               )

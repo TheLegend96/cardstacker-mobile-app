@@ -9,10 +9,7 @@ import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.net.Uri
-import androidx.annotation.OptIn
-import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageProxy
-import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
@@ -37,14 +34,7 @@ object CardOcrHelper {
     TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
   }
 
-  fun createTempScanUri(context: Context): Pair<Uri, File> {
-    val dir = File(context.cacheDir, "card_scans").apply { mkdirs() }
-    val file = File(dir, "scan_${System.currentTimeMillis()}.jpg")
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-    return uri to file
-  }
-
-  suspend fun recognizeFromUri(context: Context, uri: Uri, cleanupFile: File? = null): Result<ScannedCardDraft> =
+  suspend fun recognizeFromUri(context: Context, uri: Uri): Result<ScannedCardDraft> =
     withContext(Dispatchers.IO) {
       var bitmap: Bitmap? = null
       try {
@@ -60,10 +50,8 @@ object CardOcrHelper {
               parseVisionText(visionText)
             }
 
-          if (draft.number.isEmpty() && draft.expiry.isEmpty()) {
-            Result.failure(
-              IllegalStateException("Couldn't read card details from that photo. Try better light, tap NFC, or enter manually."),
-            )
+          if (draft.number.length < 13) {
+            Result.failure(IllegalStateException("Couldn't read card digits from photo"))
           } else {
             Result.success(draft)
           }
@@ -71,26 +59,43 @@ object CardOcrHelper {
       } catch (e: CancellationException) {
         throw e
       } catch (e: Throwable) {
-        val message =
-          if (e.message?.contains("Timed out", ignoreCase = true) == true) {
-            "Scanning took too long. Try NFC tap, another photo, or manual entry."
-          } else {
-            e.message ?: "Couldn't read that photo."
-          }
-        Result.failure(IllegalStateException(message, e))
+        Result.failure(IllegalStateException(e.message ?: "Couldn't read card digits from photo", e))
       } finally {
         bitmap?.recycle()
-        cleanupFile?.delete()
+      }
+    }
+
+  suspend fun recognizeFromCapturedImage(imageProxy: ImageProxy): Result<ScannedCardDraft> =
+    withContext(Dispatchers.IO) {
+      var upright: Bitmap? = null
+      try {
+        val rotation = imageProxy.imageInfo.rotationDegrees
+        val rawBmp = runCatching { imageProxy.toBitmap() }.getOrNull()
+        imageProxy.close()
+        if (rawBmp == null) {
+          return@withContext Result.failure(IllegalStateException("Couldn't capture frame"))
+        }
+        upright = rotateBitmapIfNeeded(rawBmp, rotation)
+        if (upright !== rawBmp) rawBmp.recycle()
+        recognizeFromBitmap(upright)
+      } catch (e: CancellationException) {
+        runCatching { imageProxy.close() }
+        throw e
+      } catch (t: Throwable) {
+        runCatching { imageProxy.close() }
+        Result.failure(IllegalStateException(t.message ?: "Couldn't read card digits", t))
+      } finally {
+        upright?.recycle()
       }
     }
 
   suspend fun recognizeFromBitmap(bitmap: Bitmap): Result<ScannedCardDraft> =
     withContext(Dispatchers.IO) {
       try {
-        withTimeout(10_000L) {
+        withTimeout(12_000L) {
           val draft = recognizeBestOrientation(bitmap)
-          if (draft.number.isEmpty() && draft.expiry.isEmpty()) {
-            Result.failure(IllegalStateException("Couldn't spot digits clearly. Turn on flash, hold steady, or try NFC."))
+          if (draft.number.length < 13) {
+            Result.failure(IllegalStateException("Couldn't read card digits"))
           } else {
             Result.success(draft)
           }
@@ -102,62 +107,43 @@ object CardOcrHelper {
       }
     }
 
-  @OptIn(ExperimentalGetImage::class)
   fun analyzeLiveFrame(
     imageProxy: ImageProxy,
-    useContrastPass: Boolean = false,
+    passIndex: Int,
     onResult: (ScannedCardDraft) -> Unit,
     onError: (Throwable) -> Unit,
     onComplete: () -> Unit,
   ) {
-    var croppedCardBmp: Bitmap? = null
+    var upright: Bitmap? = null
     var processingBmp: Bitmap? = null
     try {
       val rotation = imageProxy.imageInfo.rotationDegrees
       val rawBmp = runCatching { imageProxy.toBitmap() }.getOrNull()
+      imageProxy.close()
       if (rawBmp == null) {
-        val mediaImage = imageProxy.image
-        if (mediaImage == null) {
-          imageProxy.close()
-          onComplete()
-          return
-        }
-        val image = InputImage.fromMediaImage(mediaImage, rotation)
-        recognizer.process(image)
-          .addOnSuccessListener { result ->
-            onResult(parseVisionText(result))
-          }
-          .addOnFailureListener { onError(it) }
-          .addOnCompleteListener {
-            imageProxy.close()
-            onComplete()
-          }
+        onComplete()
         return
       }
 
-      // Close camera proxy promptly once bitmap is extracted so camera pipeline never stalls
-      imageProxy.close()
+      val rotated = rotateBitmapIfNeeded(rawBmp, rotation)
+      if (rotated !== rawBmp) rawBmp.recycle()
+      upright = scaleDownForLiveOcr(rotated, maxLongest = 1440)
+      if (upright !== rotated) rotated.recycle()
 
-      val upright = rotateBitmapIfNeeded(rawBmp, rotation)
-      if (upright !== rawBmp) rawBmp.recycle()
-
-      croppedCardBmp = cropToCenterCardAspect(upright, 1.59f)
-      if (croppedCardBmp !== upright) upright.recycle()
-
+      val mode = passIndex % 3
       val inputBmp =
-        if (useContrastPass) {
-          processingBmp = enhanceContrastGrayscale(croppedCardBmp)
-          processingBmp
-        } else {
-          croppedCardBmp
+        when (mode) {
+          1 -> enhanceContrastGrayscale(upright, invert = false).also { processingBmp = it }
+          2 -> enhanceContrastGrayscale(upright, invert = true).also { processingBmp = it }
+          else -> upright
         }
 
       recognizer.process(InputImage.fromBitmap(inputBmp, 0))
         .addOnSuccessListener { result ->
           val parsed = parseVisionText(result)
-          val colorBmp = croppedCardBmp
+          val colorBmp = upright
           val withFinish =
-            if (!colorBmp.isRecycled && (CardFormatter.isValidLuhn(parsed.number) || parsed.number.length >= 13)) {
+            if (!colorBmp.isRecycled && parsed.number.length >= 13) {
               parsed.copy(finishId = detectFinishFromBitmap(colorBmp, result.text).id)
             } else {
               parsed
@@ -167,12 +153,12 @@ object CardOcrHelper {
         .addOnFailureListener { onError(it) }
         .addOnCompleteListener {
           processingBmp?.recycle()
-          croppedCardBmp.recycle()
+          upright.recycle()
           onComplete()
         }
     } catch (t: Throwable) {
       processingBmp?.recycle()
-      croppedCardBmp?.recycle()
+      upright?.recycle()
       runCatching { imageProxy.close() }
       onError(t)
       onComplete()
@@ -180,63 +166,81 @@ object CardOcrHelper {
   }
 
   private suspend fun recognizeBestOrientation(bitmap: Bitmap): ScannedCardDraft {
+    // Pass 1: Raw upright bitmap
     val vision0 = recognizeVisionText(InputImage.fromBitmap(bitmap, 0))
-    val upright = parseVisionText(vision0)
-    if (CardFormatter.isValidLuhn(upright.number) || (upright.number.length >= 13 && upright.expiry.isNotEmpty())) {
-      return upright.copy(finishId = detectFinishFromBitmap(bitmap, vision0.text).id)
-    }
-
-    // Second pass: contrast-stretched grayscale highlights faint metallic/embossed digits
-    val enhanced = enhanceContrastGrayscale(bitmap)
-    var best = upright
+    var best = parseVisionText(vision0)
     var bestRaw = vision0.text
-    try {
-      val visionEnh = recognizeVisionText(InputImage.fromBitmap(enhanced, 0))
-      val enhParsed = parseVisionText(visionEnh)
-      if (CardFormatter.isValidLuhn(enhParsed.number)) {
-        return enhParsed.copy(finishId = detectFinishFromBitmap(bitmap, visionEnh.text).id)
-      }
-      if (isBetterDraft(enhParsed, best)) {
-        best = enhParsed
-        bestRaw = visionEnh.text
-      }
-    } finally {
-      enhanced.recycle()
+    if (CardFormatter.isValidLuhn(best.number)) {
+      return best.copy(finishId = detectFinishFromBitmap(bitmap, bestRaw).id)
     }
 
-    // Third pass: sideways card photos stored without EXIF orientation tags
-    for (angle in intArrayOf(90, 270)) {
-      val visionRot = recognizeVisionText(InputImage.fromBitmap(bitmap, angle))
-      val rotated = parseVisionText(visionRot)
-      if (CardFormatter.isValidLuhn(rotated.number)) {
-        return rotated.copy(finishId = detectFinishFromBitmap(bitmap, visionRot.text).id)
+    // Pass 2: Contrast-boosted grayscale (embossed silver / faded metallic ink)
+    // Pass 3: Inverted contrast grayscale (white/silver text on dark matte cards like Infinia/SBI/Swiggy)
+    for (invert in booleanArrayOf(false, true)) {
+      val processed = enhanceContrastGrayscale(bitmap, invert = invert)
+      try {
+        val visionProc = recognizeVisionText(InputImage.fromBitmap(processed, 0))
+        val parsed = parseVisionText(visionProc)
+        if (CardFormatter.isValidLuhn(parsed.number)) {
+          return parsed.copy(finishId = detectFinishFromBitmap(bitmap, visionProc.text).id)
+        }
+        if (parsed.number.length > best.number.length) {
+          best = parsed
+          bestRaw = visionProc.text
+        }
+      } finally {
+        processed.recycle()
       }
-      if (isBetterDraft(rotated, best)) {
-        best = rotated
+    }
+
+    // Pass 4: Rotated cards (vertical cards or sideways photos) across raw & inverted passes
+    for (angle in intArrayOf(90, 270, 180)) {
+      val visionRot = recognizeVisionText(InputImage.fromBitmap(bitmap, angle))
+      val rotParsed = parseVisionText(visionRot)
+      if (CardFormatter.isValidLuhn(rotParsed.number)) {
+        return rotParsed.copy(finishId = detectFinishFromBitmap(bitmap, visionRot.text).id)
+      }
+      if (rotParsed.number.length > best.number.length) {
+        best = rotParsed
         bestRaw = visionRot.text
       }
     }
+
+    val inverted = enhanceContrastGrayscale(bitmap, invert = true)
+    try {
+      for (angle in intArrayOf(90, 270)) {
+        val visionRotInv = recognizeVisionText(InputImage.fromBitmap(inverted, angle))
+        val rotInvParsed = parseVisionText(visionRotInv)
+        if (CardFormatter.isValidLuhn(rotInvParsed.number)) {
+          return rotInvParsed.copy(finishId = detectFinishFromBitmap(bitmap, visionRotInv.text).id)
+        }
+        if (rotInvParsed.number.length > best.number.length) {
+          best = rotInvParsed
+          bestRaw = visionRotInv.text
+        }
+      }
+    } finally {
+      inverted.recycle()
+    }
+
     return best.copy(finishId = detectFinishFromBitmap(bitmap, bestRaw).id)
   }
-
-  private fun isBetterDraft(candidate: ScannedCardDraft, current: ScannedCardDraft): Boolean =
-    candidate.number.length > current.number.length ||
-      (current.number.isEmpty() && candidate.expiry.isNotEmpty()) ||
-      (candidate.number == current.number && current.expiry.isEmpty() && candidate.expiry.isNotEmpty())
 
   private fun parseVisionText(visionText: Text): ScannedCardDraft {
     val spatial = reconstructSpatialText(visionText)
     val fromSpatial = CardFormatter.parseCardOcrText(spatial)
     if (CardFormatter.isValidLuhn(fromSpatial.number)) return fromSpatial
+
+    val gridOrder = reconstructGridText(visionText)
+    val fromGrid = CardFormatter.parseCardOcrText(gridOrder)
+    if (CardFormatter.isValidLuhn(fromGrid.number)) return fromGrid
+
     val fromRaw = CardFormatter.parseCardOcrText(visionText.text)
     if (CardFormatter.isValidLuhn(fromRaw.number)) return fromRaw
-    return if (isBetterDraft(fromSpatial, fromRaw)) fromSpatial else fromRaw
+
+    return listOf(fromSpatial, fromGrid, fromRaw).maxByOrNull { it.number.length } ?: ScannedCardDraft()
   }
 
-  /**
-   * Groups ML Kit lines visually by horizontal baseline so split blocks on glossy or
-   * 2-column cards are stitched back into natural left-to-right reading lines.
-   */
   private fun reconstructSpatialText(visionText: Text): String {
     val lines =
       visionText.textBlocks
@@ -248,7 +252,7 @@ object CardOcrHelper {
     val rows = mutableListOf<MutableList<Text.Line>>()
     for (line in sorted) {
       val box = line.boundingBox!!
-      val threshold = (box.height() * 0.65f).coerceAtLeast(14f)
+      val threshold = (box.height() * 0.72f).coerceAtLeast(16f)
       val matchingRow =
         rows.lastOrNull()?.takeIf { row ->
           val avgY = row.map { it.boundingBox!!.centerY() }.average()
@@ -266,23 +270,33 @@ object CardOcrHelper {
     }
   }
 
-  private fun cropToCenterCardAspect(src: Bitmap, targetAspect: Float): Bitmap {
-    val w = src.width
-    val h = src.height
-    if (w < 64 || h < 64) return src
-    val srcAspect = w.toFloat() / h.toFloat()
-    val cropW: Int
-    val cropH: Int
-    if (srcAspect > targetAspect) {
-      cropH = (h * 0.90f).toInt().coerceAtLeast(64)
-      cropW = (cropH * targetAspect).toInt().coerceAtMost(w)
-    } else {
-      cropW = (w * 0.92f).toInt().coerceAtLeast(64)
-      cropH = (cropW / targetAspect).toInt().coerceAtMost(h)
-    }
-    val left = ((w - cropW) / 2).coerceAtLeast(0)
-    val top = ((h - cropH) / 2).coerceAtLeast(0)
-    return Bitmap.createBitmap(src, left, top, cropW.coerceAtMost(w - left), cropH.coerceAtMost(h - top))
+  /**
+   * Orders lines left-to-right within vertical columns and top-to-bottom within rows
+   * so 2x8 or 4x4 stacked Indian vertical cards join digits in the natural reading order.
+   */
+  private fun reconstructGridText(visionText: Text): String {
+    val elements =
+      visionText.textBlocks
+        .flatMap { it.lines }
+        .flatMap { it.elements }
+        .filter { it.boundingBox != null && it.text.isNotBlank() }
+    if (elements.isEmpty()) return visionText.text
+
+    return elements
+      .sortedWith(
+        compareBy<Text.Element> { it.boundingBox!!.centerY() / 36 }
+          .thenBy { it.boundingBox!!.left },
+      )
+      .joinToString(" ") { it.text.trim() }
+  }
+
+  private fun scaleDownForLiveOcr(src: Bitmap, maxLongest: Int): Bitmap {
+    val longest = maxOf(src.width, src.height)
+    if (longest <= maxLongest) return src
+    val scale = maxLongest.toFloat() / longest.toFloat()
+    val w = (src.width * scale).toInt().coerceAtLeast(64)
+    val h = (src.height * scale).toInt().coerceAtLeast(64)
+    return Bitmap.createScaledBitmap(src, w, h, true)
   }
 
   private fun rotateBitmapIfNeeded(src: Bitmap, rotationDegrees: Int): Bitmap {
@@ -291,11 +305,14 @@ object CardOcrHelper {
     return Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
   }
 
-  private fun enhanceContrastGrayscale(src: Bitmap): Bitmap {
+  private fun enhanceContrastGrayscale(src: Bitmap, invert: Boolean): Bitmap {
     val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(out)
-    val contrast = 1.65f
-    val translate = (-0.5f * contrast + 0.5f) * 255f
+    val contrast = if (invert) -1.85f else 1.85f
+    val translate =
+      if (invert) 255f + (0.5f * 1.85f - 0.5f) * 255f
+      else (-0.5f * contrast + 0.5f) * 255f
+
     val gray = ColorMatrix().apply { setSaturation(0f) }
     val boost =
       ColorMatrix(

@@ -62,7 +62,7 @@ fun SettingsSheet(
   biometricAvailable: Boolean,
   onUpdateSettings: (AppSettings) -> Unit,
   onImportCards: (List<CardItem>) -> Unit,
-  onLoadSampleDeck: () -> Unit,
+  onReplayOnboarding: () -> Unit,
   onClearAllCards: () -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -284,55 +284,50 @@ fun SettingsSheet(
       }
 
       Text(
-        text = "Deck data",
+        text = "Vault",
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         color = Color(0xFF69696E),
       )
 
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
+      if (cards.isEmpty()) {
         Box(
           modifier =
             Modifier
-              .weight(1f)
+              .fillMaxWidth()
               .height(44.dp)
               .clip(RoundedCornerShape(12.dp))
               .background(Color(0xFFF5F5F7))
               .clickable {
-                onLoadSampleDeck()
+                onReplayOnboarding()
                 onDismiss()
               },
           contentAlignment = Alignment.Center,
         ) {
           Text(
-            text = "Load demo cards",
+            text = "Replay welcome guide",
             color = Color(0xFF101012),
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
           )
         }
-
-        if (cards.isNotEmpty()) {
-          Box(
-            modifier =
-              Modifier
-                .weight(1f)
-                .height(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFFFEF2F2))
-                .clickable { confirmClear = true },
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = "Clear all",
-              color = Color(0xFFB91C1C),
-              fontSize = 13.sp,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
+      } else {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .height(44.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(Color(0xFFFEF2F2))
+              .clickable { confirmClear = true },
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "Clear all cards",
+            color = Color(0xFFB91C1C),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+          )
         }
       }
     }

@@ -1,11 +1,13 @@
 package com.deck.wallet
 
+import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.runtime.getValue
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -23,13 +25,16 @@ import androidx.compose.ui.test.swipe
 import com.deck.wallet.model.AppSettings
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
+import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.DeckFilter
-import com.deck.wallet.model.SampleCards
 import com.deck.wallet.ocr.CardOcrHelper
 import com.deck.wallet.ui.screens.AddEditCardContent
 import com.deck.wallet.ui.screens.DeckMainScreen
-import com.deck.wallet.ui.screens.EmptyWalletPreview
+import com.deck.wallet.ui.screens.DeckPreviewFixtures
+import com.deck.wallet.ui.screens.OnboardingExperience
+import com.deck.wallet.ui.screens.OnboardingIntroPreview
 import com.deck.wallet.ui.screens.PipWindowPreview
+import com.deck.wallet.ui.screens.ScanCardFormPreview
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,12 +46,72 @@ class DeckUiTest {
   @get:Rule val composeTestRule = createComposeRule()
 
   @Test
-  fun emptyWallet_showsPrimaryActions() {
-    composeTestRule.setContent { EmptyWalletPreview() }
-    composeTestRule.onNodeWithText("Start your deck").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Scan a card").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Enter manually").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Try the demo deck →").assertIsDisplayed()
+  fun onboarding_hasNoDemoOptionAndPreviewsPipInteractiveFlow() {
+    composeTestRule.setContent { OnboardingIntroPreview() }
+
+    composeTestRule.onNodeWithText("Add your first card").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Restore .deck backup").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Try the demo deck →").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Load demo cards").assertDoesNotExist()
+
+    // Toggle live miniature PiP checkout preview inside onboarding
+    composeTestRule.onNodeWithText("Preview PiP").performClick()
+    composeTestRule.onNodeWithText("Checkout app").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Back to 3D card").assertIsDisplayed()
+  }
+
+  @Test
+  fun onboarding_guidedMultiStepWalkthroughSavesFirstCard() {
+    var savedCard: CardItem? = null
+    composeTestRule.setContent {
+      OnboardingExperience(
+        hasCompletedOnboardingBefore = false,
+        onSaveFirstCard = { savedCard = it },
+        onImportBackupCards = {},
+        onOpenSettings = {},
+      )
+    }
+
+    // Welcome -> Step 1 of 3
+    composeTestRule.onNodeWithText("Add your first card").performClick()
+    composeTestRule.onNodeWithText("Step 1 of 3").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Scan card").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Tap contactless card (NFC)").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Enter manually").performClick()
+
+    // Step 2 of 3: Style & Identity
+    composeTestRule.onNodeWithText("Step 2 of 3").assertIsDisplayed()
+    composeTestRule.onNodeWithText("RuPay").performClick()
+    composeTestRule.onNodeWithContentDescription("Onboarding card name").performClick()
+    composeTestRule.onNodeWithContentDescription("Onboarding card name").performTextInput("HDFC Tata Neu")
+    composeTestRule.onNodeWithContentDescription("Onboarding cardholder").performClick()
+    composeTestRule.onNodeWithContentDescription("Onboarding cardholder").performTextInput("Pruthviraj Mane")
+    composeTestRule.onNodeWithText("Next: card numbers").performScrollTo().performClick()
+
+    // Step 3 of 3: Card digits -> automatic 16-digit 3D flip -> Expiry & CVV -> Seal into vault
+    composeTestRule.onNodeWithText("Step 3 of 3").assertIsDisplayed()
+    val numField = composeTestRule.onNodeWithContentDescription("Onboarding card number")
+    numField.performClick()
+    "6521440012345678".forEach { ch -> numField.performTextInput(ch.toString()) }
+    composeTestRule.waitForIdle()
+
+    val expiryField = composeTestRule.onNodeWithContentDescription("Onboarding expiry")
+    expiryField.assertIsDisplayed()
+    expiryField.performClick()
+    "0929".forEach { ch -> expiryField.performTextInput(ch.toString()) }
+
+    val cvvField = composeTestRule.onNodeWithContentDescription("Onboarding CVV")
+    cvvField.performClick()
+    "314".forEach { ch -> cvvField.performTextInput(ch.toString()) }
+
+    composeTestRule.onNodeWithText("Seal into my deck").performScrollTo().performClick()
+    composeTestRule.waitUntil(timeoutMillis = 3_000) { savedCard != null }
+
+    assertEquals("HDFC Tata Neu", savedCard?.nickname)
+    assertEquals("6521440012345678", savedCard?.number)
+    assertEquals(CardNetwork.RUPAY, savedCard?.network)
+    assertEquals("09/29", savedCard?.expiry)
+    assertEquals("314", savedCard?.cvv)
   }
 
   @Test
@@ -86,7 +151,6 @@ class DeckUiTest {
     }
     composeTestRule.waitForIdle()
 
-    // Reaching 16 digits auto-flips the card to reveal Expiry & CVV
     val expiryField = composeTestRule.onNodeWithContentDescription("Expiry")
     expiryField.assertIsDisplayed()
     expiryField.performClick()
@@ -125,16 +189,16 @@ class DeckUiTest {
       )
     }
 
-    composeTestRule.onNodeWithContentDescription("Card name").performClick()
+    composeTestRule.onNodeWithContentDescription("Card name").performScrollTo().performClick()
     composeTestRule.onNodeWithContentDescription("Card name").performTextInput("Coral RuPay")
-    composeTestRule.onNodeWithContentDescription("Cardholder name").performClick()
+    composeTestRule.onNodeWithContentDescription("Cardholder name").performScrollTo().performClick()
     composeTestRule.onNodeWithContentDescription("Cardholder name").performTextInput("Pruthviraj Mane")
-    composeTestRule.onNodeWithContentDescription("Card number").performClick()
+    composeTestRule.onNodeWithContentDescription("Card number").performScrollTo().performClick()
     composeTestRule.onNodeWithContentDescription("Card number").performTextInput("9012")
-    composeTestRule.onNodeWithText("RuPay").performClick()
+    composeTestRule.onNodeWithText("RuPay").performScrollTo().performClick()
     composeTestRule.onNodeWithText("Add to wallet").performScrollTo().performClick()
 
-    assertEquals(com.deck.wallet.model.CardNetwork.RUPAY, savedCard?.network)
+    assertEquals(CardNetwork.RUPAY, savedCard?.network)
 
     val encrypted = com.deck.wallet.data.DeckBackupHelper.encryptBackup(listOf(savedCard!!), "test1234")
     val decrypted = com.deck.wallet.data.DeckBackupHelper.decryptBackup(encrypted, "test1234")
@@ -144,8 +208,23 @@ class DeckUiTest {
   }
 
   @Test
+  fun scanPanel_showsCleanLayoutWithoutClutterOrNfc() {
+    InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
+      InstrumentationRegistry.getInstrumentation().targetContext.packageName,
+      Manifest.permission.CAMERA,
+    )
+    composeTestRule.setContent { ScanCardFormPreview() }
+
+    composeTestRule.onNodeWithContentDescription("Choose photo").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Enter manually").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Hold card steady inside the frame — or tap an NFC card / photo.").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Align card inside the frame").assertDoesNotExist()
+    composeTestRule.onNodeWithText("Tap NFC").assertDoesNotExist()
+  }
+
+  @Test
   fun cardStack_diagonalThumbSwipeAdvancesCardWithoutAccidentalTapFlip() {
-    val cards = SampleCards.createStarterDeck()
+    val cards = DeckPreviewFixtures.sampleDeck()
     var activeId by mutableStateOf(cards.first().id)
     var isFlipped by mutableStateOf(false)
 
@@ -177,12 +256,10 @@ class DeckUiTest {
         onOpenEdit = {},
         onToggleViewMode = {},
         onOpenSettings = {},
-        onLoadSampleDeck = {},
         onActiveCardBoundsChanged = {},
       )
     }
 
-    // Perform a realistic diagonal thumb swipe (common cause of false tap-flips)
     composeTestRule.onRoot().performTouchInput {
       val start = Offset(centerX + 35f, bottom * 0.65f)
       val end = Offset(centerX - 45f, bottom * 0.35f)
@@ -193,10 +270,21 @@ class DeckUiTest {
     assertFalse("Diagonal thumb swipe must never accidentally flip the card open", isFlipped)
     assertTrue("Swipe should move active card off the initial card", activeId != cards.first().id)
 
-    // Allow the 260ms post-drag tap protection window to settle before tapping
     Thread.sleep(320)
 
-    // Clean stationary tap on the active card should flip it open
+    // Also test a very rapid 35ms vertical flick (worst case for 1-frame UP accidental flip)
+    composeTestRule.onRoot().performTouchInput {
+      swipe(
+        start = Offset(centerX, centerY + 90f),
+        end = Offset(centerX, centerY - 70f),
+        durationMillis = 35,
+      )
+    }
+    composeTestRule.waitForIdle()
+    assertFalse("Fast 35ms flick must never accidentally flip the card open", isFlipped)
+
+    Thread.sleep(280)
+
     composeTestRule.onRoot().performTouchInput {
       click(Offset(centerX, centerY + 120f))
     }
@@ -206,7 +294,7 @@ class DeckUiTest {
   }
 
   @Test
-  fun cardOcrHelper_recognizesRenderedCardBitmapOffline() {
+  fun cardOcrHelper_recognizesRenderedCardDigitsOffline() {
     val bmp = Bitmap.createBitmap(1000, 620, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
     canvas.drawColor(Color.parseColor("#182030"))
@@ -227,6 +315,26 @@ class DeckUiTest {
     assertTrue("Expected OCR success but got: ${result.exceptionOrNull()}", result.isSuccess)
     val draft = result.getOrThrow()
     assertEquals("4111111111111111", draft.number)
-    assertEquals("10/27", draft.expiry)
+    assertEquals("", draft.expiry)
+
+    // Vertical 4x4 metallic low-contrast embossed card test
+    val verticalBmp = Bitmap.createBitmap(620, 1000, Bitmap.Config.ARGB_8888)
+    val vCanvas = Canvas(verticalBmp)
+    vCanvas.drawColor(Color.parseColor("#0D1C36"))
+    val silverPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#B8C4D4")
+        textSize = 48f
+        typeface = Typeface.MONOSPACE
+      }
+    vCanvas.drawText("4532", 80f, 480f, silverPaint)
+    vCanvas.drawText("8910", 80f, 540f, silverPaint)
+    vCanvas.drawText("4421", 80f, 600f, silverPaint)
+    vCanvas.drawText("6993", 80f, 660f, silverPaint)
+
+    val verticalRes = runBlocking { CardOcrHelper.recognizeFromBitmap(verticalBmp) }
+    verticalBmp.recycle()
+    assertTrue("Expected vertical 4x4 OCR success", verticalRes.isSuccess)
+    assertEquals("4532891044216993", verticalRes.getOrThrow().number)
   }
 }

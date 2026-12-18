@@ -105,6 +105,7 @@ class SettingsStore(context: Context) {
       autoPipOnDetails = prefs.getBoolean(KEY_AUTO_PIP, true),
       autoClearClipboard = prefs.getBoolean(KEY_AUTO_CLEAR_CLIPBOARD, true),
       blockScreenshots = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false),
+      hasCompletedOnboarding = prefs.getBoolean(KEY_HAS_ONBOARDED, false),
       viewMode =
         runCatching { DeckViewMode.valueOf(prefs.getString(KEY_VIEW_MODE, DeckViewMode.STACK.name)!!) }
           .getOrDefault(DeckViewMode.STACK),
@@ -121,6 +122,7 @@ class SettingsStore(context: Context) {
       .putBoolean(KEY_AUTO_PIP, settings.autoPipOnDetails)
       .putBoolean(KEY_AUTO_CLEAR_CLIPBOARD, settings.autoClearClipboard)
       .putBoolean(KEY_BLOCK_SCREENSHOTS, settings.blockScreenshots)
+      .putBoolean(KEY_HAS_ONBOARDED, settings.hasCompletedOnboarding)
       .putString(KEY_VIEW_MODE, settings.viewMode.name)
       .putString(KEY_THEME, settings.themePreference.name)
       .apply()
@@ -132,6 +134,7 @@ class SettingsStore(context: Context) {
     const val KEY_AUTO_PIP = "auto_pip_details"
     const val KEY_AUTO_CLEAR_CLIPBOARD = "auto_clear_clipboard"
     const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
+    const val KEY_HAS_ONBOARDED = "has_completed_onboarding"
     const val KEY_VIEW_MODE = "view_mode"
     const val KEY_THEME = "theme_preference"
   }
