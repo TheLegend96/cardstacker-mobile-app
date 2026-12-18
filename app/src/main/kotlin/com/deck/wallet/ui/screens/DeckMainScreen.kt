@@ -5,9 +5,11 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -19,6 +21,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -146,6 +151,7 @@ fun DeckMainScreen(
   onSaveFirstCard: (CardItem) -> Unit = {},
   onImportBackupCards: (List<CardItem>) -> Unit = {},
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
+  hiddenCardId: String? = null,
   modifier: Modifier = Modifier,
 ) {
   if (isLocked) {
@@ -196,6 +202,7 @@ fun DeckMainScreen(
       Box(modifier = Modifier.fillMaxSize()) {
         CardStackStage(
           cards = visibleCards,
+          filter = filter,
           activeCard = activeCard,
           isFlipped = isFlipped,
           isNumberRevealed = isNumberRevealed,
@@ -208,6 +215,7 @@ fun DeckMainScreen(
           onEdit = { onOpenEdit(activeCard) },
           onOpenSettings = onOpenSettings,
           onFloatPip = { onFloatPip(activeCard) },
+          hiddenCardId = hiddenCardId,
           onActiveCardBoundsChanged = onActiveCardBoundsChanged,
           modifier = Modifier.fillMaxSize(),
         )
@@ -234,6 +242,7 @@ fun DeckMainScreen(
 @Composable
 private fun CardStackStage(
   cards: List<CardItem>,
+  filter: DeckFilter,
   activeCard: CardItem,
   isFlipped: Boolean,
   isNumberRevealed: Boolean,
@@ -246,6 +255,7 @@ private fun CardStackStage(
   onEdit: () -> Unit,
   onOpenSettings: () -> Unit,
   onFloatPip: () -> Unit,
+  hiddenCardId: String? = null,
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -320,11 +330,11 @@ private fun CardStackStage(
   val activeIndex = cards.indexOfFirst { it.id == activeCard.id }.coerceAtLeast(0)
   val latestIsFlipped by rememberUpdatedState(isFlipped)
   val latestOnToggleFlip by rememberUpdatedState(onToggleFlip)
-  var position by remember(cards.size) { mutableFloatStateOf(activeIndex.toFloat()) }
-  var target by remember(cards.size) { mutableFloatStateOf(activeIndex.toFloat()) }
-  var velocity by remember(cards.size) { mutableFloatStateOf(0f) }
-  var springJob by remember { mutableStateOf<Job?>(null) }
-  var lastHapticIndex by remember { mutableIntStateOf(activeIndex) }
+  var position by remember(filter, cards.size) { mutableFloatStateOf(activeIndex.toFloat()) }
+  var target by remember(filter, cards.size) { mutableFloatStateOf(activeIndex.toFloat()) }
+  var velocity by remember(filter, cards.size) { mutableFloatStateOf(0f) }
+  var springJob by remember(filter, cards.size) { mutableStateOf<Job?>(null) }
+  var lastHapticIndex by remember(filter, cards.size) { mutableIntStateOf(activeIndex) }
 
   fun stopSpring() {
     springJob?.cancel()
@@ -401,9 +411,9 @@ private fun CardStackStage(
     val logoHeightDp = if (viewportH <= 560f) 56f else 72f
     val logoTopBaseDp = if (viewportH <= 560f) 10f else 22f
     val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 16f
-    // Lift the stack and selected card ~120px (~44dp) higher so it sits comfortably above the thumb dock
-    // and leaves clean breathing room below the flipped card for the PiP button
-    val bottomDockReserve = if (viewportH <= 480f) 116f else 152f
+    // Lower the stack toward comfortable thumb reach across all three filter tabs
+    // while leaving clean breathing room below the flipped card for the PiP button
+    val bottomDockReserve = if (viewportH <= 480f) 108f else 132f
     val available = max(160f, viewportH - logoSafeBottomDp - bottomDockReserve)
     val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
     val cardHeightDp = cardWidthDp * 3f / 5f
@@ -417,10 +427,19 @@ private fun CardStackStage(
         3 -> cardHeightDp + min(96f, maxSpreadDp * 0.58f)
         else -> cardHeightDp + min(maxSpreadDp, max(120f, cardHeightDp * 1.14f))
       }
+    // Keep 1–3 cards and 4+ cards aligned in the lower thumb zone (~429–435dp front top on 844dp)
+    val frontTopTarget =
+      if (cards.size <= 3) {
+        logoSafeBottomDp + (available - cardHeightDp) * 0.80f
+      } else {
+        val origin =
+          (logoSafeBottomDp + (available - stackHeightForLayout) * 0.56f)
+            .coerceAtLeast(logoSafeBottomDp)
+        origin + (stackHeightForLayout - cardHeightDp)
+      }
     val smallDeckOrigin =
-      (logoSafeBottomDp + (available - stackHeightForLayout) * 0.22f)
+      (frontTopTarget - (stackHeightForLayout - cardHeightDp))
         .coerceAtLeast(logoSafeBottomDp)
-    val frontTopTarget = smallDeckOrigin + (stackHeightForLayout - cardHeightDp)
     val exit = (viewportH - smallDeckOrigin) / ratio + 36f
 
     val smallPoseStops =
@@ -597,14 +616,11 @@ private fun CardStackStage(
           },
     ) {
       // Bold Deck flame mark pinned cleanly in its sacred top zone above the card stack
-      val logoTopDp =
-        if (cards.size <= 3) ((smallDeckOrigin - logoHeightDp) * 0.44f).coerceIn(10f, 34f)
-        else logoTopBaseDp
       Box(
         modifier =
           Modifier
             .fillMaxWidth()
-            .padding(top = logoTopDp.dp),
+            .padding(top = logoTopBaseDp.dp),
         contentAlignment = Alignment.Center,
       ) {
         Image(
@@ -626,14 +642,41 @@ private fun CardStackStage(
         )
       }
 
-      // Card stack origin container
-      Box(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .offset(y = smallDeckOrigin.dp),
-        contentAlignment = Alignment.TopCenter,
-      ) {
+      // Card stack origin container with fly-out / deal-in filter transition
+      AnimatedContent(
+        targetState = filter,
+        transitionSpec = {
+          val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+          (slideInVertically(
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
+          ) { dir * (it / 3) } +
+            scaleIn(
+              initialScale = 0.90f,
+              animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
+            ) +
+            fadeIn(tween(240, delayMillis = 45)))
+            .togetherWith(
+              slideOutVertically(
+                animationSpec = tween(210, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)),
+              ) { -dir * (it / 3) } +
+                scaleOut(
+                  targetScale = 0.84f,
+                  animationSpec = tween(210),
+                ) +
+                fadeOut(tween(170)),
+            )
+        },
+        label = "filter_deck_transition",
+        modifier = Modifier.fillMaxSize(),
+      ) { _ ->
+        Box(modifier = Modifier.fillMaxSize()) {
+          Box(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .offset(y = smallDeckOrigin.dp),
+            contentAlignment = Alignment.TopCenter,
+          ) {
         val frontIndex = DeckMotion.wrap(position.roundToInt(), cards.size)
         val isSmallStack = cards.size in 2..3
         val wrapBias = if (isSmallStack) 0.5f else 0.45f
@@ -687,12 +730,16 @@ private fun CardStackStage(
                 depth < 0f -> 1f + 0.08f * (-depth).coerceIn(0f, 1f)
                 else -> 0.52f + 0.48f * 0.86f.pow(depth)
               }
+            val restingTiltX =
+              if (cards.size <= 3) 4.5f * (1f - parallaxFactor)
+              else 2.2f * (1f - parallaxFactor)
             val tiltX =
               if (cards.size == 1) {
                 (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 8f +
+                  restingTiltX +
                   parallaxY * 2.5f * parallaxFactor
               } else {
-                parallaxY * 2.5f * parallaxFactor
+                restingTiltX + parallaxY * 2.5f * parallaxFactor
               }
             val activeParallaxShiftXPx = with(density) { (parallaxX * 4.5f * parallaxFactor).dp.toPx() }
             val activeParallaxShiftYPx = with(density) { (parallaxY * 3.0f * parallaxFactor).dp.toPx() }
@@ -729,7 +776,7 @@ private fun CardStackStage(
                         rotationY = parallaxX * 2.8f * parallaxFactor
                         scaleX = scale
                         scaleY = scale
-                        alpha = opacity
+                        alpha = if (card.id == hiddenCardId) 0f else opacity
                         transformOrigin = TransformOrigin(0.5f, if (cards.size == 1) 0.5f else 0f)
                       }
                       .onGloballyPositioned { coords ->
@@ -785,61 +832,63 @@ private fun CardStackStage(
             }
           }
         }
-      }
-      // Contextual PiP button anchored right below the flipped front card
-      val frontCardOffsetTopDp =
-        if (cards.size == 1) smallDeckOrigin
-        else frontTopTarget
-      val pipButtonTopDp = frontCardOffsetTopDp + cardHeightDp * 1.02f + 14f
-      Box(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .offset(y = pipButtonTopDp.dp)
-            .zIndex(950f),
-        contentAlignment = Alignment.TopCenter,
-      ) {
-        AnimatedVisibility(
-          visible = isFlipped,
-          enter =
-            fadeIn(tween(200)) +
-              scaleIn(initialScale = 0.86f, animationSpec = spring(dampingRatio = 0.75f, stiffness = 440f)),
-          exit =
-            fadeOut(tween(140)) +
-              scaleOut(targetScale = 0.86f),
+        // Contextual PiP button anchored right below the flipped front card
+        val frontCardOffsetTopDp =
+          if (cards.size == 1) smallDeckOrigin
+          else frontTopTarget
+        val pipButtonTopDp = frontCardOffsetTopDp + cardHeightDp * 1.02f + 14f
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .offset(y = pipButtonTopDp.dp)
+              .zIndex(950f),
+          contentAlignment = Alignment.TopCenter,
         ) {
-          Row(
-            modifier =
-              Modifier
-                .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x24000000))
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.96f))
-                .border(1.dp, Color(0x12000000), CircleShape)
-                .clickable {
-                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                  onFloatPip()
-                }
-                .padding(horizontal = 18.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          AnimatedVisibility(
+            visible = isFlipped,
+            enter =
+              fadeIn(tween(200)) +
+                scaleIn(initialScale = 0.86f, animationSpec = spring(dampingRatio = 0.75f, stiffness = 440f)),
+            exit =
+              fadeOut(tween(140)) +
+                scaleOut(targetScale = 0.86f),
           ) {
-            Icon(
-              imageVector = DeckIcons.PipWindow,
-              contentDescription = "Open card in Picture-in-Picture",
-              tint = Color(0xFF171718),
-              modifier = Modifier.size(17.dp),
-            )
-            Text(
-              text = "Float in PiP",
-              fontSize = 13.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = Color(0xFF171718),
-            )
+            Row(
+              modifier =
+                Modifier
+                  .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x24000000))
+                  .clip(CircleShape)
+                  .background(Color.White.copy(alpha = 0.96f))
+                  .border(1.dp, Color(0x12000000), CircleShape)
+                  .clickable {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onFloatPip()
+                  }
+                  .padding(horizontal = 18.dp, vertical = 11.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = DeckIcons.PipWindow,
+                contentDescription = "Keep card on top of other apps",
+                tint = Color(0xFF171718),
+                modifier = Modifier.size(17.dp),
+              )
+              Text(
+                text = "Keep on top",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF171718),
+              )
+            }
           }
+        }
         }
       }
     }
   }
+}
 }
 
 @Composable

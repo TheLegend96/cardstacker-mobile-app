@@ -33,6 +33,8 @@ import com.deck.wallet.pip.PipController
 import com.deck.wallet.security.BiometricHelper
 import com.deck.wallet.shortcuts.DeckIntents
 import com.deck.wallet.ui.DeckViewModel
+import com.deck.wallet.ui.components.CardAddedCelebrationOverlay
+import com.deck.wallet.ui.components.CardBurnDisintegrationOverlay
 import com.deck.wallet.ui.screens.AddEditCardSheet
 import com.deck.wallet.ui.screens.DeckMainScreen
 import com.deck.wallet.ui.screens.PipReadingOverlay
@@ -47,6 +49,11 @@ private sealed interface ActiveSheet {
   data class Edit(val card: CardItem) : ActiveSheet
   data object Settings : ActiveSheet
 }
+
+private data class CardAddedTransition(
+  val card: CardItem,
+  val startRect: Rect?,
+)
 
 private sealed interface PendingShortcutAction {
   data class OpenPip(val cardId: String?) : PendingShortcutAction
@@ -69,11 +76,16 @@ class MainActivity : FragmentActivity() {
     setContent {
       val state by viewModel.uiState.collectAsStateWithLifecycle()
       var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
+      var celebratingCard by remember { mutableStateOf<CardAddedTransition?>(null) }
+      var burningCard by remember { mutableStateOf<CardAddedTransition?>(null) }
+      var hiddenCardId by remember { mutableStateOf<String?>(null) }
 
       val activeCard = state.activeCard
       val autoEnterPip =
         !state.isLocked &&
           activeSheet == null &&
+          celebratingCard == null &&
+          burningCard == null &&
           state.settings.autoPipOnDetails &&
           activeCard != null &&
           (state.isFlipped || state.isNumberRevealed)
@@ -278,6 +290,7 @@ class MainActivity : FragmentActivity() {
             onSaveFirstCard = viewModel::saveCard,
             onImportBackupCards = viewModel::importCards,
             onActiveCardBoundsChanged = { rect -> activeCardBounds = rect },
+            hiddenCardId = hiddenCardId,
           )
 
           when (val sheet = activeSheet) {
@@ -289,6 +302,12 @@ class MainActivity : FragmentActivity() {
                 onDismiss = { activeSheet = null },
                 onSave = { card ->
                   viewModel.saveCard(card)
+                  activeSheet = null
+                },
+                onSaveNewWithCelebration = { card, startRect ->
+                  hiddenCardId = card.id
+                  viewModel.saveCard(card)
+                  celebratingCard = CardAddedTransition(card = card, startRect = startRect)
                   activeSheet = null
                 },
               )
@@ -303,8 +322,9 @@ class MainActivity : FragmentActivity() {
                   activeSheet = null
                 },
                 onDelete = { card ->
-                  viewModel.deleteCard(card)
+                  burningCard = CardAddedTransition(card = card, startRect = activeCardBounds)
                   activeSheet = null
+                  viewModel.deleteCard(card)
                 },
               )
             is ActiveSheet.Settings ->
@@ -319,6 +339,29 @@ class MainActivity : FragmentActivity() {
                 onDismiss = { activeSheet = null },
               )
             null -> Unit
+          }
+
+          celebratingCard?.let { transition ->
+            CardAddedCelebrationOverlay(
+              card = transition.card,
+              startRect = transition.startRect,
+              targetRect = activeCardBounds,
+              totalCardsCount = state.visibleCards.size.coerceAtLeast(1),
+              onTouchdownReveal = { hiddenCardId = null },
+              onFinished = {
+                hiddenCardId = null
+                celebratingCard = null
+              },
+            )
+          }
+
+          burningCard?.let { transition ->
+            CardBurnDisintegrationOverlay(
+              card = transition.card,
+              startRect = transition.startRect,
+              totalCardsCount = (state.visibleCards.size + 1).coerceAtLeast(1),
+              onFinished = { burningCard = null },
+            )
           }
         }
       }

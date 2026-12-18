@@ -117,10 +117,10 @@ fun PipReadingOverlay(
           Text(
             text = chunk,
             color = primaryInk,
-            fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold,
             fontSize = digitSize,
             letterSpacing = 0.4.sp,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1,
             softWrap = false,
           )
@@ -143,9 +143,9 @@ fun PipReadingOverlay(
           Text(
             text = card.expiry.ifBlank { "—" },
             color = primaryInk,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSize = metaSize,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1,
           )
         }
@@ -166,9 +166,9 @@ fun PipReadingOverlay(
           Text(
             text = cvvText,
             color = primaryInk,
-            fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             fontSize = metaSize,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1,
           )
         }

@@ -566,13 +566,22 @@ fun BestForPickerRow(
         fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.Medium,
       )
     }
-    Text(
-      text = "▾",
-      color = Color(0xFF69696E),
-      fontSize = 14.sp,
-      fontWeight = FontWeight.Medium,
-      modifier = Modifier.padding(start = 8.dp),
-    )
+    Box(
+      modifier =
+        Modifier
+          .padding(start = 8.dp)
+          .size(30.dp)
+          .clip(CircleShape)
+          .background(Color(0xFFF0F0F4)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = DeckIcons.ChevronDown,
+        contentDescription = "Choose category",
+        tint = Color(0xFF171718),
+        modifier = Modifier.size(16.dp),
+      )
+    }
   }
 
   if (showSheet) {

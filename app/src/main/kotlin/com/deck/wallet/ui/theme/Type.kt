@@ -85,31 +85,31 @@ val DeckTypography =
 object DeckMonoStyles {
   val cardDigits =
     TextStyle(
-      fontFamily = FontFamily.Monospace,
-      fontWeight = FontWeight.Medium,
+      fontFamily = FontFamily.SansSerif,
+      fontWeight = FontWeight.SemiBold,
       fontSize = 18.sp,
       lineHeight = 24.sp,
-      letterSpacing = 0.6.sp,
+      letterSpacing = 0.5.sp,
       fontFeatureSettings = "tnum",
     )
 
   val pipDigits =
     TextStyle(
-      fontFamily = FontFamily.Monospace,
+      fontFamily = FontFamily.SansSerif,
       fontWeight = FontWeight.SemiBold,
       fontSize = 21.sp,
       lineHeight = 26.sp,
-      letterSpacing = 1.2.sp,
+      letterSpacing = 0.8.sp,
       fontFeatureSettings = "tnum",
     )
 
   val badge =
     TextStyle(
-      fontFamily = FontFamily.Monospace,
+      fontFamily = FontFamily.SansSerif,
       fontWeight = FontWeight.Medium,
       fontSize = 13.sp,
       lineHeight = 18.sp,
-      letterSpacing = 0.4.sp,
+      letterSpacing = 0.3.sp,
       fontFeatureSettings = "tnum",
     )
 }

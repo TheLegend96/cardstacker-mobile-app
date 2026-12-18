@@ -141,7 +141,7 @@ private val STORY_SLIDES =
     ),
     StorySlide(
       title = "Float over\ncheckout.",
-      subtitle = "Read digits in PiP without switching apps.",
+      subtitle = "Keep your card on top while you type.",
     ),
     StorySlide(
       title = "Locked on\nyour phone.",
@@ -298,11 +298,6 @@ fun OnboardingExperience(
         stepError = "Enter 4 or 13–16 digits."
         return
       }
-      cleanHolder.isEmpty() -> {
-        currentStep = OnboardingStep.CARD_IDENTITY
-        stepError = "Enter cardholder name."
-        return
-      }
       !CardFormatter.isValidExpiry(expiryToSave) -> {
         cardFlipped = true
         stepError = "Use MM/YY format."
@@ -450,7 +445,6 @@ fun OnboardingExperience(
                   }
                 when {
                   cleanName.isEmpty() -> stepError = "Enter a card name."
-                  holderName.trim().isEmpty() -> stepError = "Enter cardholder name."
                   else -> {
                     stepError = null
                     cardFlipped = rawDigits.length >= 13
@@ -1519,21 +1513,7 @@ private fun CardIdentityStage(
         fieldDescription = "Onboarding card name",
         textStyle = TextStyle(color = Color(0xFF101012), fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-        keyboardActions = KeyboardActions(onNext = { runCatching { holderFocus.requestFocus() } }),
-      )
-
-      SheetDivider()
-
-      CleanRowInput(
-        label = "Cardholder",
-        value = holderName,
-        onValueChange = onHolderChange,
-        placeholder = "Pruthviraj Mane",
-        fieldDescription = "Onboarding cardholder",
-        textStyle = TextStyle(color = Color(0xFF101012), fontSize = 16.sp, fontWeight = FontWeight.Medium),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
         keyboardActions = KeyboardActions(onNext = { onContinue() }),
-        modifier = Modifier.focusRequester(holderFocus),
       )
     }
 
@@ -1652,9 +1632,10 @@ private fun CardNumbersStage(
               textStyle =
                 TextStyle(
                   color = Color(0xFF101012),
-                  fontSize = 17.sp,
+                  fontSize = 16.sp,
                   fontWeight = FontWeight.Medium,
-                  fontFamily = FontFamily.Monospace,
+                  letterSpacing = 0.4.sp,
+                  fontFeatureSettings = "tnum",
                 ),
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
               keyboardActions =
@@ -1734,9 +1715,9 @@ private fun CardNumbersStage(
                 textStyle =
                   TextStyle(
                     color = Color(0xFF101012),
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
-                    fontFamily = FontFamily.Monospace,
+                    fontFeatureSettings = "tnum",
                   ),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions(onNext = { runCatching { cvvFocus.requestFocus() } }),
@@ -1755,9 +1736,9 @@ private fun CardNumbersStage(
                 textStyle =
                   TextStyle(
                     color = Color(0xFF101012),
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
-                    fontFamily = FontFamily.Monospace,
+                    fontFeatureSettings = "tnum",
                   ),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f).padding(start = 16.dp).focusRequester(cvvFocus),

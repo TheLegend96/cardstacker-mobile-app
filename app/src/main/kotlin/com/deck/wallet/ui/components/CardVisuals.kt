@@ -64,6 +64,7 @@ fun FlippableCard(
   onCopyNumber: () -> Unit,
   onEdit: () -> Unit,
   modifier: Modifier = Modifier,
+  showCardActions: Boolean = true,
 ) {
   val rotation by
     animateFloatAsState(
@@ -119,6 +120,7 @@ fun FlippableCard(
         onToggleReveal = onToggleReveal,
         onCopyNumber = onCopyNumber,
         onEdit = onEdit,
+        showCardActions = showCardActions,
         onFlipFront = onToggleFlip,
         modifier =
           Modifier.fillMaxSize().graphicsLayer {
@@ -411,8 +413,8 @@ fun CardFrontFace(
         Text(
           text = "•••• ${card.last4}",
           color = ink.copy(alpha = 0.9f),
-          fontFamily = FontFamily.Monospace,
           fontSize = 7.sp,
+          style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
           modifier = Modifier.align(Alignment.TopEnd),
         )
         EmvChip(
@@ -433,7 +435,7 @@ fun CardFrontFace(
     } else {
       Box(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 18.dp)) {
         Text(
-          text = card.nickname.ifBlank { card.issuer.ifBlank { "Card" } },
+          text = card.nickname.ifBlank { card.issuer },
           color = ink.copy(alpha = 0.96f),
           fontSize = 15.sp,
           fontWeight = FontWeight.Bold,
@@ -445,9 +447,9 @@ fun CardFrontFace(
         Text(
           text = "•••• ${card.last4}",
           color = ink.copy(alpha = 0.96f),
-          fontFamily = FontFamily.Monospace,
           fontSize = 14.sp,
           fontWeight = FontWeight.Medium,
+          style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
           modifier = Modifier.align(Alignment.TopEnd),
         )
 
@@ -625,6 +627,7 @@ fun CardBackFace(
   onFlipFront: () -> Unit,
   modifier: Modifier = Modifier,
   backStyle: CardBackStyle = CardBackStyle.BRUSHED_METAL,
+  showCardActions: Boolean = true,
 ) {
   val finish = card.finish
   val isSwiggyWarm = finish == CardFinish.COPPER
@@ -700,36 +703,40 @@ fun CardBackFace(
       modifier = Modifier.fillMaxSize().padding(20.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
-      // Top row: Cardholder name only on left, plain "Edit" text button on top-right
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text(
-          text = card.holderName,
-          color = ink,
-          fontSize = 16.sp,
-          fontWeight = FontWeight.Medium,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f).padding(end = 12.dp),
-        )
-
-        Box(
-          modifier =
-            Modifier
-              .clip(RoundedCornerShape(8.dp))
-              .clickable(onClick = onEdit)
-              .padding(horizontal = 8.dp, vertical = 6.dp),
-          contentAlignment = Alignment.Center,
+      // Top row: Card name on left (matching front), plain "Edit" text button on top-right
+      if (showCardActions || card.nickname.isNotBlank() || card.issuer.isNotBlank()) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
           Text(
-            text = "Edit",
-            color = ink.copy(alpha = 0.85f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
+            text = card.nickname.ifBlank { card.issuer },
+            color = ink,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(end = 12.dp),
           )
+
+          if (showCardActions) {
+            Box(
+              modifier =
+                Modifier
+                  .clip(RoundedCornerShape(8.dp))
+                  .clickable(onClick = onEdit)
+                  .padding(horizontal = 8.dp, vertical = 6.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = "Edit",
+                color = ink.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+              )
+            }
+          }
         }
       }
 
@@ -762,14 +769,15 @@ fun CardBackFace(
           Text(
             text = numberText,
             color = ink,
-            fontFamily = FontFamily.Monospace,
-            fontSize = 16.5.sp,
+            fontSize = if (showCardActions) 18.sp else 14.5.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = if (showCardActions) 0.6.sp else 0.35.sp,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             maxLines = 1,
+            softWrap = false,
             modifier = Modifier.weight(1f),
           )
-          if (card.hasFullNumber) {
+          if (showCardActions && card.hasFullNumber) {
             Box(
               modifier =
                 Modifier
@@ -808,9 +816,9 @@ fun CardBackFace(
             Text(
               text = if (expiringSoon && card.expiry.isNotBlank()) "${card.expiry} · Soon" else card.expiry.ifBlank { "—" },
               color = if (expiringSoon) ink.copy(alpha = 0.95f) else ink,
-              fontFamily = FontFamily.Monospace,
               fontSize = 15.sp,
-              fontWeight = FontWeight.Medium,
+              fontWeight = FontWeight.SemiBold,
+              style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             )
           }
           Column {
@@ -829,9 +837,9 @@ fun CardBackFace(
             Text(
               text = cvvDisplay,
               color = ink,
-              fontFamily = FontFamily.Monospace,
               fontSize = 15.sp,
-              fontWeight = FontWeight.Medium,
+              fontWeight = FontWeight.SemiBold,
+              style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
             )
           }
           if (card.note.isNotBlank()) {
@@ -854,7 +862,7 @@ fun CardBackFace(
           }
         }
 
-        if (card.hasFullNumber || card.cvv.isNotBlank()) {
+        if (showCardActions && (card.hasFullNumber || card.cvv.isNotBlank())) {
           Box(
             modifier =
               Modifier

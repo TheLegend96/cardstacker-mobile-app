@@ -2,6 +2,9 @@ package com.deck.wallet.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -46,8 +49,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -86,6 +93,7 @@ fun AddEditCardSheet(
   onDismiss: () -> Unit,
   onSave: (CardItem) -> Unit,
   onDelete: ((CardItem) -> Unit)? = null,
+  onSaveNewWithCelebration: ((CardItem, android.graphics.Rect?) -> Unit)? = null,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -114,6 +122,7 @@ fun AddEditCardSheet(
       onDismiss = onDismiss,
       onSave = onSave,
       onDelete = onDelete,
+      onSaveNewWithCelebration = onSaveNewWithCelebration,
     )
   }
 }
@@ -126,8 +135,30 @@ fun AddEditCardContent(
   onDismiss: () -> Unit,
   onSave: (CardItem) -> Unit,
   onDelete: ((CardItem) -> Unit)? = null,
+  onSaveNewWithCelebration: ((CardItem, android.graphics.Rect?) -> Unit)? = null,
 ) {
   val haptics = LocalHapticFeedback.current
+  var isCommittingAdd by remember { mutableStateOf(false) }
+  var pendingAddedCard by remember { mutableStateOf<CardItem?>(null) }
+  var previewCardBounds by remember { mutableStateOf<android.graphics.Rect?>(null) }
+  val chromeAlpha by
+    animateFloatAsState(
+      targetValue = if (isCommittingAdd) 0f else 1f,
+      animationSpec = tween(durationMillis = 170),
+      label = "add_sheet_chrome_alpha",
+    )
+  val cardLiftScale by
+    animateFloatAsState(
+      targetValue = if (isCommittingAdd) 1.05f else 1f,
+      animationSpec = spring(dampingRatio = 0.78f, stiffness = 320f),
+      label = "add_sheet_card_lift",
+    )
+
+  LaunchedEffect(pendingAddedCard) {
+    val cardToCommit = pendingAddedCard ?: return@LaunchedEffect
+    delay(190L)
+    onSaveNewWithCelebration?.invoke(cardToCommit, previewCardBounds)
+  }
 
   var isScanMode by remember { mutableStateOf(startInScanMode && existingCard == null) }
   var isPostScanReview by remember { mutableStateOf(false) }
@@ -201,16 +232,16 @@ fun AddEditCardContent(
   val previewCard =
     CardItem(
       id = existingCard?.id ?: "preview",
-      nickname = nickname.ifBlank { if (rawDigits.length >= 13) effectiveNickname else "My card" },
-      issuer = existingCard?.issuer.orEmpty(),
+      nickname = "",
+      issuer = "",
       kind = kind,
       network = activeNetwork,
       number = rawDigits,
-      holderName = holderName.ifBlank { "Cardholder" },
+      holderName = "",
       expiry = formattedExpiry,
       cvv = cvv,
       finishId = finishId,
-      note = note.trim(),
+      note = "",
       pinned = pinned,
     )
 
@@ -220,11 +251,10 @@ fun AddEditCardContent(
       (rawDigits.length == 4 || rawDigits.length in 13..16) &&
       expiryDigits.length == 4 &&
       cvv.length in 3..4 &&
-      holderName.isNotBlank() &&
       nickname.isNotBlank()
 
   fun attemptSave(allowAutoNickname: Boolean) {
-    val cleanHolder = holderName.trim()
+    val cleanHolder = existingCard?.holderName.orEmpty().trim()
     val cleanName =
       if (allowAutoNickname) effectiveNickname
       else nickname.trim()
@@ -235,11 +265,6 @@ fun AddEditCardContent(
         isPostScanReview = false
         cardFlipped = false
         validationError = "Enter 4 or 13–16 digits for the card number."
-      }
-      cleanHolder.isEmpty() -> {
-        isPostScanReview = false
-        cardFlipped = false
-        validationError = "Enter the cardholder name."
       }
       cleanName.isEmpty() -> {
         isPostScanReview = false
@@ -257,7 +282,7 @@ fun AddEditCardContent(
         validationError = "CVV must be 3 or 4 digits."
       }
       else -> {
-        onSave(
+        val builtCard =
           CardItem(
             id = existingCard?.id ?: UUID.randomUUID().toString(),
             nickname = cleanName,
@@ -272,8 +297,16 @@ fun AddEditCardContent(
             note = note.trim(),
             pinned = pinned,
             updatedAt = System.currentTimeMillis(),
-          ),
-        )
+          )
+        if (existingCard == null && onSaveNewWithCelebration != null) {
+          if (!isCommittingAdd) {
+            cardFlipped = false
+            isCommittingAdd = true
+            pendingAddedCard = builtCard
+          }
+        } else {
+          onSave(builtCard)
+        }
       }
     }
   }
@@ -291,7 +324,13 @@ fun AddEditCardContent(
   ) {
     // Header
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .graphicsLayer {
+            alpha = chromeAlpha
+            translationY = (1f - chromeAlpha) * -12f
+          },
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -388,38 +427,81 @@ fun AddEditCardContent(
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           cardFlipped = !cardFlipped
         },
-        modifier = Modifier.width(256.dp),
+        showCardActions = false,
+        modifier =
+          Modifier
+            .width(256.dp)
+            .graphicsLayer {
+              scaleX = cardLiftScale
+              scaleY = cardLiftScale
+            }
+            .onGloballyPositioned { coords ->
+              val b = coords.boundsInWindow()
+              previewCardBounds =
+                android.graphics.Rect(
+                  b.left.roundToInt(),
+                  b.top.roundToInt(),
+                  b.right.roundToInt(),
+                  b.bottom.roundToInt(),
+                )
+            },
       )
 
-      if (isPostScanReview && rawDigits.length >= 13) {
-        Row(
-          modifier =
-            Modifier
-              .clip(CircleShape)
-              .background(Color(0xFFF3F3F6))
-              .padding(horizontal = 12.dp, vertical = 5.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+              alpha = chromeAlpha
+              translationY = (1f - chromeAlpha) * 18f
+            },
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          FinishSwatchDot(finish = selectedFinish, sizeDp = 11)
-          Text(
-            text = "${rawDigits.length} digits captured · ${selectedFinish.label}",
-            color = Color(0xFF101012),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
+          if (isPostScanReview && rawDigits.length >= 13) {
+            Row(
+              modifier =
+                Modifier
+                  .clip(CircleShape)
+                  .background(Color(0xFFF3F3F6))
+                  .padding(horizontal = 12.dp, vertical = 5.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              FinishSwatchDot(finish = selectedFinish, sizeDp = 11)
+              Text(
+                text = "${rawDigits.length} digits captured · ${selectedFinish.label}",
+                color = Color(0xFF101012),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+              )
+            }
+          }
+
+          FinishSwatchRail(
+            selectedFinishId = finishId,
+            onSelectFinish = { id ->
+              finishId = id
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            },
           )
         }
       }
-
-      FinishSwatchRail(
-        selectedFinishId = finishId,
-        onSelectFinish = { id ->
-          finishId = id
-          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        },
-      )
     }
 
+    Column(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .graphicsLayer {
+            alpha = chromeAlpha
+            translationY = (1f - chromeAlpha) * 24f
+          },
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
     // Type selector (Credit / Debit) + Pin toggle chip
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -519,25 +601,8 @@ fun AddEditCardContent(
             fieldDescription = "Card name",
             textStyle = TextStyle(color = Color(0xFF101012), fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { runCatching { holderFocus.requestFocus() } }),
-            modifier = Modifier.focusRequester(nameFocus),
-          )
-
-          SheetDivider()
-
-          CleanRowInput(
-            label = "Cardholder",
-            value = holderName,
-            onValueChange = {
-              holderName = it.take(42)
-              validationError = null
-            },
-            placeholder = "Pruthviraj Mane",
-            fieldDescription = "Cardholder name",
-            textStyle = TextStyle(color = Color(0xFF101012), fontSize = 16.sp, fontWeight = FontWeight.Medium),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { runCatching { numberFocus.requestFocus() } }),
-            modifier = Modifier.focusRequester(holderFocus),
+            modifier = Modifier.focusRequester(nameFocus),
           )
 
           SheetDivider()
@@ -571,7 +636,8 @@ fun AddEditCardContent(
                 color = Color(0xFF101012),
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.Monospace,
+                letterSpacing = 0.4.sp,
+                fontFeatureSettings = "tnum",
               ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { cardFlipped = true }),
@@ -612,9 +678,9 @@ fun AddEditCardContent(
               textStyle =
                 TextStyle(
                   color = Color(0xFF101012),
-                  fontSize = 17.sp,
+                  fontSize = 16.sp,
                   fontWeight = FontWeight.Medium,
-                  fontFamily = FontFamily.Monospace,
+                  fontFeatureSettings = "tnum",
                 ),
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
               keyboardActions = KeyboardActions(onNext = { runCatching { cvvFocus.requestFocus() } }),
@@ -636,9 +702,9 @@ fun AddEditCardContent(
               textStyle =
                 TextStyle(
                   color = Color(0xFF101012),
-                  fontSize = 17.sp,
+                  fontSize = 16.sp,
                   fontWeight = FontWeight.Medium,
-                  fontFamily = FontFamily.Monospace,
+                  fontFeatureSettings = "tnum",
                 ),
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
               modifier = Modifier.weight(1f).padding(start = 16.dp).focusRequester(cvvFocus),
@@ -702,6 +768,7 @@ fun AddEditCardContent(
 
       Button(
         onClick = { attemptSave(allowAutoNickname = false) },
+        enabled = !isCommittingAdd,
         shape = CircleShape,
         colors =
           ButtonDefaults.buttonColors(
@@ -721,6 +788,7 @@ fun AddEditCardContent(
           fontWeight = FontWeight.SemiBold,
         )
       }
+    }
     }
   }
 

@@ -248,6 +248,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
         cards = updatedCards,
         filter = nextFilter,
         activeCardId = card.id,
+        isFlipped = if (exists) it.isFlipped else false,
         settings = updatedSettings,
       )
     }
