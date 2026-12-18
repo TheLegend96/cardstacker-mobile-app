@@ -100,6 +100,8 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.ScannedCardDraft
+import com.deck.wallet.ocr.Lens24Scanner
+import com.deck.wallet.ocr.rememberLens24CardScannerLauncher
 import com.deck.wallet.ui.components.CardScanCapturePanel
 import com.deck.wallet.ui.components.CarrierSelectorRow
 import com.deck.wallet.ui.components.BestForPickerRow
@@ -253,6 +255,22 @@ fun OnboardingExperience(
     currentStep = OnboardingStep.CARD_IDENTITY
   }
 
+  val lens24Launcher =
+    rememberLens24CardScannerLauncher(
+      onScanned = { draft -> applyCapturedDraft(draft) },
+      onManualInput = {
+        cameFromCapture = false
+        stepError = null
+        currentStep = OnboardingStep.CARD_IDENTITY
+      },
+      onCancel = { captureSubMode = CaptureSubMode.MENU },
+      onError = {
+        cameFromCapture = false
+        stepError = null
+        currentStep = OnboardingStep.CARD_IDENTITY
+      },
+    )
+
   fun navigateBack(): Boolean {
     stepError = null
     if (isDealingCelebration) return true
@@ -392,7 +410,11 @@ fun OnboardingExperience(
               subMode = captureSubMode,
               onSelectSubMode = { next ->
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                captureSubMode = next
+                if (next == CaptureSubMode.SCAN) {
+                  lens24Launcher.launch(Lens24Scanner.buildScanIntent(context))
+                } else {
+                  captureSubMode = next
+                }
               },
               onSelectManual = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)

@@ -11,8 +11,8 @@ android {
     applicationId = "com.deck.wallet"
     minSdk = 28
     targetSdk = 36
-    versionCode = 17
-    versionName = "0.2.10"
+    versionCode = 18
+    versionName = "0.2.11"
   }
 
   buildTypes {
@@ -72,6 +72,7 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
 
   implementation(libs.kotlinx.serialization.json)
+  implementation(libs.lens24)
   implementation(libs.mlkit.text.recognition)
   implementation(libs.androidx.camera.core)
   implementation(libs.androidx.camera.camera2)

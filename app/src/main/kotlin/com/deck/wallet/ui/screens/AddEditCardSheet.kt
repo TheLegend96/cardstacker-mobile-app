@@ -96,6 +96,8 @@ fun AddEditCardSheet(
   onSave: (CardItem) -> Unit,
   onDelete: ((CardItem) -> Unit)? = null,
   onSaveNewWithCelebration: ((CardItem, android.graphics.Rect?) -> Unit)? = null,
+  initialDraft: ScannedCardDraft? = null,
+  onLaunchScanner: (() -> Unit)? = null,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -125,6 +127,8 @@ fun AddEditCardSheet(
       onSave = onSave,
       onDelete = onDelete,
       onSaveNewWithCelebration = onSaveNewWithCelebration,
+      initialDraft = initialDraft,
+      onLaunchScanner = onLaunchScanner,
     )
   }
 }
@@ -138,6 +142,8 @@ fun AddEditCardContent(
   onSave: (CardItem) -> Unit,
   onDelete: ((CardItem) -> Unit)? = null,
   onSaveNewWithCelebration: ((CardItem, android.graphics.Rect?) -> Unit)? = null,
+  initialDraft: ScannedCardDraft? = null,
+  onLaunchScanner: (() -> Unit)? = null,
 ) {
   val haptics = LocalHapticFeedback.current
   val focusManager = LocalFocusManager.current
@@ -164,20 +170,34 @@ fun AddEditCardContent(
     onSaveNewWithCelebration?.invoke(cardToCommit, previewCardBounds)
   }
 
-  var isScanMode by remember { mutableStateOf(startInScanMode && existingCard == null) }
-  var isPostScanReview by remember { mutableStateOf(false) }
+  val initialDigits =
+    remember(existingCard?.id, initialDraft) {
+      existingCard?.digitsOnly
+        ?: initialDraft?.number.orEmpty().filter(Char::isDigit).take(16)
+    }
+  val initialDetectedNetwork =
+    remember(existingCard?.id, initialDraft) {
+      when {
+        existingCard != null -> existingCard.network
+        initialDigits.length >= 4 -> CardFormatter.detectNetwork(initialDigits)
+        else -> CardNetwork.OTHER
+      }
+    }
+
+  var isScanMode by remember { mutableStateOf(startInScanMode && existingCard == null && onLaunchScanner == null) }
+  var isPostScanReview by remember { mutableStateOf(initialDraft != null && initialDigits.length >= 13) }
   var cardFlipped by remember { mutableStateOf(false) }
 
   var nickname by remember { mutableStateOf(existingCard?.nickname.orEmpty()) }
   var kind by remember { mutableStateOf(existingCard?.kind ?: defaultKind) }
-  var rawDigits by remember { mutableStateOf(existingCard?.digitsOnly.orEmpty()) }
+  var rawDigits by remember { mutableStateOf(initialDigits) }
   var holderName by remember { mutableStateOf(existingCard?.holderName.orEmpty()) }
   var expiryDigits by remember { mutableStateOf(existingCard?.expiry.orEmpty().filter(Char::isDigit).take(4)) }
   var cvv by remember { mutableStateOf(existingCard?.cvv.orEmpty()) }
   var note by remember { mutableStateOf(existingCard?.note.orEmpty()) }
   var pinned by remember { mutableStateOf(existingCard?.pinned ?: false) }
-  var finishId by remember { mutableStateOf(existingCard?.finishId ?: CardFinish.NAVY_PRISM.id) }
-  var chosenNetwork by remember { mutableStateOf(existingCard?.network ?: CardNetwork.OTHER) }
+  var finishId by remember { mutableStateOf(existingCard?.finishId ?: initialDraft?.finishId ?: CardFinish.NAVY_PRISM.id) }
+  var chosenNetwork by remember { mutableStateOf(initialDetectedNetwork) }
   var networkManuallyChosen by remember { mutableStateOf(existingCard != null && existingCard.network != CardNetwork.OTHER) }
 
   var validationError by remember { mutableStateOf<String?>(null) }
@@ -370,7 +390,11 @@ fun AddEditCardContent(
                 .clickable {
                   isPostScanReview = false
                   cardFlipped = false
-                  isScanMode = true
+                  if (onLaunchScanner != null) {
+                    onLaunchScanner()
+                  } else {
+                    isScanMode = true
+                  }
                 }
                 .padding(horizontal = 13.dp),
             verticalAlignment = Alignment.CenterVertically,

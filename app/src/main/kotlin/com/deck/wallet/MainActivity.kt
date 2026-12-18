@@ -26,9 +26,14 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
+import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.DeckFilter
+import com.deck.wallet.model.ScannedCardDraft
+import com.deck.wallet.ocr.Lens24Scanner
+import com.deck.wallet.ocr.rememberLens24CardScannerLauncher
 import com.deck.wallet.pip.PipController
 import com.deck.wallet.security.BiometricHelper
 import com.deck.wallet.shortcuts.DeckIntents
@@ -45,7 +50,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private sealed interface ActiveSheet {
-  data class Add(val scanFirst: Boolean) : ActiveSheet
+  data class Add(
+    val scanFirst: Boolean,
+    val initialDraft: ScannedCardDraft? = null,
+  ) : ActiveSheet
   data class Edit(val card: CardItem) : ActiveSheet
   data object Settings : ActiveSheet
 }
@@ -76,11 +84,61 @@ class MainActivity : FragmentActivity() {
     setContent {
       val state by viewModel.uiState.collectAsStateWithLifecycle()
       var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
+      var pendingScanEditCard by remember { mutableStateOf<CardItem?>(null) }
       var celebratingCard by remember { mutableStateOf<CardAddedTransition?>(null) }
       var burningCard by remember { mutableStateOf<CardAddedTransition?>(null) }
       var hiddenCardId by remember { mutableStateOf<String?>(null) }
       var stackCollapsed by remember { mutableStateOf(false) }
       var stackHidden by remember { mutableStateOf(false) }
+
+      val lens24Launcher =
+        rememberLens24CardScannerLauncher(
+          onScanned = { draft ->
+            val editTarget = pendingScanEditCard
+            pendingScanEditCard = null
+            if (editTarget != null) {
+              val digits = draft.number.filter(Char::isDigit).take(16)
+              val detected =
+                if (digits.length >= 4) CardFormatter.detectNetwork(digits)
+                else CardNetwork.OTHER
+              activeSheet =
+                ActiveSheet.Edit(
+                  editTarget.copy(
+                    number = digits.ifEmpty { editTarget.number },
+                    network = detected.takeIf { it != CardNetwork.OTHER } ?: editTarget.network,
+                  ),
+                )
+            } else {
+              activeSheet = ActiveSheet.Add(scanFirst = false, initialDraft = draft)
+            }
+          },
+          onManualInput = {
+            val editTarget = pendingScanEditCard
+            pendingScanEditCard = null
+            activeSheet =
+              if (editTarget != null) ActiveSheet.Edit(editTarget)
+              else ActiveSheet.Add(scanFirst = false, initialDraft = null)
+          },
+          onCancel = {
+            val editTarget = pendingScanEditCard
+            pendingScanEditCard = null
+            if (editTarget != null) {
+              activeSheet = ActiveSheet.Edit(editTarget)
+            }
+          },
+          onError = {
+            val editTarget = pendingScanEditCard
+            pendingScanEditCard = null
+            Toast.makeText(
+              this@MainActivity,
+              "Couldn't open scanner — enter manually.",
+              Toast.LENGTH_SHORT,
+            ).show()
+            activeSheet =
+              if (editTarget != null) ActiveSheet.Edit(editTarget)
+              else ActiveSheet.Add(scanFirst = false, initialDraft = null)
+          },
+        )
 
       val activeCard = state.activeCard
       val autoEnterPip =
@@ -122,7 +180,8 @@ class MainActivity : FragmentActivity() {
         pendingShortcut = null
         when (action) {
           is PendingShortcutAction.OpenScan -> {
-            activeSheet = ActiveSheet.Add(scanFirst = true)
+            pendingScanEditCard = null
+            lens24Launcher.launch(Lens24Scanner.buildScanIntent(this@MainActivity))
           }
           is PendingShortcutAction.OpenPip -> {
             val targetCard =
@@ -286,7 +345,10 @@ class MainActivity : FragmentActivity() {
                 ).show()
               }
             },
-            onOpenAdd = { scanFirst -> activeSheet = ActiveSheet.Add(scanFirst) },
+            onOpenAdd = { _ ->
+              pendingScanEditCard = null
+              lens24Launcher.launch(Lens24Scanner.buildScanIntent(this@MainActivity))
+            },
             onOpenEdit = { card -> activeSheet = ActiveSheet.Edit(card) },
             onToggleViewMode = viewModel::toggleViewMode,
             onOpenSettings = { activeSheet = ActiveSheet.Settings },
@@ -304,7 +366,13 @@ class MainActivity : FragmentActivity() {
               AddEditCardSheet(
                 existingCard = null,
                 defaultKind = if (state.filter == DeckFilter.DEBIT) CardKind.DEBIT else CardKind.CREDIT,
-                startInScanMode = sheet.scanFirst,
+                startInScanMode = false,
+                initialDraft = sheet.initialDraft,
+                onLaunchScanner = {
+                  pendingScanEditCard = null
+                  activeSheet = null
+                  lens24Launcher.launch(Lens24Scanner.buildScanIntent(this@MainActivity))
+                },
                 onDismiss = { activeSheet = null },
                 onSave = { card ->
                   viewModel.saveCard(card)
@@ -324,6 +392,11 @@ class MainActivity : FragmentActivity() {
                 existingCard = sheet.card,
                 defaultKind = sheet.card.kind,
                 startInScanMode = false,
+                onLaunchScanner = {
+                  pendingScanEditCard = sheet.card
+                  activeSheet = null
+                  lens24Launcher.launch(Lens24Scanner.buildScanIntent(this@MainActivity))
+                },
                 onDismiss = { activeSheet = null },
                 onSave = { card ->
                   viewModel.saveCard(card)
