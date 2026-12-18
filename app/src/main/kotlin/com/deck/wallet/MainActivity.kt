@@ -226,6 +226,7 @@ class MainActivity : FragmentActivity() {
             onSelectCard = viewModel::selectCard,
             onSelectCardAndFlip = viewModel::selectCardAndFlip,
             onToggleFlip = viewModel::toggleFlip,
+            onClearFlip = viewModel::clearFlip,
             onToggleReveal = viewModel::toggleReveal,
             onCopyNumber = { card ->
               if (card.hasFullNumber) {

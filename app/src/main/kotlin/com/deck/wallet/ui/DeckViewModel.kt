@@ -172,6 +172,17 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun clearFlip() {
+    if (!_uiState.value.isFlipped) return
+    autoHideJob?.cancel()
+    _uiState.update {
+      it.copy(
+        isFlipped = false,
+        isNumberRevealed = !it.settings.maskNumbersByDefault,
+      )
+    }
+  }
+
   fun toggleReveal() {
     autoHideJob?.cancel()
     val next = !_uiState.value.isNumberRevealed

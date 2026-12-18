@@ -53,7 +53,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -138,6 +140,8 @@ fun AddEditCardContent(
   onSaveNewWithCelebration: ((CardItem, android.graphics.Rect?) -> Unit)? = null,
 ) {
   val haptics = LocalHapticFeedback.current
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
   var isCommittingAdd by remember { mutableStateOf(false) }
   var pendingAddedCard by remember { mutableStateOf<CardItem?>(null) }
   var previewCardBounds by remember { mutableStateOf<android.graphics.Rect?>(null) }
@@ -188,10 +192,18 @@ fun AddEditCardContent(
   LaunchedEffect(cardFlipped) {
     if (cardFlipped && !isScanMode) {
       delay(220)
+      val detectedNet =
+        if (networkManuallyChosen) chosenNetwork
+        else if (rawDigits.length >= 4) CardFormatter.detectNetwork(rawDigits)
+        else chosenNetwork
+      val targetCvvLen = if (detectedNet == CardNetwork.AMEX) 4 else 3
       if (expiryDigits.length < 4) {
         runCatching { expiryFocus.requestFocus() }
-      } else if (cvv.length < 3) {
+      } else if (cvv.length < targetCvvLen) {
         runCatching { cvvFocus.requestFocus() }
+      } else {
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
       }
     }
   }
@@ -670,7 +682,13 @@ fun AddEditCardContent(
                 expiryDigits = clean
                 validationError = null
                 if (prevLen < 4 && clean.length == 4) {
-                  runCatching { cvvFocus.requestFocus() }
+                  val targetCvvLen = if (activeNetwork == CardNetwork.AMEX) 4 else 3
+                  if (cvv.length < targetCvvLen) {
+                    runCatching { cvvFocus.requestFocus() }
+                  } else {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                  }
                 }
               },
               placeholder = "MM/YY",
@@ -683,7 +701,18 @@ fun AddEditCardContent(
                   fontFeatureSettings = "tnum",
                 ),
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-              keyboardActions = KeyboardActions(onNext = { runCatching { cvvFocus.requestFocus() } }),
+              keyboardActions =
+                KeyboardActions(
+                  onNext = {
+                    val targetCvvLen = if (activeNetwork == CardNetwork.AMEX) 4 else 3
+                    if (cvv.length < targetCvvLen) {
+                      runCatching { cvvFocus.requestFocus() }
+                    } else {
+                      focusManager.clearFocus(force = true)
+                      keyboardController?.hide()
+                    }
+                  },
+                ),
               visualTransformation = remember { expiryVisualTransformation() },
               modifier = Modifier.weight(1f).focusRequester(expiryFocus),
             )
@@ -694,8 +723,15 @@ fun AddEditCardContent(
               label = "CVV",
               value = cvv,
               onValueChange = {
-                cvv = it.filter(Char::isDigit).take(4)
+                val clean = it.filter(Char::isDigit).take(4)
+                val prevLen = cvv.length
+                cvv = clean
                 validationError = null
+                val targetCvvLen = if (activeNetwork == CardNetwork.AMEX) 4 else 3
+                if (prevLen < targetCvvLen && clean.length == targetCvvLen) {
+                  focusManager.clearFocus(force = true)
+                  keyboardController?.hide()
+                }
               },
               placeholder = "Optional",
               fieldDescription = "CVV",
@@ -706,7 +742,14 @@ fun AddEditCardContent(
                   fontWeight = FontWeight.Medium,
                   fontFeatureSettings = "tnum",
                 ),
-              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+              keyboardActions =
+                KeyboardActions(
+                  onDone = {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                  },
+                ),
               modifier = Modifier.weight(1f).padding(start = 16.dp).focusRequester(cvvFocus),
             )
           }

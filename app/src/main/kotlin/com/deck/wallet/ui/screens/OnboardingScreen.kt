@@ -77,7 +77,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -1566,6 +1568,9 @@ private fun CardNumbersStage(
 ) {
   val expiryFocus = remember { FocusRequester() }
   val cvvFocus = remember { FocusRequester() }
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+  val targetCvvLen = if (previewCard.network == CardNetwork.AMEX) 4 else 3
 
   LaunchedEffect(cardFlipped) {
     if (cardFlipped) {
@@ -1707,7 +1712,12 @@ private fun CardNumbersStage(
                   val prevLen = expiryDigits.length
                   onExpiryChange(clean)
                   if (prevLen < 4 && clean.length == 4) {
-                    runCatching { cvvFocus.requestFocus() }
+                    if (cvv.length < targetCvvLen) {
+                      runCatching { cvvFocus.requestFocus() }
+                    } else {
+                      focusManager.clearFocus(force = true)
+                      keyboardController?.hide()
+                    }
                   }
                 },
                 placeholder = "MM/YY",
@@ -1720,7 +1730,17 @@ private fun CardNumbersStage(
                     fontFeatureSettings = "tnum",
                   ),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { runCatching { cvvFocus.requestFocus() } }),
+                keyboardActions =
+                  KeyboardActions(
+                    onNext = {
+                      if (cvv.length < targetCvvLen) {
+                        runCatching { cvvFocus.requestFocus() }
+                      } else {
+                        focusManager.clearFocus(force = true)
+                        keyboardController?.hide()
+                      }
+                    },
+                  ),
                 visualTransformation = remember { expiryVisualTransformation() },
                 modifier = Modifier.weight(1f).focusRequester(expiryFocus),
               )
@@ -1730,7 +1750,15 @@ private fun CardNumbersStage(
               CleanRowInput(
                 label = "CVV",
                 value = cvv,
-                onValueChange = onCvvChange,
+                onValueChange = { next ->
+                  val prevLen = cvv.length
+                  onCvvChange(next)
+                  val cleanLen = next.filter(Char::isDigit).take(4).length
+                  if (prevLen < targetCvvLen && cleanLen == targetCvvLen) {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                  }
+                },
                 placeholder = "Optional",
                 fieldDescription = "Onboarding CVV",
                 textStyle =
@@ -1740,7 +1768,14 @@ private fun CardNumbersStage(
                     fontWeight = FontWeight.Medium,
                     fontFeatureSettings = "tnum",
                   ),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions =
+                  KeyboardActions(
+                    onDone = {
+                      focusManager.clearFocus(force = true)
+                      keyboardController?.hide()
+                    },
+                  ),
                 modifier = Modifier.weight(1f).padding(start = 16.dp).focusRequester(cvvFocus),
               )
             }

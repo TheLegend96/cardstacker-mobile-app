@@ -139,6 +139,7 @@ fun DeckMainScreen(
   onSelectCard: (String) -> Unit,
   onSelectCardAndFlip: (String) -> Unit = onSelectCard,
   onToggleFlip: () -> Unit,
+  onClearFlip: () -> Unit = onToggleFlip,
   onToggleReveal: () -> Unit,
   onCopyNumber: (CardItem) -> Unit,
   onCopyExpiry: (CardItem) -> Unit,
@@ -210,6 +211,7 @@ fun DeckMainScreen(
           onSelectCard = onSelectCard,
           onSelectCardAndFlip = onSelectCardAndFlip,
           onToggleFlip = onToggleFlip,
+          onClearFlip = onClearFlip,
           onToggleReveal = onToggleReveal,
           onCopyNumber = { onCopyNumber(activeCard) },
           onEdit = { onOpenEdit(activeCard) },
@@ -250,6 +252,7 @@ private fun CardStackStage(
   onSelectCard: (String) -> Unit,
   onSelectCardAndFlip: (String) -> Unit,
   onToggleFlip: () -> Unit,
+  onClearFlip: () -> Unit,
   onToggleReveal: () -> Unit,
   onCopyNumber: () -> Unit,
   onEdit: () -> Unit,
@@ -329,7 +332,7 @@ private fun CardStackStage(
 
   val activeIndex = cards.indexOfFirst { it.id == activeCard.id }.coerceAtLeast(0)
   val latestIsFlipped by rememberUpdatedState(isFlipped)
-  val latestOnToggleFlip by rememberUpdatedState(onToggleFlip)
+  val latestOnClearFlip by rememberUpdatedState(onClearFlip)
   var position by remember(filter, cards.size) { mutableFloatStateOf(activeIndex.toFloat()) }
   var target by remember(filter, cards.size) { mutableFloatStateOf(activeIndex.toFloat()) }
   var velocity by remember(filter, cards.size) { mutableFloatStateOf(0f) }
@@ -347,8 +350,8 @@ private fun CardStackStage(
     initialVelocity: Float = velocity,
     flipOnArrive: Boolean = false,
   ) {
-    if (abs(position - nextTarget) > 0.002f && isFlipped) {
-      onToggleFlip()
+    if (abs(position - nextTarget) > 0.002f && latestIsFlipped) {
+      latestOnClearFlip()
     }
     target = nextTarget
     velocity = initialVelocity
@@ -427,13 +430,13 @@ private fun CardStackStage(
         3 -> cardHeightDp + min(96f, maxSpreadDp * 0.58f)
         else -> cardHeightDp + min(maxSpreadDp, max(120f, cardHeightDp * 1.14f))
       }
-    // Keep 1–3 cards and 4+ cards aligned in the lower thumb zone (~429–435dp front top on 844dp)
+    // Keep 1–3 cards and 4+ cards balanced cleanly in the lower-middle thumb zone
     val frontTopTarget =
       if (cards.size <= 3) {
-        logoSafeBottomDp + (available - cardHeightDp) * 0.80f
+        logoSafeBottomDp + (available - cardHeightDp) * 0.68f
       } else {
         val origin =
-          (logoSafeBottomDp + (available - stackHeightForLayout) * 0.56f)
+          (logoSafeBottomDp + (available - stackHeightForLayout) * 0.48f)
             .coerceAtLeast(logoSafeBottomDp)
         origin + (stackHeightForLayout - cardHeightDp)
       }
@@ -500,6 +503,7 @@ private fun CardStackStage(
               var startPos = position
               var maxTravelPx = 0f
               var movedBeyondSlop = false
+              var requestedUnflipThisGesture = false
               var multiTouch = false
               var detented = false
 
@@ -524,7 +528,10 @@ private fun CardStackStage(
                   movedBeyondSlop = true
                   ignoreTapsUntilMs.longValue = android.os.SystemClock.uptimeMillis() + 380L
                   if (cards.size >= 2) {
-                    if (latestIsFlipped) latestOnToggleFlip()
+                    if (latestIsFlipped && !requestedUnflipThisGesture) {
+                      requestedUnflipThisGesture = true
+                      latestOnClearFlip()
+                    }
                     stopSpring()
                     startPos = position
                   }
@@ -543,7 +550,10 @@ private fun CardStackStage(
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                       }
                     } else {
-                      if (latestIsFlipped) latestOnToggleFlip()
+                      if (latestIsFlipped && !requestedUnflipThisGesture) {
+                        requestedUnflipThisGesture = true
+                        latestOnClearFlip()
+                      }
                       position = startPos + dy / dragDistancePx
                       val rounded = DeckMotion.wrap(position.roundToInt(), cards.size)
                       if (rounded != lastHapticIndex) {
@@ -730,19 +740,15 @@ private fun CardStackStage(
                 depth < 0f -> 1f + 0.08f * (-depth).coerceIn(0f, 1f)
                 else -> 0.52f + 0.48f * 0.86f.pow(depth)
               }
-            val restingTiltX =
-              if (cards.size <= 3) 4.5f * (1f - parallaxFactor)
-              else 2.2f * (1f - parallaxFactor)
+            // Flat, undistorted cards when unflipped — subtle centered parallax only once flipped open
             val tiltX =
-              if (cards.size == 1) {
-                (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 8f +
-                  restingTiltX +
-                  parallaxY * 2.5f * parallaxFactor
+              if (cards.size == 1 && !isFlipped) {
+                (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 5f
               } else {
-                restingTiltX + parallaxY * 2.5f * parallaxFactor
+                parallaxY * 1.6f * parallaxFactor
               }
-            val activeParallaxShiftXPx = with(density) { (parallaxX * 4.5f * parallaxFactor).dp.toPx() }
-            val activeParallaxShiftYPx = with(density) { (parallaxY * 3.0f * parallaxFactor).dp.toPx() }
+            val activeParallaxShiftXPx = with(density) { (parallaxX * 2.6f * parallaxFactor).dp.toPx() }
+            val activeParallaxShiftYPx = with(density) { (parallaxY * 2.0f * parallaxFactor).dp.toPx() }
             val isFrontmost = index == frontIndex
             val cardZ = 800f - depth * 60f
             val rearShadowDp = (8f - depth.coerceAtLeast(0f) * 1.1f).coerceIn(1.5f, 8f).dp
@@ -751,7 +757,7 @@ private fun CardStackStage(
               key(card.id) {
                 FlippableCard(
                   card = card,
-                  isFlipped = isFlipped,
+                  isFlipped = isFlipped && card.id == activeCard.id,
                   numberRevealed = isNumberRevealed,
                   copiedField = copiedField,
                   onToggleFlip = {
@@ -773,11 +779,13 @@ private fun CardStackStage(
                           (if (cards.size == 1) singleCardDragY.floatValue
                           else with(density) { yDp.dp.toPx() }) + activeParallaxShiftYPx
                         rotationX = tiltX
-                        rotationY = parallaxX * 2.8f * parallaxFactor
+                        rotationY = parallaxX * 1.6f * parallaxFactor
                         scaleX = scale
                         scaleY = scale
                         alpha = if (card.id == hiddenCardId) 0f else opacity
-                        transformOrigin = TransformOrigin(0.5f, if (cards.size == 1) 0.5f else 0f)
+                        transformOrigin =
+                          if (isFlipped || cards.size == 1) TransformOrigin(0.5f, 0.5f)
+                          else TransformOrigin(0.5f, 0f)
                       }
                       .onGloballyPositioned { coords ->
                         val bounds: Rect = coords.boundsInWindow()
@@ -832,11 +840,12 @@ private fun CardStackStage(
             }
           }
         }
-        // Contextual PiP button anchored right below the flipped front card
+        }
+        // Contextual PiP button anchored right below the flipped front card (outside smallDeckOrigin offset)
         val frontCardOffsetTopDp =
           if (cards.size == 1) smallDeckOrigin
           else frontTopTarget
-        val pipButtonTopDp = frontCardOffsetTopDp + cardHeightDp * 1.02f + 14f
+        val pipButtonTopDp = frontCardOffsetTopDp + cardHeightDp * 1.02f + 16f
         Box(
           modifier =
             Modifier
@@ -883,7 +892,6 @@ private fun CardStackStage(
               )
             }
           }
-        }
         }
       }
     }

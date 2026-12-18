@@ -78,7 +78,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -538,12 +540,22 @@ fun BestForPickerRow(
   modifier: Modifier = Modifier,
 ) {
   var showSheet by remember { mutableStateOf(false) }
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+
+  fun hideKeyboard() {
+    focusManager.clearFocus(force = true)
+    keyboardController?.hide()
+  }
 
   Row(
     modifier =
       modifier
         .fillMaxWidth()
-        .clickable { showSheet = true }
+        .clickable {
+          hideKeyboard()
+          showSheet = true
+        }
         .padding(vertical = 11.dp)
         .semantics { contentDescription = fieldDescription },
     verticalAlignment = Alignment.CenterVertically,
@@ -592,7 +604,10 @@ fun BestForPickerRow(
     var customDraft by remember(value) { mutableStateOf(value) }
 
     ModalBottomSheet(
-      onDismissRequest = { showSheet = false },
+      onDismissRequest = {
+        hideKeyboard()
+        showSheet = false
+      },
       sheetState = sheetState,
       containerColor = Color(0xFFF6F6F8),
       shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -620,6 +635,7 @@ fun BestForPickerRow(
           if (value.isNotBlank()) {
             TextButton(
               onClick = {
+                hideKeyboard()
                 onValueChange("")
                 showSheet = false
               },
@@ -643,6 +659,7 @@ fun BestForPickerRow(
                   .background(if (selected) Color(0xFF111216) else Color.White)
                   .border(1.dp, if (selected) Color(0xFF111216) else Color(0x14000000), CircleShape)
                   .clickable {
+                    hideKeyboard()
                     onValueChange(category)
                     showSheet = false
                   }
@@ -716,6 +733,7 @@ fun BestForPickerRow(
                   .clip(CircleShape)
                   .background(Color(0xFF111216))
                   .clickable {
+                    hideKeyboard()
                     onValueChange(customDraft.trim())
                     showSheet = false
                   }

@@ -407,3 +407,111 @@ fun ScanCardFormPreview() {
     }
   }
 }
+
+@Preview(name = "7. Two Card Stack", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SmallDeckTwoCardsPreview() {
+  val two = previewCards.take(2)
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    DeckMainScreen(
+      cards = two,
+      filter = DeckFilter.ALL,
+      activeCardId = two.first().id,
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+    )
+  }
+}
+
+@Preview(name = "8. Single Card", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SingleCardPreview() {
+  val one = previewCards.take(1)
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    DeckMainScreen(
+      cards = one,
+      filter = DeckFilter.ALL,
+      activeCardId = one.first().id,
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+    )
+  }
+}
+
+@Preview(name = "9. Burn Transparent Mid", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun CardBurnMidPreview() {
+  val remaining = previewCards.drop(1)
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Box {
+      DeckMainScreen(
+        cards = remaining,
+        filter = DeckFilter.ALL,
+        activeCardId = remaining.first().id,
+        isFlipped = false,
+        isNumberRevealed = false,
+        copiedField = null,
+        settings = AppSettings(),
+        isLocked = false,
+        lockError = null,
+        onUnlockClick = {},
+        onSelectFilter = {},
+        onSelectCard = {},
+        onToggleFlip = {},
+        onToggleReveal = {},
+        onCopyNumber = {},
+        onCopyExpiry = {},
+        onCopyCvv = {},
+        onFloatPip = {},
+        onOpenAdd = {},
+        onOpenEdit = {},
+        onToggleViewMode = {},
+        onOpenSettings = {},
+        onActiveCardBoundsChanged = {},
+      )
+      com.deck.wallet.ui.components.CardBurnDisintegrationOverlay(
+        card = previewCards.first(),
+        startRect = null,
+        totalCardsCount = previewCards.size,
+        onFinished = {},
+        previewProgress = 0.50f,
+      )
+    }
+  }
+}
