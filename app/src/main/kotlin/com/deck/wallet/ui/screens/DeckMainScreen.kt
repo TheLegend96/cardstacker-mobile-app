@@ -107,14 +107,14 @@ import com.deck.wallet.ui.theme.DeckPalette
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sign
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private val POSE_RAW_STOPS = floatArrayOf(338f, 254f, 178f, 110f, 51f, 0f, -15f)
-private val SCALE_STOPS = floatArrayOf(1.10f, 1f, 0.925f, 0.855f, 0.785f, 0.715f, 0.645f, 0.58f)
+private val SMALL_DECK_SCALES = floatArrayOf(1.06f, 1f, 0.925f, 0.855f, 0.785f)
 
 @Composable
 fun DeckMainScreen(
@@ -383,37 +383,33 @@ private fun CardStackStage(
     val viewportW = maxWidth.value
     val viewportH = maxHeight.value
 
-    // Balanced lower-center placement with crisp 3D depth & comfortable card proportions
-    val brandHeight = if (viewportH <= 560f) 72f else 98f
-    val bottomDockReserve = if (viewportH <= 480f) 94f else 104f
-    val available = max(160f, viewportH - brandHeight - bottomDockReserve)
-    val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.26f))
+    // Sacred top logo safe zone so even 10-20+ stacked cards never crowd or touch the Flame icon
+    val logoHeightDp = if (viewportH <= 560f) 56f else 72f
+    val logoTopBaseDp = if (viewportH <= 560f) 10f else 22f
+    val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 24f
+    val bottomDockReserve = if (viewportH <= 480f) 94f else 108f
+    val available = max(160f, viewportH - logoSafeBottomDp - bottomDockReserve)
+    val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
     val cardHeightDp = cardWidthDp * 3f / 5f
 
     val ratio = cardWidthDp / 440f
-    val spread = min(320f, available / ratio - 264f)
+    val maxSpreadDp = max(84f, available - cardHeightDp - 8f)
     val stackHeightForLayout =
       when (cards.size) {
         1 -> cardHeightDp
-        2 -> cardHeightDp + 58f
-        3 -> cardHeightDp + 104f
-        else -> cardHeightDp + spread * ratio
+        2 -> cardHeightDp + min(64f, maxSpreadDp * 0.45f)
+        3 -> cardHeightDp + min(114f, maxSpreadDp * 0.72f)
+        else -> cardHeightDp + maxSpreadDp
       }
-    // Place slightly below true center (58% down available space) for natural thumb reach + clean header rhythm
+    // Lower-center thumb placement while strictly respecting logoSafeBottomDp
     val smallDeckOrigin =
-      (brandHeight + (available - stackHeightForLayout) * 0.58f)
-        .coerceAtLeast(brandHeight + 16f)
-    val frontTopTarget =
-      when (cards.size) {
-        1 -> smallDeckOrigin
-        2 -> smallDeckOrigin + 58f
-        3 -> smallDeckOrigin + 104f
-        else -> smallDeckOrigin + spread * ratio
-      }
+      (logoSafeBottomDp + (available - stackHeightForLayout) * 0.52f)
+        .coerceAtLeast(logoSafeBottomDp)
+    val frontTopTarget = smallDeckOrigin + (stackHeightForLayout - cardHeightDp)
     val exit = (viewportH - smallDeckOrigin) / ratio + 36f
 
-    val poseStops =
-      remember(spread, exit, cards.size, cardHeightDp, ratio, frontTopTarget, smallDeckOrigin) {
+    val smallPoseStops =
+      remember(cards.size, cardHeightDp, ratio, frontTopTarget, smallDeckOrigin) {
         when (cards.size) {
           1 -> floatArrayOf(0f, 0f)
           2 -> {
@@ -427,11 +423,7 @@ private fun CardStackStage(
             val backY = 0f
             floatArrayOf(frontY + 120f / ratio, frontY, midY, backY, backY - 14f)
           }
-          else ->
-            FloatArray(8) { idx ->
-              if (idx == 0) exit
-              else POSE_RAW_STOPS[idx - 1] * spread / 338f
-            }
+          else -> FloatArray(0)
         }
       }
 
@@ -593,9 +585,10 @@ private fun CardStackStage(
             }
           },
     ) {
-      // Bold Deck flame mark centered cleanly above the card stack (long-press opens Settings)
-      val logoHeightDp = if (viewportH <= 560f) 56f else 78f
-      val logoTopDp = ((smallDeckOrigin - logoHeightDp) * 0.44f).coerceIn(10f, 38f)
+      // Bold Deck flame mark pinned cleanly in its sacred top zone above the card stack
+      val logoTopDp =
+        if (cards.size <= 3) ((smallDeckOrigin - logoHeightDp) * 0.44f).coerceIn(10f, 34f)
+        else logoTopBaseDp
       Box(
         modifier =
           Modifier
@@ -632,7 +625,16 @@ private fun CardStackStage(
       ) {
         val frontIndex = DeckMotion.wrap(position.roundToInt(), cards.size)
         val isSmallStack = cards.size in 2..3
-        val wrapBias = if (isSmallStack) 0.5f else 1f
+        val wrapBias = if (isSmallStack) 0.5f else 0.45f
+        val frontBaseY = (frontTopTarget - smallDeckOrigin) / ratio
+        val maxBackDepth = (cards.size - 1).toFloat().coerceAtLeast(1f)
+        val perspectiveDecay =
+          when {
+            cards.size <= 6 -> 0.76f
+            cards.size <= 10 -> 0.73f
+            else -> 0.70f
+          }
+        val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
 
         cards.forEachIndexed { index, card ->
           val depth = DeckMotion.wrapFloat(index - position + wrapBias, cards.size) - wrapBias
@@ -640,28 +642,39 @@ private fun CardStackStage(
             when {
               cards.size == 1 -> 1f
               isSmallStack -> {
-                // Smooth fade out past -0.45 and fade in as it settles into back slot
                 val exitAlpha = DeckMotion.clamp((depth + 0.5f) * 2.4f, 0f, 1f)
                 val backAlpha = DeckMotion.clamp((cards.size - 0.5f - depth) * 2.4f, 0f, 1f)
                 exitAlpha * backAlpha
               }
-              else ->
-                DeckMotion.clamp((6f - depth) * 1.5f, 0f, 1f) *
-                  DeckMotion.clamp((depth + 1f) * 7f, 0f, 1f)
+              else -> {
+                val exitAlpha = DeckMotion.clamp((depth + 0.45f) * 2.4f, 0f, 1f)
+                val backAlpha = DeckMotion.clamp((cards.size - 0.45f - depth) * 2.4f, 0f, 1f)
+                exitAlpha * backAlpha
+              }
             }
 
           if (opacity > 0.005f) {
             val yDp =
-              if (cards.size == 1) 0f
-              else DeckMotion.curve(poseStops, depth) * ratio
+              when {
+                cards.size == 1 -> 0f
+                isSmallStack -> DeckMotion.curve(smallPoseStops, depth) * ratio
+                depth < 0f -> {
+                  val t = (-depth).coerceIn(0f, 1f)
+                  val eased = t * (1.25f - 0.25f * t)
+                  (frontBaseY + (exit - frontBaseY) * eased) * ratio
+                }
+                depth <= maxBackDepth -> {
+                  val norm = (1f - perspectiveDecay.pow(depth)) / decayDenom
+                  frontBaseY * (1f - norm) * ratio
+                }
+                else -> -12f * (depth - maxBackDepth).coerceIn(0f, 1f) * ratio
+              }
             val scale =
               when {
                 cards.size == 1 -> 1f - abs(singleCardDragY.floatValue) * 0.0005f
-                isSmallStack -> {
-                  val smallScales = floatArrayOf(1.06f, 1f, 0.925f, 0.855f, 0.785f)
-                  DeckMotion.curve(smallScales, depth)
-                }
-                else -> DeckMotion.curve(SCALE_STOPS, depth)
+                isSmallStack -> DeckMotion.curve(SMALL_DECK_SCALES, depth)
+                depth < 0f -> 1f + 0.08f * (-depth).coerceIn(0f, 1f)
+                else -> 0.52f + 0.48f * 0.86f.pow(depth)
               }
             val tiltX =
               if (cards.size == 1) {
@@ -669,10 +682,12 @@ private fun CardStackStage(
               } else {
                 parallaxY * 2.2f
               }
-            val parallaxShiftXPx = with(density) { (parallaxX * (3.5f + depth * 3.8f)).dp.toPx() }
-            val parallaxShiftYPx = with(density) { (parallaxY * (2.0f + depth * 2.4f)).dp.toPx() }
+            val boundedDepth = depth.coerceIn(-0.5f, 4f)
+            val parallaxShiftXPx = with(density) { (parallaxX * (3.5f + boundedDepth * 3.2f)).dp.toPx() }
+            val parallaxShiftYPx = with(density) { (parallaxY * (2.0f + boundedDepth * 2.0f)).dp.toPx() }
             val isFrontmost = index == frontIndex
-            val cardZ = 800f - depth * 90f
+            val cardZ = 800f - depth * 60f
+            val rearShadowDp = (8f - depth.coerceAtLeast(0f) * 1.1f).coerceIn(1.5f, 8f).dp
 
             if (isFrontmost) {
               FlippableCard(
@@ -735,7 +750,7 @@ private fun CardStackStage(
                       transformOrigin = TransformOrigin(0.5f, 0f)
                     }
                     .shadow(
-                      elevation = 8.dp,
+                      elevation = rearShadowDp,
                       shape = RoundedCornerShape(16.dp),
                       ambientColor = Color(0x18101620),
                       spotColor = Color(0x320D1522),
