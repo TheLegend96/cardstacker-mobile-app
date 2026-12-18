@@ -481,8 +481,8 @@ private fun CardStackStage(
     val viewportW = maxWidth.value
     val viewportH = maxHeight.value
 
-    // Balanced lower-center placement: comfortable thumb reach without pushing cards to the floor
-    val brandHeight = 56f
+    // Balanced lower-center placement with a confident header flame logo above
+    val brandHeight = if (viewportH <= 560f) 76f else 112f
     val bottomDockReserve = if (viewportH <= 480f) 98f else 108f
     val available = max(160f, viewportH - brandHeight - bottomDockReserve)
     val cardWidthDp = min(456f, min(viewportW * 0.89f, available / 1.24f))
@@ -650,20 +650,21 @@ private fun CardStackStage(
             )
           },
     ) {
-      // Consistent Deck flame mark anchored cleanly at the top
+      // Bold Deck flame mark centered cleanly above the card stack
+      val logoHeightDp = if (viewportH <= 560f) 56f else 78f
+      val logoTopDp = ((smallDeckOrigin - logoHeightDp) * 0.44f).coerceIn(10f, 38f)
       Box(
         modifier =
           Modifier
             .fillMaxWidth()
-            .height(brandHeight.dp)
-            .padding(top = 8.dp),
+            .padding(top = logoTopDp.dp),
         contentAlignment = Alignment.Center,
       ) {
         Image(
           painter = painterResource(id = R.drawable.deck_flame),
           contentDescription = "Deck",
           contentScale = ContentScale.Fit,
-          modifier = Modifier.height(42.dp),
+          modifier = Modifier.height(logoHeightDp.dp),
         )
       }
 

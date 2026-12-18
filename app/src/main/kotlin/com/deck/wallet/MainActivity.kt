@@ -60,6 +60,7 @@ class MainActivity : FragmentActivity() {
       val activeCard = state.activeCard
       val autoEnterPip =
         !state.isLocked &&
+          activeSheet == null &&
           state.settings.autoPipOnDetails &&
           activeCard != null &&
           (state.isFlipped || state.isNumberRevealed)

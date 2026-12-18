@@ -1,9 +1,21 @@
 package com.deck.wallet.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Settings
+import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
@@ -29,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -36,10 +50,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,26 +64,37 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
+import com.deck.wallet.model.ScannedCardDraft
 import com.deck.wallet.ocr.CardOcrHelper
 import com.deck.wallet.ui.components.CardFrontFace
+import com.deck.wallet.ui.components.cardNumberVisualTransformation
+import com.deck.wallet.ui.components.expiryVisualTransformation
 import com.deck.wallet.ui.theme.DeckIcons
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,6 +148,7 @@ fun AddEditCardContent(
   onDelete: ((CardItem) -> Unit)? = null,
 ) {
   val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
 
   var isScanMode by remember { mutableStateOf(startInScanMode && existingCard == null) }
@@ -127,41 +156,85 @@ fun AddEditCardContent(
   var kind by remember { mutableStateOf(existingCard?.kind ?: defaultKind) }
   var rawDigits by remember { mutableStateOf(existingCard?.digitsOnly.orEmpty()) }
   var holderName by remember { mutableStateOf(existingCard?.holderName.orEmpty()) }
-  var expiry by remember { mutableStateOf(existingCard?.expiry.orEmpty()) }
+  var expiryDigits by remember { mutableStateOf(existingCard?.expiry.orEmpty().filter(Char::isDigit).take(4)) }
   var cvv by remember { mutableStateOf(existingCard?.cvv.orEmpty()) }
   val finishId = existingCard?.finishId ?: CardFinish.OBSIDIAN.id
 
   var scanBusy by remember { mutableStateOf(false) }
-  var scanMessage by remember { mutableStateOf<String?>(null) }
+  var scanStatusText by remember { mutableStateOf("Reading card…") }
+  var scanErrorText by remember { mutableStateOf<String?>(null) }
+  var scanNotice by remember { mutableStateOf<String?>(null) }
+  var liveHintText by remember { mutableStateOf("Point camera at your card") }
   var validationError by remember { mutableStateOf<String?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
+
+  var hasCameraPermission by remember {
+    mutableStateOf(
+      ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
+    )
+  }
+  var requestedCameraOnce by remember { mutableStateOf(false) }
+  var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
 
   var pendingCameraFile by remember { mutableStateOf<File?>(null) }
   var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
 
-  fun handleOcrUri(uri: Uri, cleanupFile: File? = null) {
+  fun applyScannedDraft(draft: ScannedCardDraft) {
+    if (draft.number.isNotEmpty()) rawDigits = draft.number.filter(Char::isDigit).take(19)
+    if (draft.expiry.isNotEmpty()) expiryDigits = draft.expiry.filter(Char::isDigit).take(4)
+    if (draft.holderName.isNotEmpty() && holderName.isBlank()) holderName = draft.holderName
+    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    scanErrorText = null
+    scanNotice = "Scanned card details — confirm below"
+    isScanMode = false
+  }
+
+  fun handleOcrUri(uri: Uri, cleanupFile: File? = null, label: String = "Reading photo…") {
     scanBusy = true
-    scanMessage = "Reading card…"
+    scanStatusText = label
+    scanErrorText = null
     scope.launch {
       val result = CardOcrHelper.recognizeFromUri(context, uri, cleanupFile)
       scanBusy = false
       result
-        .onSuccess { draft ->
-          if (draft.number.isNotEmpty()) rawDigits = draft.number
-          if (draft.expiry.isNotEmpty()) expiry = draft.expiry
-          if (draft.holderName.isNotEmpty() && holderName.isBlank()) holderName = draft.holderName
-          scanMessage = null
-          isScanMode = false
-        }
+        .onSuccess { draft -> applyScannedDraft(draft) }
         .onFailure { err ->
-          scanMessage = err.message ?: "Couldn't read card details. Try another photo or enter manually."
+          scanErrorText = err.message ?: "Couldn't read card details. Try another photo or enter manually."
         }
     }
   }
 
+  fun captureCurrentLiveFrame(bmp: android.graphics.Bitmap) {
+    scanBusy = true
+    scanStatusText = "Reading card frame…"
+    scanErrorText = null
+    scope.launch {
+      val result =
+        try {
+          CardOcrHelper.recognizeFromBitmap(bmp)
+        } finally {
+          bmp.recycle()
+        }
+      scanBusy = false
+      result
+        .onSuccess { draft -> applyScannedDraft(draft) }
+        .onFailure { err ->
+          scanErrorText = err.message ?: "Couldn't spot card details. Hold steady or use a photo."
+        }
+    }
+  }
+
+  val cameraPermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      hasCameraPermission = granted
+      requestedCameraOnce = true
+    }
+
   val galleryLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-      if (uri != null) handleOcrUri(uri)
+      if (uri != null) {
+        handleOcrUri(uri, label = "Reading card from photo…")
+      }
     }
 
   val cameraLauncher =
@@ -171,12 +244,24 @@ fun AddEditCardContent(
       pendingCameraUri = null
       pendingCameraFile = null
       if (captured && uri != null) {
-        handleOcrUri(uri, file)
+        handleOcrUri(uri, file, label = "Reading captured photo…")
       } else {
         file?.delete()
       }
     }
 
+  LaunchedEffect(isScanMode) {
+    if (isScanMode) {
+      hasCameraPermission =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+      if (!hasCameraPermission && !requestedCameraOnce) {
+        requestedCameraOnce = true
+        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+      }
+    }
+  }
+
+  val formattedExpiry = remember(expiryDigits) { CardFormatter.formatExpiryInput(expiryDigits) }
   val detectedNetwork =
     if (rawDigits.length >= 4) CardFormatter.detectNetwork(rawDigits)
     else existingCard?.network ?: CardNetwork.OTHER
@@ -190,7 +275,7 @@ fun AddEditCardContent(
       network = detectedNetwork,
       number = rawDigits,
       holderName = holderName,
-      expiry = expiry,
+      expiry = formattedExpiry,
       cvv = cvv,
       finishId = finishId,
     )
@@ -206,7 +291,6 @@ fun AddEditCardContent(
         .navigationBarsPadding(),
     verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    // Header
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -239,44 +323,163 @@ fun AddEditCardContent(
     if (isScanMode) {
       Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
-          text = "Capture or choose a photo of your card.",
+          text = "Hold your card in the frame for automatic detection, or choose a photo.",
           fontSize = 14.sp,
           color = Color(0xFF656569),
         )
+
         Box(
           modifier =
             Modifier
               .fillMaxWidth()
               .aspectRatio(1.59f)
               .clip(RoundedCornerShape(20.dp))
-              .background(Color(0xFF222426)),
+              .background(Color(0xFF16181B)),
           contentAlignment = Alignment.Center,
         ) {
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(24.dp),
-          ) {
-            Icon(
-              imageVector = DeckIcons.Camera,
-              contentDescription = null,
-              tint = Color.White,
-              modifier = Modifier.size(30.dp),
+          if (hasCameraPermission) {
+            LiveCardScannerView(
+              scanningEnabled = !scanBusy,
+              onPreviewReady = { previewViewRef = it },
+              onLiveProgress = { draft, mergedExpiry ->
+                liveHintText =
+                  when {
+                    mergedExpiry.isNotEmpty() && draft.number.length == 4 ->
+                      "Found ${mergedExpiry} & •••• ${draft.number} — align full number"
+                    mergedExpiry.isNotEmpty() ->
+                      "Found expiry $mergedExpiry — align card number"
+                    draft.number.length >= 4 ->
+                      "Spotted •••• ${draft.number.takeLast(4)} — hold steady"
+                    else -> "Point camera at your card"
+                  }
+              },
+              onDetectedComplete = { completeDraft ->
+                if (!scanBusy) {
+                  applyScannedDraft(completeDraft)
+                }
+              },
+              modifier = Modifier.fillMaxSize(),
             )
-            Text(
-              text = scanMessage ?: "Processed locally on this device",
-              color = Color.White,
-              fontSize = 14.sp,
-              textAlign = TextAlign.Center,
+
+            // Crisp corner reticle guides over live camera preview
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxSize()
+                  .padding(14.dp)
+                  .border(1.5.dp, Color.White.copy(alpha = 0.48f), RoundedCornerShape(12.dp)),
             )
+
+            if (!scanBusy) {
+              Box(
+                modifier =
+                  Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+              ) {
+                Text(
+                  text = liveHintText,
+                  color = Color.White,
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.Medium,
+                )
+              }
+            }
+          } else {
+            Column(
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+              modifier = Modifier.padding(24.dp),
+            ) {
+              Icon(
+                imageVector = DeckIcons.Camera,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(30.dp),
+              )
+              Text(
+                text = "Camera permission is required for live card scanning",
+                color = Color.White,
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+              )
+              TextButton(
+                onClick = {
+                  val shouldOpenSettings =
+                    requestedCameraOnce &&
+                      ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) !=
+                      PackageManager.PERMISSION_GRANTED
+                  if (shouldOpenSettings) {
+                    val intent =
+                      Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null),
+                      )
+                    runCatching { context.startActivity(intent) }
+                  } else {
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                  }
+                },
+              ) {
+                Text("Enable camera", color = Color(0xFF93C5FD), fontWeight = FontWeight.SemiBold)
+              }
+            }
+          }
+
+          if (scanBusy) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxSize()
+                  .background(Color.Black.copy(alpha = 0.72f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(24.dp),
+              ) {
+                CircularProgressIndicator(
+                  color = Color.White,
+                  strokeWidth = 3.dp,
+                  modifier = Modifier.size(34.dp),
+                )
+                Text(
+                  text = scanStatusText,
+                  color = Color.White,
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.Medium,
+                  textAlign = TextAlign.Center,
+                )
+              }
+            }
           }
         }
+
+        if (scanErrorText != null) {
+          Text(
+            text = scanErrorText!!,
+            color = Color(0xFFA42C3C),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+          )
+        }
+
         Button(
           onClick = {
-            val (uri, file) = CardOcrHelper.createTempScanUri(context)
-            pendingCameraUri = uri
-            pendingCameraFile = file
-            cameraLauncher.launch(uri)
+            val frameBmp = if (hasCameraPermission) previewViewRef?.bitmap else null
+            if (frameBmp != null) {
+              captureCurrentLiveFrame(frameBmp)
+            } else {
+              val (uri, file) = CardOcrHelper.createTempScanUri(context)
+              pendingCameraUri = uri
+              pendingCameraFile = file
+              scanErrorText = null
+              cameraLauncher.launch(uri)
+            }
           },
           enabled = !scanBusy,
           shape = CircleShape,
@@ -284,18 +487,37 @@ fun AddEditCardContent(
             ButtonDefaults.buttonColors(
               containerColor = Color.Black,
               contentColor = Color.White,
+              disabledContainerColor = Color(0xFF3A3A3D),
+              disabledContentColor = Color.White.copy(alpha = 0.85f),
             ),
           modifier = Modifier.fillMaxWidth().height(50.dp),
         ) {
-          Icon(DeckIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(Modifier.width(8.dp))
-          Text(if (scanBusy) "Scanning…" else "Capture card", fontWeight = FontWeight.SemiBold)
+          if (scanBusy) {
+            CircularProgressIndicator(
+              color = Color.White,
+              strokeWidth = 2.dp,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text("Scanning…", fontWeight = FontWeight.SemiBold)
+          } else {
+            Icon(DeckIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (hasCameraPermission) "Capture frame" else "Capture card", fontWeight = FontWeight.SemiBold)
+          }
         }
+
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-          TextButton(onClick = { isScanMode = false }) {
+          TextButton(
+            enabled = !scanBusy,
+            onClick = {
+              scanErrorText = null
+              isScanMode = false
+            },
+          ) {
             Icon(DeckIcons.Edit, contentDescription = null, tint = Color(0xFF101012), modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text("Enter manually", color = Color(0xFF101012), fontWeight = FontWeight.SemiBold)
@@ -303,6 +525,7 @@ fun AddEditCardContent(
           TextButton(
             enabled = !scanBusy,
             onClick = {
+              scanErrorText = null
               galleryLauncher.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
               )
@@ -317,7 +540,7 @@ fun AddEditCardContent(
       return
     }
 
-    // Mini card preview + Card name (matching editor-identity)
+    // Mini card preview + Card name
     Row(
       modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -364,7 +587,16 @@ fun AddEditCardContent(
       }
     }
 
-    // Grouped #F6F6F7 container matching editor-fields
+    if (scanNotice != null) {
+      Text(
+        text = scanNotice!!,
+        color = Color(0xFF1F6B3A),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+      )
+    }
+
+    // Grouped #F6F6F7 container
     Column(
       modifier =
         Modifier
@@ -433,9 +665,9 @@ fun AddEditCardContent(
             fontWeight = FontWeight.Medium,
           )
           InlineFieldInput(
-            value = CardFormatter.formatInputGroups(rawDigits, detectedNetwork),
-            onValueChange = {
-              rawDigits = it.filter(Char::isDigit).take(19)
+            value = rawDigits,
+            onValueChange = { next ->
+              rawDigits = next.filter(Char::isDigit).take(19)
               validationError = null
             },
             placeholder = "Full 16 digits or last 4",
@@ -447,6 +679,10 @@ fun AddEditCardContent(
                 fontFamily = FontFamily.Monospace,
               ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+            visualTransformation =
+              remember(detectedNetwork, rawDigits.length) {
+                cardNumberVisualTransformation(detectedNetwork, rawDigits.length)
+              },
             modifier = Modifier.fillMaxWidth(),
           )
         }
@@ -456,7 +692,10 @@ fun AddEditCardContent(
               .size(44.dp)
               .clip(CircleShape)
               .background(Color.White)
-              .clickable { isScanMode = true },
+              .clickable {
+                scanErrorText = null
+                isScanMode = true
+              },
           contentAlignment = Alignment.Center,
         ) {
           Icon(
@@ -512,9 +751,9 @@ fun AddEditCardContent(
             fontWeight = FontWeight.Medium,
           )
           InlineFieldInput(
-            value = expiry,
-            onValueChange = {
-              expiry = CardFormatter.formatExpiryInput(it)
+            value = expiryDigits,
+            onValueChange = { next ->
+              expiryDigits = next.filter(Char::isDigit).take(4)
               validationError = null
             },
             placeholder = "MM/YY",
@@ -526,6 +765,7 @@ fun AddEditCardContent(
                 fontFamily = FontFamily.Monospace,
               ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+            visualTransformation = remember { expiryVisualTransformation() },
             modifier = Modifier.fillMaxWidth(),
           )
         }
@@ -600,12 +840,13 @@ fun AddEditCardContent(
         onClick = {
           val cleanName = nickname.trim()
           val cleanHolder = holderName.trim()
+          val expiryToSave = if (expiryDigits.isEmpty()) "" else formattedExpiry
           when {
             cleanName.isEmpty() -> validationError = "Check the card name, cardholder, number and expiry format."
             rawDigits.length != 4 && rawDigits.length !in 13..19 ->
               validationError = "Enter 4 or 13–19 digits for the card number."
             cleanHolder.isEmpty() -> validationError = "Enter the cardholder name."
-            !CardFormatter.isValidExpiry(expiry) -> validationError = "Use MM/YY format for expiry."
+            !CardFormatter.isValidExpiry(expiryToSave) -> validationError = "Use MM/YY format for expiry."
             cvv.isNotEmpty() && cvv.length !in 3..4 -> validationError = "CVV must be 3 or 4 digits."
             else -> {
               onSave(
@@ -617,7 +858,7 @@ fun AddEditCardContent(
                   network = detectedNetwork,
                   number = rawDigits,
                   holderName = cleanHolder,
-                  expiry = expiry,
+                  expiry = expiryToSave,
                   cvv = cvv,
                   finishId = finishId,
                   updatedAt = System.currentTimeMillis(),
@@ -667,6 +908,133 @@ fun AddEditCardContent(
 }
 
 @Composable
+private fun LiveCardScannerView(
+  scanningEnabled: Boolean,
+  onPreviewReady: (PreviewView) -> Unit,
+  onLiveProgress: (ScannedCardDraft, String) -> Unit,
+  onDetectedComplete: (ScannedCardDraft) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  if (LocalInspectionMode.current) {
+    Box(modifier = modifier.background(Color(0xFF1E2024)))
+    return
+  }
+
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val mainExecutor = remember(context) { ContextCompat.getMainExecutor(context) }
+  val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+
+  val enabledState by rememberUpdatedState(scanningEnabled)
+  val onProgressState by rememberUpdatedState(onLiveProgress)
+  val onDetectedState by rememberUpdatedState(onDetectedComplete)
+
+  var previewView by remember { mutableStateOf<PreviewView?>(null) }
+
+  DisposableEffect(Unit) {
+    onDispose {
+      analysisExecutor.shutdownNow()
+    }
+  }
+
+  DisposableEffect(lifecycleOwner, previewView) {
+    val view = previewView ?: return@DisposableEffect onDispose {}
+    val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+    var boundProvider: ProcessCameraProvider? = null
+    var accumulatedExpiry = ""
+    var accumulatedHolder = ""
+    var detectedAlready = false
+    var isProcessingFrame = false
+
+    val listener =
+      Runnable {
+        val provider = runCatching { cameraProviderFuture.get() }.getOrNull() ?: return@Runnable
+        boundProvider = provider
+
+        val preview =
+          Preview.Builder().build().also {
+            it.surfaceProvider = view.surfaceProvider
+          }
+
+        val resolutionSelector =
+          ResolutionSelector.Builder()
+            .setResolutionStrategy(
+              ResolutionStrategy(
+                Size(1280, 720),
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
+              ),
+            )
+            .build()
+
+        val analysis =
+          ImageAnalysis.Builder()
+            .setResolutionSelector(resolutionSelector)
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+
+        analysis.setAnalyzer(analysisExecutor) { imageProxy ->
+          if (!enabledState || detectedAlready || isProcessingFrame) {
+            imageProxy.close()
+            return@setAnalyzer
+          }
+          isProcessingFrame = true
+          CardOcrHelper.analyzeLiveFrame(
+            imageProxy = imageProxy,
+            onResult = { draft ->
+              if (draft.expiry.isNotEmpty()) accumulatedExpiry = draft.expiry
+              if (draft.holderName.isNotEmpty()) accumulatedHolder = draft.holderName
+
+              val merged =
+                ScannedCardDraft(
+                  number = draft.number,
+                  expiry = draft.expiry.ifEmpty { accumulatedExpiry },
+                  holderName = draft.holderName.ifEmpty { accumulatedHolder },
+                )
+
+              if (CardFormatter.isValidLuhn(merged.number) && !detectedAlready) {
+                detectedAlready = true
+                mainExecutor.execute { onDetectedState(merged) }
+              } else {
+                mainExecutor.execute { onProgressState(merged, merged.expiry) }
+              }
+            },
+            onError = {},
+            onComplete = { isProcessingFrame = false },
+          )
+        }
+
+        runCatching {
+          provider.unbindAll()
+          provider.bindToLifecycle(
+            lifecycleOwner,
+            CameraSelector.DEFAULT_BACK_CAMERA,
+            preview,
+            analysis,
+          )
+        }
+      }
+
+    cameraProviderFuture.addListener(listener, mainExecutor)
+
+    onDispose {
+      boundProvider?.unbindAll()
+    }
+  }
+
+  AndroidView(
+    factory = { ctx ->
+      PreviewView(ctx).apply {
+        implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        scaleType = PreviewView.ScaleType.FILL_CENTER
+        previewView = this
+        onPreviewReady(this)
+      }
+    },
+    modifier = modifier,
+  )
+}
+
+@Composable
 private fun InlineFieldInput(
   value: String,
   onValueChange: (String) -> Unit,
@@ -674,6 +1042,7 @@ private fun InlineFieldInput(
   textStyle: TextStyle,
   keyboardOptions: KeyboardOptions,
   modifier: Modifier = Modifier,
+  visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
   BasicTextField(
     value = value,
@@ -682,6 +1051,7 @@ private fun InlineFieldInput(
     textStyle = textStyle,
     cursorBrush = SolidColor(Color(0xFF2058B1)),
     keyboardOptions = keyboardOptions,
+    visualTransformation = visualTransformation,
     modifier = modifier,
     decorationBox = { innerTextField ->
       Box(modifier = Modifier.fillMaxWidth()) {

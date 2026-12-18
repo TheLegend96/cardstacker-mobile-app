@@ -276,11 +276,32 @@ object CardFormatter {
         if (cleaned.length in 13..19) candidates.add(cleaned)
       }
     }
-    // Also check if OCR split a 16-digit PAN across adjacent 4-digit tokens
-    val digitRun = lines.joinToString(" ").let { text ->
-      Regex("""\b\d{4}[\s\-]+\d{4}[\s\-]+\d{4}[\s\-]+\d{3,4}\b""").find(text)?.value?.filter(Char::isDigit)
-    }
+
+    // Reconstruct PANs split across lines / 2x2 grids (common on vertical & flat Indian cards)
+    val joined = lines.joinToString(" ")
+    val digitRun =
+      Regex("""\b\d{4}[\s\-]+\d{4}[\s\-]+\d{4}[\s\-]+\d{3,4}\b""")
+        .find(joined)
+        ?.value
+        ?.filter(Char::isDigit)
     if (digitRun != null) candidates.add(digitRun)
+
+    val fourDigitGroups = Regex("""(?<!\d)\d{4}(?!\d)""").findAll(joined).map { it.value }.toList()
+    for (i in 0..(fourDigitGroups.size - 4)) {
+      val combined = fourDigitGroups[i] + fourDigitGroups[i + 1] + fourDigitGroups[i + 2] + fourDigitGroups[i + 3]
+      if (isValidLuhn(combined)) candidates.add(combined)
+    }
+
+    // Also try strict Luhn-verified digit normalization (e.g. 'O' -> '0', 'I' -> '1') on numeric-heavy runs
+    val ocrDigitTokenRegex = Regex("""(?<!\w)[0-9OoIl|SBZ]{4}(?:[\s\-]*[0-9OoIl|SBZ]{3,6}){2,3}(?!\w)""")
+    for (line in lines) {
+      ocrDigitTokenRegex.findAll(line).forEach { match ->
+        val normalized = normalizeOcrDigits(match.value)
+        if (normalized.length in 13..19 && isValidLuhn(normalized)) {
+          candidates.add(normalized)
+        }
+      }
+    }
 
     val bestNumber =
       candidates.firstOrNull { isValidLuhn(it) }
@@ -288,13 +309,14 @@ object CardFormatter {
         ?: Regex("""(?:[*•xX]{2,}[\s\-]*)+(\d{4})\b""").find(rawText)?.groupValues?.getOrNull(1)
         ?: ""
 
-    val expiryMatch = Regex("""\b(0[1-9]|1[0-2])\s*/\s*(?:20)?(\d{2})\b""").find(rawText)
-    val expiry = expiryMatch?.let { "${it.groupValues[1]}/${it.groupValues[2]}" }.orEmpty()
+    val expiry = extractBestExpiry(rawText)
 
     val ignoredWords = setOf(
       "VALID", "THRU", "FROM", "EXPIRES", "EXP", "MONTH", "YEAR", "CREDIT", "DEBIT",
       "BANK", "VISA", "MASTERCARD", "RUPAY", "AMEX", "PLATINUM", "SIGNATURE", "CARD",
       "MEMBER", "SINCE", "GOOD", "ELECTRONIC", "USE", "ONLY", "INDIA", "INTERNATIONAL",
+      "GLOBAL", "CONTACTLESS", "TITANIUM", "PREMIER", "SELECT", "WORLD", "HDFC",
+      "ICICI", "SBI", "HSBC", "AXIS", "KOTAK", "IDFC", "FEDERAL",
     )
     val holder =
       lines
@@ -312,6 +334,40 @@ object CardFormatter {
       expiry = expiry,
       holderName = holder,
     )
+  }
+
+  private fun normalizeOcrDigits(token: String): String =
+    buildString {
+      for (ch in token) {
+        when (ch) {
+          in '0'..'9' -> append(ch)
+          'O', 'o' -> append('0')
+          'I', 'l', '|' -> append('1')
+          'Z' -> append('2')
+          'S' -> append('5')
+          'B' -> append('8')
+        }
+      }
+    }
+
+  private fun extractBestExpiry(rawText: String): String {
+    val expiryRegex = Regex("""\b(0[1-9]|1[0-2])\s*[/\-]\s*(?:20)?(\d{2})\b""")
+    val matches = expiryRegex.findAll(rawText).toList()
+    if (matches.isEmpty()) return ""
+    val upper = rawText.uppercase()
+    val preferred =
+      matches.lastOrNull { m ->
+        val prefix = upper.substring((m.range.first - 20).coerceAtLeast(0), m.range.first)
+        prefix.contains("THRU") || prefix.contains("EXP") || prefix.contains("END") || prefix.contains("TO")
+      }
+    val chosen =
+      preferred
+        ?: matches.maxByOrNull { m ->
+          val yy = m.groupValues[2].toIntOrNull() ?: 0
+          val mm = m.groupValues[1].toIntOrNull() ?: 0
+          yy * 100 + mm
+        }
+    return chosen?.let { "${it.groupValues[1]}/${it.groupValues[2]}" }.orEmpty()
   }
 }
 

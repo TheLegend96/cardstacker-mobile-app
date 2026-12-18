@@ -1,7 +1,10 @@
 package com.deck.wallet
 
+import androidx.compose.ui.text.AnnotatedString
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardNetwork
+import com.deck.wallet.ui.components.cardNumberVisualTransformation
+import com.deck.wallet.ui.components.expiryVisualTransformation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,5 +53,62 @@ class CardFormatterTest {
     assertEquals("4111111111111111", draft.number)
     assertEquals("08/29", draft.expiry)
     assertEquals("SANJAY MEENA", draft.holderName)
+  }
+
+  @Test
+  fun parseCardOcrText_reconstructs2x2GridAndPrefersValidThruOverValidFrom() {
+    val raw =
+      """
+      HDFC BANK
+      4532 8910
+      PRUTHVIRAJ MANE
+      4421 6993
+      VALID FROM 08/24
+      VALID THRU 08/29
+      """.trimIndent()
+    val draft = CardFormatter.parseCardOcrText(raw)
+    assertEquals("4532891044216993", draft.number)
+    assertEquals("08/29", draft.expiry)
+    assertEquals("PRUTHVIRAJ MANE", draft.holderName)
+  }
+
+  @Test
+  fun cardNumberVisualTransformation_mapsOffsetsMonotonicallyWithoutCursorReversal() {
+    for (len in 0..19) {
+      val digits = "4532891044216995123".take(len)
+      val tx = cardNumberVisualTransformation(CardNetwork.VISA, digits.length)
+      val result = tx.filter(AnnotatedString(digits))
+      assertEquals(CardFormatter.formatInputGroups(digits, CardNetwork.VISA), result.text.text)
+
+      var prevTransformed = -1
+      for (origOffset in 0..digits.length) {
+        val mapped = result.offsetMapping.originalToTransformed(origOffset)
+        assertTrue(mapped in 0..result.text.length)
+        assertTrue(mapped >= prevTransformed)
+        prevTransformed = mapped
+      }
+      assertEquals(result.text.length, result.offsetMapping.originalToTransformed(digits.length))
+
+      var prevOriginal = -1
+      for (transOffset in 0..result.text.length) {
+        val mapped = result.offsetMapping.transformedToOriginal(transOffset)
+        assertTrue(mapped in 0..digits.length)
+        assertTrue(mapped >= prevOriginal)
+        prevOriginal = mapped
+      }
+    }
+  }
+
+  @Test
+  fun expiryVisualTransformation_formats1027As10Slash27WithEndCursor() {
+    val digits = "1027"
+    val result = expiryVisualTransformation().filter(AnnotatedString(digits))
+    assertEquals("10/27", result.text.text)
+    assertEquals(5, result.offsetMapping.originalToTransformed(4))
+    assertEquals(4, result.offsetMapping.transformedToOriginal(5))
+    // Typing '2' after "10" places cursor after '2' ("10/2|"), not before!
+    val partial = expiryVisualTransformation().filter(AnnotatedString("102"))
+    assertEquals("10/2", partial.text.text)
+    assertEquals(4, partial.offsetMapping.originalToTransformed(3))
   }
 }

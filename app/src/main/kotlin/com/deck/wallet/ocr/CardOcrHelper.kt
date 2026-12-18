@@ -5,20 +5,31 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageProxy
 import androidx.core.content.FileProvider
+import androidx.exifinterface.media.ExifInterface
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.ScannedCardDraft
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 object CardOcrHelper {
+  private val recognizer: TextRecognizer by lazy {
+    TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+  }
+
   fun createTempScanUri(context: Context): Pair<Uri, File> {
     val dir = File(context.cacheDir, "card_scans").apply { mkdirs() }
     val file = File(dir, "scan_${System.currentTimeMillis()}.jpg")
@@ -30,65 +41,184 @@ object CardOcrHelper {
     withContext(Dispatchers.IO) {
       var bitmap: Bitmap? = null
       try {
-        bitmap = decodeScaledBitmap(context, uri)
-          ?: return@withContext Result.failure(IllegalArgumentException("Could not open selected image"))
-        val image = InputImage.fromBitmap(bitmap, 0)
-        val rawText = recognizeText(image)
-        val draft = CardFormatter.parseCardOcrText(rawText)
-        if (draft.number.isEmpty() && draft.expiry.isEmpty()) {
-          Result.failure(IllegalStateException("No card details could be read from that photo"))
-        } else {
-          Result.success(draft)
+        withTimeout(15_000L) {
+          val decoded = decodeOrientedBitmap(context, uri)
+          bitmap = decoded
+          val draft =
+            if (decoded != null) {
+              recognizeBestOrientation(decoded)
+            } else {
+              val image = InputImage.fromFilePath(context, uri)
+              CardFormatter.parseCardOcrText(recognizeText(image))
+            }
+
+          if (draft.number.isEmpty() && draft.expiry.isEmpty()) {
+            Result.failure(
+              IllegalStateException("Couldn't read card details from that photo. Try sharper lighting or enter manually."),
+            )
+          } else {
+            Result.success(draft)
+          }
         }
+      } catch (e: CancellationException) {
+        throw e
       } catch (e: Throwable) {
-        Result.failure(e)
+        val message =
+          if (e.message?.contains("Timed out", ignoreCase = true) == true) {
+            "Scanning took too long. Try another photo or enter manually."
+          } else {
+            e.message ?: "Couldn't read that photo."
+          }
+        Result.failure(IllegalStateException(message, e))
       } finally {
         bitmap?.recycle()
         cleanupFile?.delete()
       }
     }
 
-  private fun decodeScaledBitmap(context: Context, uri: Uri): Bitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    context.contentResolver.openInputStream(uri)?.use { stream ->
-      BitmapFactory.decodeStream(stream, null, bounds)
-    } ?: return null
-    val maxDim = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
-    var sampleSize = 1
-    while (maxDim / sampleSize > 1600) {
-      sampleSize *= 2
+  suspend fun recognizeFromBitmap(bitmap: Bitmap): Result<ScannedCardDraft> =
+    withContext(Dispatchers.IO) {
+      try {
+        withTimeout(10_000L) {
+          val draft = recognizeBestOrientation(bitmap)
+          if (draft.number.isEmpty() && draft.expiry.isEmpty()) {
+            Result.failure(IllegalStateException("No card details spotted yet. Hold the card inside the frame."))
+          } else {
+            Result.success(draft)
+          }
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Throwable) {
+        Result.failure(e)
+      }
     }
-    val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-    val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
-      BitmapFactory.decodeStream(stream, null, opts)
-    } ?: return null
 
-    // If tall portrait photo, keep as-is; ML Kit handles standard orientation well.
-    return if (decoded.width > 2000 || decoded.height > 2000) {
-      val scale = 1600f / maxOf(decoded.width, decoded.height)
-      val matrix = Matrix().apply { postScale(scale, scale) }
-      val resized = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-      if (resized != decoded) decoded.recycle()
-      resized
-    } else {
-      decoded
+  @OptIn(ExperimentalGetImage::class)
+  fun analyzeLiveFrame(
+    imageProxy: ImageProxy,
+    onResult: (ScannedCardDraft) -> Unit,
+    onError: (Throwable) -> Unit,
+    onComplete: () -> Unit,
+  ) {
+    val mediaImage = imageProxy.image
+    if (mediaImage == null) {
+      imageProxy.close()
+      onComplete()
+      return
+    }
+    try {
+      val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+      recognizer.process(image)
+        .addOnSuccessListener { result ->
+          val draft = CardFormatter.parseCardOcrText(result.text)
+          onResult(draft)
+        }
+        .addOnFailureListener { error ->
+          onError(error)
+        }
+        .addOnCompleteListener {
+          imageProxy.close()
+          onComplete()
+        }
+    } catch (t: Throwable) {
+      imageProxy.close()
+      onError(t)
+      onComplete()
+    }
+  }
+
+  private suspend fun recognizeBestOrientation(bitmap: Bitmap): ScannedCardDraft {
+    val upright = CardFormatter.parseCardOcrText(recognizeText(InputImage.fromBitmap(bitmap, 0)))
+    if (CardFormatter.isValidLuhn(upright.number) || (upright.number.isNotEmpty() && upright.expiry.isNotEmpty())) {
+      return upright
+    }
+    // Fallback for sideways card photos stored without EXIF orientation metadata
+    var best = upright
+    for (angle in intArrayOf(90, 270)) {
+      val rotated = CardFormatter.parseCardOcrText(recognizeText(InputImage.fromBitmap(bitmap, angle)))
+      if (CardFormatter.isValidLuhn(rotated.number)) return rotated
+      if (rotated.number.length > best.number.length || (best.number.isEmpty() && rotated.expiry.isNotEmpty())) {
+        best = rotated
+      }
+    }
+    return best
+  }
+
+  private fun decodeOrientedBitmap(context: Context, uri: Uri): Bitmap? {
+    val tempFile = File.createTempFile("ocr_src_", ".img", context.cacheDir)
+    return try {
+      val copied =
+        context.contentResolver.openInputStream(uri)?.use { input ->
+          tempFile.outputStream().use { output -> input.copyTo(output) }
+          true
+        } ?: false
+      if (!copied || tempFile.length() == 0L) return null
+
+      val exifOrientation =
+        runCatching {
+          ExifInterface(tempFile.absolutePath).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL,
+          )
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(tempFile.absolutePath, bounds)
+      if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+      val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+      var sampleSize = 1
+      while (maxDim / sampleSize > 1800) {
+        sampleSize *= 2
+      }
+
+      val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+      val decoded = BitmapFactory.decodeFile(tempFile.absolutePath, opts) ?: return null
+
+      val matrix = Matrix()
+      when (exifOrientation) {
+        ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+        ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.preScale(-1f, 1f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.preScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+          matrix.postRotate(90f)
+          matrix.preScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+          matrix.postRotate(270f)
+          matrix.preScale(-1f, 1f)
+        }
+      }
+
+      val longest = maxOf(decoded.width, decoded.height)
+      if (longest > 1800) {
+        val scale = 1800f / longest
+        matrix.postScale(scale, scale)
+      }
+
+      if (matrix.isIdentity) return decoded
+      val transformed = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+      if (transformed != decoded) decoded.recycle()
+      transformed
+    } finally {
+      tempFile.delete()
     }
   }
 
   private suspend fun recognizeText(image: InputImage): String =
     suspendCancellableCoroutine { continuation ->
-      val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
       recognizer.process(image)
         .addOnSuccessListener { result ->
-          recognizer.close()
           if (continuation.isActive) continuation.resume(result.text)
         }
         .addOnFailureListener { error ->
-          recognizer.close()
           if (continuation.isActive) continuation.resumeWithException(error)
         }
-      continuation.invokeOnCancellation {
-        recognizer.close()
-      }
+        .addOnCanceledListener {
+          if (continuation.isActive) continuation.resumeWithException(CancellationException("OCR canceled"))
+        }
     }
 }
