@@ -46,18 +46,20 @@ class DeckUiTest {
   @get:Rule val composeTestRule = createComposeRule()
 
   @Test
-  fun onboarding_hasNoDemoOptionAndPreviewsPipInteractiveFlow() {
+  fun onboarding_hasNoDemoOptionAndAdvancesStorySlides() {
     composeTestRule.setContent { OnboardingIntroPreview() }
 
-    composeTestRule.onNodeWithText("Add your first card").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Every card.\nOne stack.").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Skip").assertIsDisplayed()
     composeTestRule.onNodeWithText("Restore .deck backup").assertIsDisplayed()
     composeTestRule.onNodeWithText("Try the demo deck →").assertDoesNotExist()
     composeTestRule.onNodeWithText("Load demo cards").assertDoesNotExist()
 
-    // Toggle live miniature PiP checkout preview inside onboarding
-    composeTestRule.onNodeWithText("Preview PiP").performClick()
-    composeTestRule.onNodeWithText("Checkout app").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Back to 3D card").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Next").performClick()
+    composeTestRule.onNodeWithText("Float over\ncheckout.").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Next").performClick()
+    composeTestRule.onNodeWithText("Locked on\nyour phone.").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Add your first card").assertIsDisplayed()
   }
 
   @Test
@@ -72,39 +74,38 @@ class DeckUiTest {
       )
     }
 
-    // Welcome -> Step 1 of 3
-    composeTestRule.onNodeWithText("Add your first card").performClick()
-    composeTestRule.onNodeWithText("Step 1 of 3").assertIsDisplayed()
+    // Story -> Step 1
+    composeTestRule.onNodeWithText("Skip").performClick()
+    composeTestRule.onNodeWithText("Add your first card").assertIsDisplayed()
     composeTestRule.onNodeWithText("Scan card").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Tap contactless card (NFC)").assertDoesNotExist()
     composeTestRule.onNodeWithText("Enter manually").performClick()
 
-    // Step 2 of 3: Style & Identity
-    composeTestRule.onNodeWithText("Step 2 of 3").assertIsDisplayed()
+    // Step 2: Style & Identity
+    composeTestRule.onNodeWithText("Make it yours").assertIsDisplayed()
     composeTestRule.onNodeWithText("RuPay").performClick()
-    composeTestRule.onNodeWithContentDescription("Onboarding card name").performClick()
+    composeTestRule.onNodeWithContentDescription("Onboarding card name").performScrollTo().performClick()
     composeTestRule.onNodeWithContentDescription("Onboarding card name").performTextInput("HDFC Tata Neu")
-    composeTestRule.onNodeWithContentDescription("Onboarding cardholder").performClick()
+    composeTestRule.onNodeWithContentDescription("Onboarding cardholder").performScrollTo().performClick()
     composeTestRule.onNodeWithContentDescription("Onboarding cardholder").performTextInput("Pruthviraj Mane")
-    composeTestRule.onNodeWithText("Next: card numbers").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Continue").performScrollTo().performClick()
 
-    // Step 3 of 3: Card digits -> automatic 16-digit 3D flip -> Expiry & CVV -> Seal into vault
-    composeTestRule.onNodeWithText("Step 3 of 3").assertIsDisplayed()
+    // Step 3: Card digits -> automatic 16-digit 3D flip -> Expiry & CVV -> Save
+    composeTestRule.onNodeWithText("Card digits").assertIsDisplayed()
     val numField = composeTestRule.onNodeWithContentDescription("Onboarding card number")
-    numField.performClick()
+    numField.performScrollTo().performClick()
     "6521440012345678".forEach { ch -> numField.performTextInput(ch.toString()) }
     composeTestRule.waitForIdle()
 
     val expiryField = composeTestRule.onNodeWithContentDescription("Onboarding expiry")
     expiryField.assertIsDisplayed()
-    expiryField.performClick()
+    expiryField.performScrollTo().performClick()
     "0929".forEach { ch -> expiryField.performTextInput(ch.toString()) }
 
     val cvvField = composeTestRule.onNodeWithContentDescription("Onboarding CVV")
-    cvvField.performClick()
+    cvvField.performScrollTo().performClick()
     "314".forEach { ch -> cvvField.performTextInput(ch.toString()) }
 
-    composeTestRule.onNodeWithText("Seal into my deck").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Save card").performScrollTo().performClick()
     composeTestRule.waitUntil(timeoutMillis = 3_000) { savedCard != null }
 
     assertEquals("HDFC Tata Neu", savedCard?.nickname)

@@ -164,9 +164,9 @@ fun OnboardingIntroPreview() {
   }
 }
 
-@Preview(name = "1b. Onboarding PiP Preview", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "1b. Onboarding Slide 2 (PiP)", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
-fun OnboardingPipDemoPreview() {
+fun OnboardingSlide2Preview() {
   DeckTheme(preference = ThemePreference.LIGHT) {
     Box(
       modifier =
@@ -184,7 +184,33 @@ fun OnboardingPipDemoPreview() {
         onImportBackupCards = {},
         onOpenSettings = {},
         initialStep = OnboardingStep.WELCOME,
-        initialPipDemoVisible = true,
+        initialSlideIndex = 1,
+      )
+    }
+  }
+}
+
+@Preview(name = "1b2. Onboarding Slide 3 (Vault)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun OnboardingSlide3Preview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(
+            Brush.linearGradient(listOf(Color(0xFFEAEAEC), Color(0xFFE2E2E5), Color(0xFFDADADE))),
+          )
+          .statusBarsPadding()
+          .navigationBarsPadding(),
+    ) {
+      OnboardingExperience(
+        hasCompletedOnboardingBefore = false,
+        onSaveFirstCard = {},
+        onImportBackupCards = {},
+        onOpenSettings = {},
+        initialStep = OnboardingStep.WELCOME,
+        initialSlideIndex = 2,
       )
     }
   }

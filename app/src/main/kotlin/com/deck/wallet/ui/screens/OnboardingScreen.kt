@@ -1,10 +1,5 @@
 package com.deck.wallet.ui.screens
 
-import android.content.Context
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,7 +9,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -23,13 +17,13 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,11 +35,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,10 +55,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,20 +67,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -110,6 +101,7 @@ import com.deck.wallet.model.ScannedCardDraft
 import com.deck.wallet.ui.components.CardScanCapturePanel
 import com.deck.wallet.ui.components.CarrierSelectorRow
 import com.deck.wallet.ui.components.CleanRowInput
+import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.FinishSwatchDot
 import com.deck.wallet.ui.components.FinishSwatchRail
 import com.deck.wallet.ui.components.FlippableCard
@@ -118,7 +110,6 @@ import com.deck.wallet.ui.components.cardNumberVisualTransformation
 import com.deck.wallet.ui.components.expiryVisualTransformation
 import com.deck.wallet.ui.theme.DeckIcons
 import java.util.UUID
-import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -136,25 +127,30 @@ private enum class CaptureSubMode {
   SCAN,
 }
 
-private val HERO_SHOWCASE_CARD =
-  CardItem(
-    id = "onboarding-hero-preview",
-    nickname = "Deck Vault",
-    issuer = "Offline Card Stack",
-    kind = CardKind.CREDIT,
-    network = CardNetwork.VISA,
-    number = "4532891044216995",
-    holderName = "Pruthviraj Mane",
-    expiry = "08/29",
-    cvv = "418",
-    finishId = CardFinish.OBSIDIAN.id,
-    note = "Float over checkout in PiP",
+private data class StorySlide(
+  val title: String,
+  val subtitle: String,
+)
+
+private val STORY_SLIDES =
+  listOf(
+    StorySlide(
+      title = "Every card.\nOne stack.",
+      subtitle = "Credit and debit, organized cleanly offline.",
+    ),
+    StorySlide(
+      title = "Float over\ncheckout.",
+      subtitle = "Read digits in PiP without switching apps.",
+    ),
+    StorySlide(
+      title = "Locked on\nyour phone.",
+      subtitle = "Encrypted locally. Zero cloud sync.",
+    ),
   )
 
 /**
- * Interactive 4-stage first-card onboarding journey with live 3D tilt/flip card preview,
- * miniature Picture-in-Picture checkout simulator, inline camera/NFC/step-by-step builder,
- * 16-digit 3D auto-flip, and vault-seal transition.
+ * Cash App / Revolut-inspired minimal storytelling onboarding (3 illustrated slides)
+ * flowing directly into guided first-card creation.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -166,7 +162,7 @@ fun OnboardingExperience(
   modifier: Modifier = Modifier,
   initialStep: OnboardingStep =
     if (hasCompletedOnboardingBefore) OnboardingStep.CAPTURE_METHOD else OnboardingStep.WELCOME,
-  initialPipDemoVisible: Boolean = false,
+  initialSlideIndex: Int = 0,
 ) {
   val context = LocalContext.current
   val haptics = LocalHapticFeedback.current
@@ -175,11 +171,9 @@ fun OnboardingExperience(
   var currentStep by remember { mutableStateOf(initialStep) }
   var captureSubMode by remember { mutableStateOf(CaptureSubMode.MENU) }
   var cameFromCapture by remember { mutableStateOf(false) }
-  var showPipDemo by remember { mutableStateOf(initialPipDemoVisible) }
-  var heroFlipped by remember { mutableStateOf(false) }
   var isDealingCelebration by remember { mutableStateOf(false) }
 
-  // Crafted first-card draft state carried smoothly across Steps 1 -> 2 -> 3
+  // First-card builder state
   var nickname by remember { mutableStateOf("") }
   var holderName by remember { mutableStateOf("") }
   var rawDigits by remember { mutableStateOf("") }
@@ -194,7 +188,7 @@ fun OnboardingExperience(
   var cardFlipped by remember { mutableStateOf(false) }
   var stepError by remember { mutableStateOf<String?>(null) }
 
-  // Encrypted .deck backup restore right from Stage 1
+  // Encrypted .deck backup restore
   var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
   var passphraseInput by remember { mutableStateOf("") }
   var backupError by remember { mutableStateOf<String?>(null) }
@@ -218,7 +212,7 @@ fun OnboardingExperience(
   val effectivePreviewName =
     nickname.ifBlank {
       if (cameFromCapture && activeNetwork != CardNetwork.OTHER) "${activeNetwork.label} ${kind.label}"
-      else "My first card"
+      else "My card"
     }
 
   val craftPreviewCard =
@@ -300,17 +294,17 @@ fun OnboardingExperience(
     when {
       rawDigits.length != 4 && rawDigits.length !in 13..16 -> {
         cardFlipped = false
-        stepError = "Enter 4 or 13–16 digits for the card number."
+        stepError = "Enter 4 or 13–16 digits."
         return
       }
       cleanHolder.isEmpty() -> {
         currentStep = OnboardingStep.CARD_IDENTITY
-        stepError = "Enter the cardholder name."
+        stepError = "Enter cardholder name."
         return
       }
       !CardFormatter.isValidExpiry(expiryToSave) -> {
         cardFlipped = true
-        stepError = "Use MM/YY format for expiry."
+        stepError = "Use MM/YY format."
         return
       }
       cvv.isNotEmpty() && cvv.length !in 3..4 -> {
@@ -340,7 +334,7 @@ fun OnboardingExperience(
     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     isDealingCelebration = true
     scope.launch {
-      delay(820)
+      delay(780)
       onSaveFirstCard(builtCard)
     }
   }
@@ -358,13 +352,13 @@ fun OnboardingExperience(
     ) {
       Spacer(Modifier.height(10.dp))
 
-      OnboardingTopChrome(
+      OnboardingTopBar(
         step = currentStep,
         captureSubMode = captureSubMode,
         onBack = { navigateBack() },
-        onRevisitIntro = {
+        onSkipToAdd = {
           captureSubMode = CaptureSubMode.MENU
-          currentStep = OnboardingStep.WELCOME
+          currentStep = OnboardingStep.CAPTURE_METHOD
         },
         onOpenSettings = onOpenSettings,
       )
@@ -373,27 +367,17 @@ fun OnboardingExperience(
         targetState = currentStep,
         transitionSpec = {
           val forward = targetState.ordinal >= initialState.ordinal
-          (slideInHorizontally(tween(260)) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(240))) togetherWith
-            (slideOutHorizontally(tween(200)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(180)))
+          (slideInHorizontally(tween(250)) { if (forward) it / 4 else -it / 4 } + fadeIn(tween(220))) togetherWith
+            (slideOutHorizontally(tween(180)) { if (forward) -it / 5 else it / 5 } + fadeOut(tween(160)))
         },
         label = "onboarding_step_stage",
-        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
       ) { step ->
         when (step) {
           OnboardingStep.WELCOME ->
-            WelcomeStage(
-              showPipDemo = showPipDemo,
-              heroFlipped = heroFlipped,
-              onTogglePipDemo = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                showPipDemo = !showPipDemo
-              },
-              onToggleHeroFlip = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                showPipDemo = false
-                heroFlipped = !heroFlipped
-              },
-              onStartAdding = {
+            StoryOnboardingStage(
+              initialSlideIndex = initialSlideIndex,
+              onGetStarted = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 captureSubMode = CaptureSubMode.MENU
                 currentStep = OnboardingStep.CAPTURE_METHOD
@@ -419,6 +403,10 @@ fun OnboardingExperience(
                 currentStep = OnboardingStep.CARD_IDENTITY
               },
               onDraftCaptured = { draft -> applyCapturedDraft(draft) },
+              onRestoreBackup = {
+                backupError = null
+                importLauncher.launch(arrayOf("*/*"))
+              },
             )
 
           OnboardingStep.CARD_IDENTITY ->
@@ -460,12 +448,8 @@ fun OnboardingExperience(
                     } else ""
                   }
                 when {
-                  cleanName.isEmpty() -> {
-                    stepError = "Give this card a name (for example, HDFC Infinia)."
-                  }
-                  holderName.trim().isEmpty() -> {
-                    stepError = "Enter the cardholder name."
-                  }
+                  cleanName.isEmpty() -> stepError = "Enter a card name."
+                  holderName.trim().isEmpty() -> stepError = "Enter cardholder name."
                   else -> {
                     stepError = null
                     cardFlipped = rawDigits.length >= 13
@@ -531,7 +515,7 @@ fun OnboardingExperience(
 
     AnimatedVisibility(
       visible = isDealingCelebration,
-      enter = fadeIn(tween(220)) + scaleIn(tween(280), initialScale = 0.94f),
+      enter = fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.94f),
       exit = fadeOut(tween(180)),
       modifier = Modifier.fillMaxSize(),
     ) {
@@ -546,7 +530,7 @@ fun OnboardingExperience(
       title = { Text("Restore .deck backup") },
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text("Enter the passphrase used when exporting this backup.")
+          Text("Enter your backup passphrase.")
           OutlinedTextField(
             value = passphraseInput,
             onValueChange = { passphraseInput = it },
@@ -598,55 +582,51 @@ fun OnboardingExperience(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OnboardingTopChrome(
+private fun OnboardingTopBar(
   step: OnboardingStep,
   captureSubMode: CaptureSubMode,
   onBack: () -> Unit,
-  onRevisitIntro: () -> Unit,
+  onSkipToAdd: () -> Unit,
   onOpenSettings: () -> Unit,
 ) {
   if (step == OnboardingStep.WELCOME) {
-    Box(modifier = Modifier.fillMaxWidth().height(54.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth().height(52.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
       Box(
         modifier =
           Modifier
-            .align(Alignment.Center)
-            .size(48.dp)
+            .size(38.dp)
             .clip(CircleShape)
             .combinedClickable(
               interactionSource = remember { MutableInteractionSource() },
               indication = null,
-              onClick = {},
+              onClick = onOpenSettings,
               onLongClick = onOpenSettings,
             ),
         contentAlignment = Alignment.Center,
       ) {
         Image(
           painter = painterResource(id = R.drawable.deck_flame),
-          contentDescription = "Deck mark",
+          contentDescription = "Deck",
           contentScale = ContentScale.Fit,
-          modifier = Modifier.size(42.dp),
+          modifier = Modifier.size(34.dp),
         )
       }
 
-      Box(
+      Text(
+        text = "Skip",
+        color = Color(0xFF5D5752),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
         modifier =
           Modifier
-            .align(Alignment.CenterEnd)
-            .size(36.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.86f))
-            .border(1.dp, Color(0x12000000), CircleShape)
-            .clickable(onClick = onOpenSettings),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = DeckIcons.SettingsSliders,
-          contentDescription = "Open settings",
-          tint = Color(0xFF171718),
-          modifier = Modifier.size(16.dp),
-        )
-      }
+            .clickable(onClick = onSkipToAdd)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+      )
     }
     return
   }
@@ -659,20 +639,8 @@ private fun OnboardingTopChrome(
       OnboardingStep.WELCOME -> 0
     }
 
-  val stepLabel =
-    when (step) {
-      OnboardingStep.CAPTURE_METHOD ->
-        when (captureSubMode) {
-          CaptureSubMode.MENU -> "Step 1 of 3"
-          CaptureSubMode.SCAN -> "Step 1 of 3 · Scan"
-        }
-      OnboardingStep.CARD_IDENTITY -> "Step 2 of 3"
-      OnboardingStep.CARD_NUMBERS -> "Step 3 of 3"
-      OnboardingStep.WELCOME -> ""
-    }
-
   Row(
-    modifier = Modifier.fillMaxWidth().height(54.dp),
+    modifier = Modifier.fillMaxWidth().height(52.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
@@ -694,59 +662,54 @@ private fun OnboardingTopChrome(
       )
     }
 
-    Column(
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(6.dp),
+    Row(
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        repeat(3) { idx ->
-          val active = idx == activeIdx
-          val done = idx < activeIdx
-          val width by
-            animateDpAsState(
-              targetValue = if (active) 36.dp else 18.dp,
-              animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-              label = "step_pill_w",
-            )
-          val color by
-            animateColorAsState(
-              targetValue = if (active || done) Color(0xFF171718) else Color(0xFFC8C8CE),
-              animationSpec = tween(220),
-              label = "step_pill_color",
-            )
-          Box(
-            modifier =
-              Modifier
-                .width(width)
-                .height(5.dp)
-                .clip(CircleShape)
-                .background(color),
+      repeat(3) { idx ->
+        val active = idx == activeIdx
+        val done = idx < activeIdx
+        val width by
+          animateDpAsState(
+            targetValue = if (active) 32.dp else 16.dp,
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            label = "step_pill_w",
           )
-        }
+        val color by
+          animateColorAsState(
+            targetValue = if (active || done) Color(0xFF171718) else Color(0xFFC8C8CE),
+            animationSpec = tween(220),
+            label = "step_pill_color",
+          )
+        Box(
+          modifier =
+            Modifier
+              .width(width)
+              .height(5.dp)
+              .clip(CircleShape)
+              .background(color),
+        )
       }
-      Text(
-        text = stepLabel,
-        color = Color(0xFF625B55),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-      )
     }
 
     if (step == OnboardingStep.CAPTURE_METHOD && captureSubMode == CaptureSubMode.MENU) {
-      Text(
-        text = "Preview",
-        color = Color(0xFF5D5752),
-        fontSize = 13.sp,
-        fontWeight = FontWeight.Medium,
+      Box(
         modifier =
           Modifier
+            .size(38.dp)
             .clip(CircleShape)
-            .clickable(onClick = onRevisitIntro)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-      )
+            .background(Color.White.copy(alpha = 0.9f))
+            .border(1.dp, Color(0x12000000), CircleShape)
+            .clickable(onClick = onOpenSettings),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = DeckIcons.SettingsSliders,
+          contentDescription = "Open settings",
+          tint = Color(0xFF171718),
+          modifier = Modifier.size(16.dp),
+        )
+      }
     } else {
       Spacer(Modifier.size(38.dp))
     }
@@ -754,114 +717,115 @@ private fun OnboardingTopChrome(
 }
 
 @Composable
-private fun WelcomeStage(
-  showPipDemo: Boolean,
-  heroFlipped: Boolean,
-  onTogglePipDemo: () -> Unit,
-  onToggleHeroFlip: () -> Unit,
-  onStartAdding: () -> Unit,
+private fun StoryOnboardingStage(
+  initialSlideIndex: Int,
+  onGetStarted: () -> Unit,
   onRestoreBackup: () -> Unit,
   backupError: String?,
 ) {
+  val pagerState = rememberPagerState(initialPage = initialSlideIndex, pageCount = { STORY_SLIDES.size })
+  val scope = rememberCoroutineScope()
+  val haptics = LocalHapticFeedback.current
+  val currentSlide = STORY_SLIDES[pagerState.currentPage]
+
   Column(
     modifier = Modifier.fillMaxWidth(),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Row(
-      modifier =
-        Modifier
-          .clip(CircleShape)
-          .background(Color.White.copy(alpha = 0.85f))
-          .border(1.dp, Color(0x12000000), CircleShape)
-          .padding(horizontal = 12.dp, vertical = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Icon(
-        imageVector = DeckIcons.ShieldCheck,
-        contentDescription = null,
-        tint = Color(0xFF171718),
-        modifier = Modifier.size(14.dp),
-      )
-      Text(
-        text = "Offline vault · Picture-in-Picture ready",
-        color = Color(0xFF2B2B2E),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-      )
-    }
-
-    Spacer(Modifier.height(16.dp))
-
-    Text(
-      text = "Cards ready while\ncheckouts stay open",
-      fontSize = 29.sp,
-      lineHeight = 34.sp,
-      fontWeight = FontWeight.SemiBold,
-      color = Color(0xFF141416),
-      textAlign = TextAlign.Center,
-    )
-
-    Spacer(Modifier.height(8.dp))
-
-    Text(
-      text = "Tilt or flip the card below, or preview how Picture-in-Picture floats over any payment field.",
-      fontSize = 14.sp,
-      lineHeight = 20.sp,
-      color = Color(0xFF625B55),
-      textAlign = TextAlign.Center,
-      modifier = Modifier.padding(horizontal = 8.dp),
-    )
-
-    Spacer(Modifier.height(22.dp))
-
-    Box(
-      modifier = Modifier.fillMaxWidth().height(236.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      AnimatedContent(
-        targetState = showPipDemo,
-        transitionSpec = {
-          (fadeIn(tween(260)) + scaleIn(tween(280), initialScale = 0.94f)) togetherWith
-            fadeOut(tween(180))
-        },
-        label = "welcome_hero_pip_switch",
-      ) { showingPip ->
-        if (showingPip) {
-          PipCheckoutDemoStage(onDismissPipDemo = onTogglePipDemo)
-        } else {
-          InteractiveTiltHeroCard(
-            isFlipped = heroFlipped,
-            onToggleFlip = onToggleHeroFlip,
-          )
+    HorizontalPager(
+      state = pagerState,
+      modifier = Modifier.fillMaxWidth().height(340.dp),
+    ) { page ->
+      Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+      ) {
+        when (page) {
+          0 -> OnboardingStackIllustration()
+          1 -> OnboardingPipIllustration()
+          else -> OnboardingVaultIllustration()
         }
       }
     }
 
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(10.dp))
 
+    // Minimalist dot indicator (Cash App / Revolut rhythm)
     Row(
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      StageActionPill(
-        icon = DeckIcons.Flip,
-        label = if (heroFlipped && !showPipDemo) "Show front" else "Flip card",
-        selected = heroFlipped && !showPipDemo,
-        onClick = onToggleHeroFlip,
-      )
-      StageActionPill(
-        icon = DeckIcons.PipWindow,
-        label = if (showPipDemo) "Back to 3D card" else "Preview PiP",
-        selected = showPipDemo,
-        onClick = onTogglePipDemo,
-      )
+      repeat(STORY_SLIDES.size) { idx ->
+        val selected = idx == pagerState.currentPage
+        val w by
+          animateDpAsState(
+            targetValue = if (selected) 24.dp else 7.dp,
+            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            label = "story_dot_w",
+          )
+        val dotColor by
+          animateColorAsState(
+            targetValue = if (selected) Color(0xFF171718) else Color(0xFFC5C5CB),
+            animationSpec = tween(200),
+            label = "story_dot_c",
+          )
+        Box(
+          modifier =
+            Modifier
+              .width(w)
+              .height(7.dp)
+              .clip(CircleShape)
+              .background(dotColor)
+              .clickable {
+                scope.launch { pagerState.animateScrollToPage(idx) }
+              },
+        )
+      }
     }
 
-    Spacer(Modifier.height(28.dp))
+    Spacer(Modifier.height(26.dp))
 
+    AnimatedContent(
+      targetState = currentSlide,
+      transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },
+      label = "story_copy",
+    ) { slide ->
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = slide.title,
+          fontSize = 34.sp,
+          lineHeight = 38.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = (-0.5).sp,
+          color = Color(0xFF141416),
+          textAlign = TextAlign.Center,
+        )
+        Text(
+          text = slide.subtitle,
+          fontSize = 15.sp,
+          lineHeight = 22.sp,
+          color = Color(0xFF625B55),
+          textAlign = TextAlign.Center,
+        )
+      }
+    }
+
+    Spacer(Modifier.height(34.dp))
+
+    val isLastSlide = pagerState.currentPage == STORY_SLIDES.lastIndex
     Button(
-      onClick = onStartAdding,
+      onClick = {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        if (!isLastSlide) {
+          scope.launch { pagerState.animateScrollToPage(pagerState.currentPage + 1) }
+        } else {
+          onGetStarted()
+        }
+      },
       shape = CircleShape,
       colors =
         ButtonDefaults.buttonColors(
@@ -871,7 +835,7 @@ private fun WelcomeStage(
       modifier = Modifier.fillMaxWidth().height(54.dp),
     ) {
       Text(
-        text = "Add your first card",
+        text = if (isLastSlide) "Add your first card" else "Next",
         fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold,
       )
@@ -907,164 +871,130 @@ private fun WelcomeStage(
 }
 
 @Composable
-private fun StageActionPill(
-  icon: ImageVector,
-  label: String,
-  selected: Boolean,
-  onClick: () -> Unit,
-) {
-  Row(
-    modifier =
-      Modifier
-        .height(36.dp)
-        .clip(CircleShape)
-        .background(if (selected) Color(0xFF171718) else Color.White.copy(alpha = 0.9f))
-        .border(1.dp, if (selected) Color(0xFF171718) else Color(0x14000000), CircleShape)
-        .clickable(onClick = onClick)
-        .padding(horizontal = 14.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(6.dp),
-  ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = null,
-      tint = if (selected) Color.White else Color(0xFF171718),
-      modifier = Modifier.size(15.dp),
-    )
-    Text(
-      text = label,
-      color = if (selected) Color.White else Color(0xFF171718),
-      fontSize = 13.sp,
-      fontWeight = FontWeight.Medium,
-    )
-  }
-}
-
-@Composable
-private fun InteractiveTiltHeroCard(
-  isFlipped: Boolean,
-  onToggleFlip: () -> Unit,
-) {
-  val context = LocalContext.current
-  val isPreview = LocalInspectionMode.current
-  val density = LocalDensity.current.density
-
-  var gyroX by remember { mutableFloatStateOf(0f) }
-  var gyroY by remember { mutableFloatStateOf(0f) }
-  var dragX by remember { mutableFloatStateOf(0f) }
-  var dragY by remember { mutableFloatStateOf(0f) }
-
-  DisposableEffect(isPreview) {
-    if (isPreview) return@DisposableEffect onDispose {}
-    val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-    val sensor =
-      sensorManager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
-        ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
-    if (sensorManager == null || sensor == null) return@DisposableEffect onDispose {}
-
-    var baseRoll = 0f
-    var basePitch = 0f
-    var init = false
-    val rot = FloatArray(9)
-    val orient = FloatArray(3)
-    val listener =
-      object : SensorEventListener {
-        override fun onSensorChanged(event: SensorEvent) {
-          SensorManager.getRotationMatrixFromVector(rot, event.values)
-          SensorManager.getOrientation(rot, orient)
-          val pitch = orient[1]
-          val roll = orient[2]
-          if (!init) {
-            basePitch = pitch
-            baseRoll = roll
-            init = true
-            return
-          }
-          basePitch += (pitch - basePitch) * 0.02f
-          baseRoll += (roll - baseRoll) * 0.02f
-          val rawX = ((roll - baseRoll) * 8f).coerceIn(-6f, 6f)
-          val rawY = ((pitch - basePitch) * 6f).coerceIn(-5f, 5f)
-          val targetX = if (abs(rawX) < 0.14f) 0f else rawX
-          val targetY = if (abs(rawY) < 0.14f) 0f else rawY
-          if (abs(targetX - gyroX) > 0.12f) gyroX = targetX
-          if (abs(targetY - gyroY) > 0.12f) gyroY = targetY
-        }
-
-        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
-      }
-    sensorManager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
-    onDispose { sensorManager.unregisterListener(listener) }
-  }
-
-  val smoothRotX by
-    animateFloatAsState(
-      targetValue = (dragY + gyroY).coerceIn(-14f, 14f),
-      animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.72f),
-      label = "hero_tilt_x",
-    )
-  val smoothRotY by
-    animateFloatAsState(
-      targetValue = (dragX + gyroX).coerceIn(-16f, 16f),
-      animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.72f),
-      label = "hero_tilt_y",
-    )
-
+private fun OnboardingStackIllustration() {
   Box(
-    modifier =
-      Modifier
-        .width(296.dp)
-        .pointerInput(Unit) {
-          detectDragGestures(
-            onDragEnd = {
-              dragX = 0f
-              dragY = 0f
-            },
-            onDragCancel = {
-              dragX = 0f
-              dragY = 0f
-            },
-            onDrag = { change, dragAmount ->
-              change.consume()
-              dragX = (dragX + dragAmount.x * 0.14f).coerceIn(-14f, 14f)
-              dragY = (dragY - dragAmount.y * 0.12f).coerceIn(-12f, 12f)
-            },
+    modifier = Modifier.size(296.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    // Soft backdrop disc
+    Box(
+      modifier =
+        Modifier
+          .size(236.dp)
+          .clip(CircleShape)
+          .background(Color.White.copy(alpha = 0.56f))
+          .border(1.dp, Color(0x0F000000), CircleShape),
+    )
+
+    // Left-back Coral Dusk card
+    Box(
+      modifier =
+        Modifier
+          .width(196.dp)
+          .aspectRatio(1.6f)
+          .offset(x = (-22).dp, y = (-26).dp)
+          .graphicsLayer { rotationZ = -14f }
+          .shadow(12.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x28000000))
+          .clip(RoundedCornerShape(16.dp))
+          .background(
+            Brush.linearGradient(listOf(Color(0xFFE05724), Color(0xFFB83E4C), Color(0xFF283593))),
+          ),
+    )
+
+    // Right-back Platinum Sandstone card
+    Box(
+      modifier =
+        Modifier
+          .width(196.dp)
+          .aspectRatio(1.6f)
+          .offset(x = 24.dp, y = (-12).dp)
+          .graphicsLayer { rotationZ = 12f }
+          .shadow(12.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x24000000))
+          .clip(RoundedCornerShape(16.dp))
+          .background(
+            Brush.linearGradient(listOf(Color(0xFFF3EFE8), Color(0xFFD8D0C1))),
+          ),
+    )
+
+    // Center hero Obsidian card
+    Box(
+      modifier =
+        Modifier
+          .width(214.dp)
+          .aspectRatio(1.6f)
+          .offset(y = 18.dp)
+          .graphicsLayer { rotationZ = -2f }
+          .shadow(22.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x45000000))
+          .clip(RoundedCornerShape(16.dp))
+          .background(
+            Brush.linearGradient(listOf(Color(0xFF2C2A29), Color(0xFF151414), Color(0xFF0A0A0B))),
           )
-        }
-        .graphicsLayer {
-          rotationX = smoothRotX
-          rotationY = smoothRotY
-          cameraDistance = 14f * density
-        },
-  ) {
-    FlippableCard(
-      card = HERO_SHOWCASE_CARD,
-      isFlipped = isFlipped,
-      numberRevealed = true,
-      copiedField = null,
-      onToggleFlip = onToggleFlip,
-      onToggleReveal = {},
-      onCopyNumber = {},
-      onEdit = onToggleFlip,
-      modifier = Modifier.fillMaxWidth(),
-    )
+          .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
+          .padding(16.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().align(Alignment.TopStart),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text("Deck", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("•••• 6995", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp, fontFamily = FontFamily.Monospace)
+      }
+
+      Row(
+        modifier = Modifier.align(Alignment.CenterStart),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        EmvChip(gold = true, width = 28.dp, height = 20.dp)
+        Icon(
+          imageVector = DeckIcons.Contactless,
+          contentDescription = null,
+          tint = Color.White.copy(alpha = 0.8f),
+          modifier = Modifier.size(16.dp),
+        )
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth().align(Alignment.BottomStart),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom,
+      ) {
+        Text("CREDIT", color = Color.White.copy(alpha = 0.65f), fontSize = 9.sp, letterSpacing = 1.sp)
+        Text("VISA", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+      }
+    }
   }
 }
 
 @Composable
-private fun PipCheckoutDemoStage(onDismissPipDemo: () -> Unit) {
+private fun OnboardingPipIllustration() {
   Box(
-    modifier =
-      Modifier
-        .width(308.dp)
-        .height(220.dp)
-        .clip(RoundedCornerShape(22.dp))
-        .background(Color.White)
-        .border(1.dp, Color(0x14000000), RoundedCornerShape(22.dp))
-        .clickable(onClick = onDismissPipDemo)
-        .padding(16.dp),
+    modifier = Modifier.size(296.dp),
+    contentAlignment = Alignment.Center,
   ) {
+    // Soft backdrop circle
+    Box(
+      modifier =
+        Modifier
+          .size(236.dp)
+          .clip(CircleShape)
+          .background(Color.White.copy(alpha = 0.56f))
+          .border(1.dp, Color(0x0F000000), CircleShape),
+    )
+
+    // Stylized Checkout phone mockup
     Column(
-      modifier = Modifier.fillMaxSize(),
+      modifier =
+        Modifier
+          .width(198.dp)
+          .height(242.dp)
+          .offset(x = (-18).dp, y = 8.dp)
+          .shadow(16.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x28000000))
+          .clip(RoundedCornerShape(24.dp))
+          .background(Color.White)
+          .border(1.dp, Color(0x14000000), RoundedCornerShape(24.dp))
+          .padding(16.dp),
       verticalArrangement = Arrangement.SpaceBetween,
     ) {
       Row(
@@ -1072,135 +1002,198 @@ private fun PipCheckoutDemoStage(onDismissPipDemo: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text = "Checkout app",
-          color = Color(0xFF141416),
-          fontSize = 14.sp,
-          fontWeight = FontWeight.SemiBold,
+        Box(
+          modifier =
+            Modifier
+              .width(64.dp)
+              .height(10.dp)
+              .clip(CircleShape)
+              .background(Color(0xFFE6E6EA)),
         )
         Box(
           modifier =
             Modifier
+              .size(8.dp)
               .clip(CircleShape)
-              .background(Color(0xFFEDF7F0))
-              .padding(horizontal = 8.dp, vertical = 3.dp),
-        ) {
-          Text(
-            text = "Stays open",
-            color = Color(0xFF1F6B3A),
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-          )
-        }
+              .background(Color(0xFF1F6B3A)),
+        )
       }
 
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth(0.75f)
+              .height(10.dp)
+              .clip(CircleShape)
+              .background(Color(0xFFF1F1F4)),
+        )
+        Box(
           modifier =
             Modifier
               .fillMaxWidth()
-              .clip(RoundedCornerShape(12.dp))
+              .clip(RoundedCornerShape(10.dp))
               .background(Color(0xFFF5F5F7))
-              .padding(horizontal = 12.dp, vertical = 9.dp),
-          verticalArrangement = Arrangement.spacedBy(2.dp),
+              .border(1.2.dp, Color(0xFF171718), RoundedCornerShape(10.dp))
+              .padding(horizontal = 10.dp, vertical = 9.dp),
         ) {
-          Text("Card number", color = Color(0xFF717178), fontSize = 10.sp, fontWeight = FontWeight.Medium)
           Text(
-            text = "4532  8910  4421  _",
+            text = "4532  8910  |",
             color = Color(0xFF141416),
-            fontSize = 14.sp,
+            fontSize = 11.sp,
             fontFamily = FontFamily.Monospace,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
           )
         }
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
           Box(
             modifier =
               Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFF5F5F7))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-          ) {
-            Text(
-              text = "08/29",
-              color = Color(0xFF545458),
-              fontSize = 13.sp,
-              fontFamily = FontFamily.Monospace,
-            )
-          }
+                .height(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFFF5F5F7)),
+          )
           Box(
             modifier =
               Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFF5F5F7))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-          ) {
-            Text(
-              text = "418",
-              color = Color(0xFF545458),
-              fontSize = 13.sp,
-              fontFamily = FontFamily.Monospace,
-            )
-          }
+                .height(28.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFFF5F5F7)),
+          )
         }
       }
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(32.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF171718)),
+      )
     }
 
-    // Floating miniature PiP card docked over the top-right edge
+    // Dashed connector arc from PiP card down to active checkout input
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      drawArc(
+        color = Color(0x45171718),
+        startAngle = 290f,
+        sweepAngle = 70f,
+        useCenter = false,
+        topLeft = Offset(size.width * 0.48f, size.height * 0.34f),
+        size = androidx.compose.ui.geometry.Size(size.width * 0.34f, size.height * 0.28f),
+        style = Stroke(width = 3f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
+      )
+    }
+
+    // Floating PiP mini card proud of top-right corner
     Column(
       modifier =
         Modifier
-          .align(Alignment.TopEnd)
-          .offset(x = 4.dp, y = 26.dp)
-          .width(210.dp)
-          .shadow(14.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x45000000))
+          .width(184.dp)
+          .offset(x = 34.dp, y = (-42).dp)
+          .shadow(18.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x45000000))
           .clip(RoundedCornerShape(14.dp))
-          .background(
-            Brush.linearGradient(
-              listOf(Color(0xFF0B192E), Color(0xFF173154), Color(0xFF0D203B)),
-            ),
-          )
+          .background(Brush.linearGradient(listOf(Color(0xFF173154), Color(0xFF0B192E))))
           .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
           .padding(horizontal = 12.dp, vertical = 10.dp),
-      verticalArrangement = Arrangement.spacedBy(6.dp),
+      verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
           text = "HDFC Infinia",
           color = Color.White.copy(alpha = 0.88f),
-          fontSize = 11.sp,
+          fontSize = 10.sp,
           fontWeight = FontWeight.Medium,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
-        Text(
-          text = "PiP",
-          color = Color.White.copy(alpha = 0.6f),
-          fontSize = 10.sp,
-          fontWeight = FontWeight.SemiBold,
+        Icon(
+          imageVector = DeckIcons.PipWindow,
+          contentDescription = null,
+          tint = Color.White.copy(alpha = 0.72f),
+          modifier = Modifier.size(12.dp),
         )
       }
       Text(
         text = "4532  8910  4421  6995",
         color = Color.White,
-        fontSize = 12.sp,
+        fontSize = 11.sp,
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.SemiBold,
       )
-      Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("EXP 08/29", color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-        Text("CVV 418", color = Color.White.copy(alpha = 0.8f), fontSize = 10.sp, fontFamily = FontFamily.Monospace)
-      }
+      Text(
+        text = "08/29  ·  CVV 418",
+        color = Color.White.copy(alpha = 0.78f),
+        fontSize = 9.sp,
+        fontFamily = FontFamily.Monospace,
+      )
+    }
+  }
+}
+
+@Composable
+private fun OnboardingVaultIllustration() {
+  Box(
+    modifier = Modifier.size(296.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    // Concentric subtle hardware rings
+    Box(
+      modifier =
+        Modifier
+          .size(242.dp)
+          .clip(CircleShape)
+          .border(1.dp, Color(0x12000000), CircleShape),
+    )
+    Box(
+      modifier =
+        Modifier
+          .size(192.dp)
+          .clip(CircleShape)
+          .background(Color.White.copy(alpha = 0.62f))
+          .border(1.dp, Color(0x10000000), CircleShape),
+    )
+
+    // Tilted card tucked securely behind shield
+    Box(
+      modifier =
+        Modifier
+          .width(188.dp)
+          .aspectRatio(1.6f)
+          .offset(x = (-10).dp, y = (-8).dp)
+          .graphicsLayer { rotationZ = -9f }
+          .shadow(14.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x2E000000))
+          .clip(RoundedCornerShape(16.dp))
+          .background(Brush.linearGradient(listOf(Color(0xFF155743), Color(0xFF0A3327))))
+          .padding(14.dp),
+    ) {
+      EmvChip(gold = true, width = 26.dp, height = 18.dp, modifier = Modifier.align(Alignment.CenterStart))
+    }
+
+    // Crisp foreground security shield badge
+    Box(
+      modifier =
+        Modifier
+          .size(84.dp)
+          .offset(x = 34.dp, y = 32.dp)
+          .shadow(18.dp, CircleShape, ambientColor = Color(0x30000000))
+          .clip(CircleShape)
+          .background(Color(0xFF171718))
+          .border(2.dp, Color.White, CircleShape),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = DeckIcons.ShieldCheck,
+        contentDescription = null,
+        tint = Color.White,
+        modifier = Modifier.size(34.dp),
+      )
     }
   }
 }
@@ -1211,6 +1204,7 @@ private fun CaptureMethodStage(
   onSelectSubMode: (CaptureSubMode) -> Unit,
   onSelectManual: () -> Unit,
   onDraftCaptured: (ScannedCardDraft) -> Unit,
+  onRestoreBackup: () -> Unit,
 ) {
   AnimatedContent(
     targetState = subMode,
@@ -1221,51 +1215,57 @@ private fun CaptureMethodStage(
       CaptureSubMode.MENU ->
         Column(
           modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-          Spacer(Modifier.height(6.dp))
+          Spacer(Modifier.height(14.dp))
           Text(
             text = "Add your first card",
-            fontSize = 28.sp,
+            fontSize = 30.sp,
             fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.4).sp,
             color = Color(0xFF141416),
-          )
-          Text(
-            text = "Scan the card digits or build it step by step. Everything stays offline.",
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            color = Color(0xFF625B55),
+            modifier = Modifier.fillMaxWidth(),
           )
 
-          Spacer(Modifier.height(10.dp))
+          Spacer(Modifier.height(6.dp))
 
-          CaptureOptionCard(
+          CaptureMethodTile(
             icon = DeckIcons.Camera,
             title = "Scan card",
-            subtitle = "Reads the 16-digit number and matches your card finish",
             badgeText = "Fastest",
             primaryHighlight = true,
             onClick = { onSelectSubMode(CaptureSubMode.SCAN) },
           )
 
-          CaptureOptionCard(
+          CaptureMethodTile(
             icon = DeckIcons.Edit,
             title = "Enter manually",
-            subtitle = "Pick finish, carrier, and enter card digits yourself",
             badgeText = null,
             primaryHighlight = false,
             onClick = onSelectManual,
           )
+
+          Spacer(Modifier.height(8.dp))
+
+          TextButton(onClick = onRestoreBackup) {
+            Text(
+              text = "Restore .deck backup",
+              color = Color(0xFF545458),
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Medium,
+            )
+          }
         }
 
       CaptureSubMode.SCAN ->
         Column(
           modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           Text(
-            text = "Scan your card",
-            fontSize = 24.sp,
+            text = "Scan card",
+            fontSize = 26.sp,
             fontWeight = FontWeight.SemiBold,
             color = Color(0xFF141416),
           )
@@ -1290,10 +1290,9 @@ private fun CaptureMethodStage(
 }
 
 @Composable
-private fun CaptureOptionCard(
+private fun CaptureMethodTile(
   icon: ImageVector,
   title: String,
-  subtitle: String,
   badgeText: String?,
   primaryHighlight: Boolean,
   onClick: () -> Unit,
@@ -1302,24 +1301,25 @@ private fun CaptureOptionCard(
     modifier =
       Modifier
         .fillMaxWidth()
+        .height(80.dp)
         .shadow(
           elevation = if (primaryHighlight) 8.dp else 2.dp,
-          shape = RoundedCornerShape(20.dp),
+          shape = RoundedCornerShape(22.dp),
           ambientColor = Color(0x16000000),
           spotColor = Color(0x16000000),
         )
-        .clip(RoundedCornerShape(20.dp))
+        .clip(RoundedCornerShape(22.dp))
         .background(Color.White)
-        .border(1.dp, if (primaryHighlight) Color(0x1E000000) else Color(0x0E000000), RoundedCornerShape(20.dp))
+        .border(1.dp, if (primaryHighlight) Color(0x1E000000) else Color(0x0E000000), RoundedCornerShape(22.dp))
         .clickable(onClick = onClick)
-        .padding(16.dp),
+        .padding(horizontal = 18.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     Box(
       modifier =
         Modifier
-          .size(44.dp)
+          .size(46.dp)
           .clip(RoundedCornerShape(14.dp))
           .background(if (primaryHighlight) Color(0xFF171718) else Color(0xFFF3F3F6)),
       contentAlignment = Alignment.Center,
@@ -1328,54 +1328,44 @@ private fun CaptureOptionCard(
         imageVector = icon,
         contentDescription = null,
         tint = if (primaryHighlight) Color.White else Color(0xFF171718),
-        modifier = Modifier.size(20.dp),
+        modifier = Modifier.size(21.dp),
       )
     }
 
-    Column(
+    Row(
       modifier = Modifier.weight(1f),
-      verticalArrangement = Arrangement.spacedBy(3.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Text(
-          text = title,
-          color = Color(0xFF141416),
-          fontSize = 15.sp,
-          fontWeight = FontWeight.SemiBold,
-        )
-        if (badgeText != null) {
-          Box(
-            modifier =
-              Modifier
-                .clip(CircleShape)
-                .background(Color(0xFFF1F1F4))
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-          ) {
-            Text(
-              text = badgeText,
-              color = Color(0xFF171718),
-              fontSize = 10.sp,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
+      Text(
+        text = title,
+        color = Color(0xFF141416),
+        fontSize = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+      )
+      if (badgeText != null) {
+        Box(
+          modifier =
+            Modifier
+              .clip(CircleShape)
+              .background(Color(0xFFF1F1F4))
+              .padding(horizontal = 8.dp, vertical = 3.dp),
+        ) {
+          Text(
+            text = badgeText,
+            color = Color(0xFF171718),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+          )
         }
       }
-      Text(
-        text = subtitle,
-        color = Color(0xFF625B55),
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-      )
     }
 
     Icon(
       imageVector = DeckIcons.ArrowRight,
       contentDescription = null,
       tint = Color(0xFF8A847E),
-      modifier = Modifier.size(16.dp),
+      modifier = Modifier.size(17.dp),
     )
   }
 }
@@ -1404,24 +1394,14 @@ private fun CardIdentityStage(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    Column(
+    Text(
+      text = if (cameFromCapture) "Confirm finish" else "Make it yours",
+      fontSize = 28.sp,
+      fontWeight = FontWeight.SemiBold,
+      letterSpacing = (-0.4).sp,
+      color = Color(0xFF141416),
       modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(
-        text = if (cameFromCapture) "Confirm finish & identity" else "Style your card",
-        fontSize = 26.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = Color(0xFF141416),
-      )
-      Text(
-        text =
-          if (cameFromCapture) "We matched your finish and captured card info. Tweak anything below."
-          else "Pick a metallic finish, card type, and carrier.",
-        fontSize = 14.sp,
-        color = Color(0xFF625B55),
-      )
-    }
+    )
 
     if (cameFromCapture) {
       Row(
@@ -1453,7 +1433,7 @@ private fun CardIdentityStage(
       onToggleReveal = {},
       onCopyNumber = {},
       onEdit = {},
-      modifier = Modifier.width(268.dp),
+      modifier = Modifier.width(276.dp),
     )
 
     Column(
@@ -1473,7 +1453,6 @@ private fun CardIdentityStage(
       )
     }
 
-    // Credit / Debit segmented control
     Row(
       modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
@@ -1577,7 +1556,7 @@ private fun CardIdentityStage(
         ),
       modifier = Modifier.fillMaxWidth().height(54.dp),
     ) {
-      Text("Next: card numbers", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+      Text("Continue", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
       Spacer(Modifier.width(8.dp))
       Icon(DeckIcons.ArrowRight, contentDescription = null, modifier = Modifier.size(17.dp))
     }
@@ -1623,24 +1602,14 @@ private fun CardNumbersStage(
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    Column(
+    Text(
+      text = if (cardFlipped) "Expiry & CVV" else "Card digits",
+      fontSize = 28.sp,
+      fontWeight = FontWeight.SemiBold,
+      letterSpacing = (-0.4).sp,
+      color = Color(0xFF141416),
       modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-      Text(
-        text = if (cardFlipped) "Expiry, CVV & perks" else "Enter card digits",
-        fontSize = 26.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = Color(0xFF141416),
-      )
-      Text(
-        text =
-          if (cardFlipped) "Review the back details, then seal your card into the vault."
-          else "The card flips in 3D as soon as the last digit lands.",
-        fontSize = 14.sp,
-        color = Color(0xFF625B55),
-      )
-    }
+    )
 
     FlippableCard(
       card = previewCard,
@@ -1651,7 +1620,7 @@ private fun CardNumbersStage(
       onToggleReveal = {},
       onCopyNumber = {},
       onEdit = onToggleCardFlip,
-      modifier = Modifier.width(268.dp),
+      modifier = Modifier.width(276.dp),
     )
 
     AnimatedContent(
@@ -1693,7 +1662,7 @@ private fun CardNumbersStage(
                     if (rawDigits.length == 4 || rawDigits.length in 13..16) {
                       onToggleCardFlip()
                     } else {
-                      onInvalidFront("Enter 4 or 13–16 digits for the card number.")
+                      onInvalidFront("Enter 4 or 13–16 digits.")
                     }
                   },
                 ),
@@ -1704,7 +1673,6 @@ private fun CardNumbersStage(
             )
           }
 
-          // 4-group visual progress bars showing chunk completion
           Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1835,7 +1803,7 @@ private fun CardNumbersStage(
 
             TextButton(onClick = onToggleCardFlip) {
               Text(
-                text = "Edit front digits",
+                text = "Edit digits",
                 color = Color(0xFF545458),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -1862,7 +1830,7 @@ private fun CardNumbersStage(
           if (rawDigits.length == 4 || rawDigits.length in 13..16) {
             onToggleCardFlip()
           } else {
-            onInvalidFront("Enter 4 or 13–16 digits for the card number.")
+            onInvalidFront("Enter 4 or 13–16 digits.")
           }
         } else {
           onSealIntoDeck()
@@ -1879,9 +1847,9 @@ private fun CardNumbersStage(
       if (cardFlipped) {
         Icon(DeckIcons.ShieldCheck, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
-        Text("Seal into my deck", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("Save card", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
       } else {
-        Text("Continue to card back", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("Continue", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.width(8.dp))
         Icon(DeckIcons.ArrowRight, contentDescription = null, modifier = Modifier.size(17.dp))
       }
@@ -1935,7 +1903,7 @@ private fun VaultDealOverlay(card: CardItem) {
           modifier = Modifier.size(16.dp),
         )
         Text(
-          text = "Sealed in vault · ${card.nickname}",
+          text = "Saved · ${card.nickname}",
           color = Color.White,
           fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
