@@ -5,21 +5,34 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import com.deck.wallet.model.AppSettings
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
+import com.deck.wallet.model.DeckFilter
+import com.deck.wallet.model.SampleCards
 import com.deck.wallet.ocr.CardOcrHelper
 import com.deck.wallet.ui.screens.AddEditCardContent
+import com.deck.wallet.ui.screens.DeckMainScreen
 import com.deck.wallet.ui.screens.EmptyWalletPreview
 import com.deck.wallet.ui.screens.PipWindowPreview
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -46,7 +59,7 @@ class DeckUiTest {
   }
 
   @Test
-  fun addCardForm_preservesForwardTypingOrderForNumberAndExpiry() {
+  fun addCardForm_autoFlipsAfter16DigitsAndAsksToSaveAfterCvv() {
     var savedCard: CardItem? = null
     composeTestRule.setContent {
       AddEditCardContent(
@@ -58,34 +71,107 @@ class DeckUiTest {
       )
     }
 
-    // Step 0: Card number
-    val step0Inputs = composeTestRule.onAllNodes(hasSetTextAction())
-    step0Inputs[0].performScrollTo().performClick()
+    val nameField = composeTestRule.onNodeWithContentDescription("Card name")
+    nameField.performClick()
+    nameField.performTextInput("HDFC Test")
+
+    val holderField = composeTestRule.onNodeWithContentDescription("Cardholder name")
+    holderField.performClick()
+    holderField.performTextInput("Pruthviraj Mane")
+
+    val numberField = composeTestRule.onNodeWithContentDescription("Card number")
+    numberField.performClick()
     "4532891044216995".forEach { ch ->
-      step0Inputs[0].performTextInput(ch.toString())
+      numberField.performTextInput(ch.toString())
     }
-    composeTestRule.onNodeWithText("Next").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
 
-    // Step 1: Expiry & CVV
-    val step1Inputs = composeTestRule.onAllNodes(hasSetTextAction())
-    step1Inputs[0].performScrollTo().performClick()
+    // Reaching 16 digits auto-flips the card to reveal Expiry & CVV
+    val expiryField = composeTestRule.onNodeWithContentDescription("Expiry")
+    expiryField.assertIsDisplayed()
+    expiryField.performClick()
     "1027".forEach { ch ->
-      step1Inputs[0].performTextInput(ch.toString())
+      expiryField.performTextInput(ch.toString())
     }
-    composeTestRule.onNodeWithText("Next").performScrollTo().performClick()
 
-    // Step 2: Cardholder & Card name
-    val step2Inputs = composeTestRule.onAllNodes(hasSetTextAction())
-    step2Inputs[0].performScrollTo().performClick()
-    step2Inputs[0].performTextInput("Pruthviraj Mane")
-    step2Inputs[1].performScrollTo().performClick()
-    step2Inputs[1].performTextInput("HDFC Test")
+    val cvvField = composeTestRule.onNodeWithContentDescription("CVV")
+    cvvField.assertIsDisplayed()
+    cvvField.performClick()
+    "418".forEach { ch ->
+      cvvField.performTextInput(ch.toString())
+    }
+    composeTestRule.waitForIdle()
 
-    composeTestRule.onNodeWithText("Add to wallet").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Would you like to save this card?").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Yes, save card").performScrollTo().performClick()
 
     assertEquals("4532891044216995", savedCard?.number)
     assertEquals("10/27", savedCard?.expiry)
+    assertEquals("418", savedCard?.cvv)
     assertEquals("Pruthviraj Mane", savedCard?.holderName)
+    assertEquals("HDFC Test", savedCard?.nickname)
+  }
+
+  @Test
+  fun cardStack_diagonalThumbSwipeAdvancesCardWithoutAccidentalTapFlip() {
+    val cards = SampleCards.createStarterDeck()
+    var activeId by mutableStateOf(cards.first().id)
+    var isFlipped by mutableStateOf(false)
+
+    composeTestRule.setContent {
+      DeckMainScreen(
+        cards = cards,
+        filter = DeckFilter.ALL,
+        activeCardId = activeId,
+        isFlipped = isFlipped,
+        isNumberRevealed = false,
+        copiedField = null,
+        settings = AppSettings(),
+        isLocked = false,
+        lockError = null,
+        onUnlockClick = {},
+        onSelectFilter = {},
+        onSelectCard = { activeId = it },
+        onSelectCardAndFlip = {
+          activeId = it
+          isFlipped = true
+        },
+        onToggleFlip = { isFlipped = !isFlipped },
+        onToggleReveal = {},
+        onCopyNumber = {},
+        onCopyExpiry = {},
+        onCopyCvv = {},
+        onFloatPip = {},
+        onOpenAdd = {},
+        onOpenEdit = {},
+        onToggleViewMode = {},
+        onOpenSettings = {},
+        onLoadSampleDeck = {},
+        onActiveCardBoundsChanged = {},
+      )
+    }
+
+    // Perform a realistic diagonal thumb swipe (common cause of false tap-flips)
+    composeTestRule.onRoot().performTouchInput {
+      val start = Offset(centerX + 35f, bottom * 0.65f)
+      val end = Offset(centerX - 45f, bottom * 0.35f)
+      swipe(start = start, end = end, durationMillis = 160)
+    }
+    composeTestRule.waitForIdle()
+
+    assertFalse("Diagonal thumb swipe must never accidentally flip the card open", isFlipped)
+    assertTrue("Swipe should move active card off the initial card", activeId != cards.first().id)
+
+    // Allow the 260ms post-drag tap protection window to settle before tapping
+    Thread.sleep(320)
+
+    // Clean stationary tap on the active card should flip it open
+    composeTestRule.onRoot().performTouchInput {
+      click(Offset(centerX, centerY + 120f))
+    }
+    composeTestRule.waitForIdle()
+
+    assertTrue("Stationary tap on active card should flip it open", isFlipped)
   }
 
   @Test

@@ -11,14 +11,18 @@ android {
     applicationId = "com.deck.wallet"
     minSdk = 28
     targetSdk = 36
-    versionCode = 4
-    versionName = "1.0.3"
+    versionCode = 5
+    versionName = "1.0.4"
   }
 
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
+      signingConfig = signingConfigs.getByName("debug")
+      ndk {
+        abiFilters += listOf("arm64-v8a")
+      }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
@@ -34,8 +38,13 @@ android {
   }
 
   packaging {
+    jniLibs {
+      useLegacyPackaging = true
+    }
     resources {
       excludes += "/META-INF/{AL2.0,LGPL2.1}"
+      excludes += "/META-INF/*.kotlin_module"
+      excludes += "DebugProbesKt.bin"
     }
   }
 }

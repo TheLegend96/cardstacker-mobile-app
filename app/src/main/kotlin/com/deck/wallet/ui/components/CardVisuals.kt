@@ -82,7 +82,7 @@ fun FlippableCard(
     modifier =
       modifier
         .fillMaxWidth()
-        .aspectRatio(5f / 3f)
+        .aspectRatio(1.586f)
         .graphicsLayer {
           rotationY = rotation
           scaleX = flipScale
@@ -128,27 +128,22 @@ fun FlippableCard(
 }
 
 @Composable
-fun CardFrontFace(
-  card: CardItem,
+fun CardFrontSurfaceCanvas(
+  finish: CardFinish,
   modifier: Modifier = Modifier,
-  compact: Boolean = false,
+  cornerRadius: Dp = 16.dp,
   receded: Boolean = false,
 ) {
-  val finish = card.finish
-  val ink = if (finish.darkInkOnCard) Color(0xFF140C08) else Color(0xFFFDFBF7)
-  val cardShape = RoundedCornerShape(if (compact) 7.dp else 16.dp)
-
+  val cardShape = RoundedCornerShape(cornerRadius)
   Box(
     modifier =
       modifier
         .clip(cardShape)
         .background(finish.baseColor),
   ) {
-    // Rich CRED-style physical card surface & subtle geometric facets per finish
     Canvas(modifier = Modifier.fillMaxSize()) {
       when (finish) {
         CardFinish.COPPER -> {
-          // Swiggy-inspired warm orange to deep indigo diagonal finish
           drawRect(
             brush =
               Brush.linearGradient(
@@ -374,6 +369,30 @@ fun CardFrontFace(
         Modifier
           .fillMaxSize()
           .border(1.dp, Color.White.copy(alpha = 0.16f), cardShape),
+    )
+  }
+}
+
+@Composable
+fun CardFrontFace(
+  card: CardItem,
+  modifier: Modifier = Modifier,
+  compact: Boolean = false,
+  receded: Boolean = false,
+) {
+  val finish = card.finish
+  val ink = if (finish.darkInkOnCard) Color(0xFF140C08) else Color(0xFFFDFBF7)
+  val cornerRadius = if (compact) 7.dp else 16.dp
+  val cardShape = RoundedCornerShape(cornerRadius)
+
+  Box(
+    modifier = modifier.clip(cardShape),
+  ) {
+    CardFrontSurfaceCanvas(
+      finish = finish,
+      cornerRadius = cornerRadius,
+      receded = receded,
+      modifier = Modifier.fillMaxSize(),
     )
 
     if (compact) {

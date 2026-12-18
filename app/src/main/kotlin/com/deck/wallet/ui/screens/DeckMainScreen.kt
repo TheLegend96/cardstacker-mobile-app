@@ -18,9 +18,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -101,7 +104,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private val POSE_RAW_STOPS = floatArrayOf(338f, 254f, 178f, 110f, 51f, 0f, -15f)
-private val SCALE_STOPS = floatArrayOf(1.12f, 1f, 0.935f, 0.87f, 0.805f, 0.74f, 0.675f, 0.61f)
+private val SCALE_STOPS = floatArrayOf(1.09f, 1f, 0.955f, 0.91f, 0.865f, 0.82f, 0.775f, 0.73f)
 
 @Composable
 fun DeckMainScreen(
@@ -481,12 +484,12 @@ private fun CardStackStage(
     val viewportW = maxWidth.value
     val viewportH = maxHeight.value
 
-    // Balanced lower-center placement with a confident header flame logo above
-    val brandHeight = if (viewportH <= 560f) 76f else 112f
-    val bottomDockReserve = if (viewportH <= 480f) 98f else 108f
+    // Balanced lower-center placement with bigger true-proportion card stack
+    val brandHeight = if (viewportH <= 560f) 72f else 98f
+    val bottomDockReserve = if (viewportH <= 480f) 94f else 104f
     val available = max(160f, viewportH - brandHeight - bottomDockReserve)
-    val cardWidthDp = min(456f, min(viewportW * 0.89f, available / 1.24f))
-    val cardHeightDp = cardWidthDp * 3f / 5f
+    val cardWidthDp = min(480f, min(viewportW * 0.94f, available / 1.15f))
+    val cardHeightDp = cardWidthDp / 1.586f
 
     val ratio = cardWidthDp / 440f
     val spread = min(320f, available / ratio - 264f)
@@ -534,7 +537,10 @@ private fun CardStackStage(
       }
 
     val singleCardDragY = remember { mutableFloatStateOf(0f) }
-    val dragDistancePx = with(density) { max(86f, cardWidthDp * 0.38f).dp.toPx() }
+    val dragDistancePx = with(density) { 96.dp.toPx() }
+    val dragSlopPx = with(density) { 12.dp.toPx() }
+    val minCommitPx = with(density) { 20.dp.toPx() }
+    val ignoreTapsUntilMs = remember { mutableLongStateOf(0L) }
     val velocityTracker = remember { VelocityTracker() }
 
     Box(
@@ -542,112 +548,108 @@ private fun CardStackStage(
         Modifier
           .fillMaxSize()
           .pointerInput(cards.size, dragDistancePx) {
-            if (cards.size == 1) {
-              // Single-card elastic rubber-band pull with 3D tilt and haptic detent
-              var startY = 0f
+            awaitEachGesture {
+              val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+              val downPos = down.position
+              var lastPos = downPos
+              var startPos = position
+              var movedBeyondSlop = false
               var detented = false
-              detectVerticalDragGestures(
-                onDragStart = {
-                  startY = 0f
-                  detented = false
-                },
-                onDragCancel = {
-                  scope.launch {
-                    var v = 0f
-                    var p = singleCardDragY.floatValue
-                    var last = 0L
-                    while (isActive) {
-                      val done =
-                        withFrameNanos { now ->
-                          val dt = if (last == 0L) 0.016f else ((now - last) / 1_000_000_000f).coerceIn(0.001f, 0.032f)
-                          last = now
-                          val step = DeckMotion.springStep(p, v, 0f, dt)
-                          p = step.position
-                          v = step.velocity
-                          singleCardDragY.floatValue = p
-                          abs(p) < 0.3f && abs(v) < 1f
-                        }
-                      if (done) {
-                        singleCardDragY.floatValue = 0f
-                        break
-                      }
-                    }
-                  }
-                },
-                onDragEnd = {
-                  scope.launch {
-                    var v = 0f
-                    var p = singleCardDragY.floatValue
-                    var last = 0L
-                    while (isActive) {
-                      val done =
-                        withFrameNanos { now ->
-                          val dt = if (last == 0L) 0.016f else ((now - last) / 1_000_000_000f).coerceIn(0.001f, 0.032f)
-                          last = now
-                          val step = DeckMotion.springStep(p, v, 0f, dt)
-                          p = step.position
-                          v = step.velocity
-                          singleCardDragY.floatValue = p
-                          abs(p) < 0.3f && abs(v) < 1f
-                        }
-                      if (done) {
-                        singleCardDragY.floatValue = 0f
-                        break
-                      }
-                    }
-                  }
-                },
-                onVerticalDrag = { _, dragAmount ->
-                  startY += dragAmount
-                  // Asymptotic rubber-band resistance
-                  val maxPullPx = with(density) { 42.dp.toPx() }
-                  val damped = maxPullPx * kotlin.math.tanh(startY / (maxPullPx * 2.2f))
-                  singleCardDragY.floatValue = damped
-                  if (!detented && abs(startY) > with(density) { 36.dp.toPx() }) {
-                    detented = true
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  }
-                },
-              )
-              return@pointerInput
-            }
+              var pointerStillDown = true
 
-            var startPos = position
-            var totalDragY = 0f
-            detectVerticalDragGestures(
-              onDragStart = {
-                stopSpring()
-                startPos = position
-                totalDragY = 0f
-                velocityTracker.resetTracking()
-              },
-              onDragCancel = {
-                animateTo(position.roundToInt().toFloat(), 0f)
-              },
-              onDragEnd = {
-                val speedPxPerSec = velocityTracker.calculateVelocity().y
-                val speedPxPerMs = speedPxPerSec / 1000f
-                val momentum = speedPxPerMs * 125f
-                val rawSteps = ((totalDragY + momentum) / dragDistancePx).roundToInt().coerceIn(-4, 4)
-                val step =
-                  if (rawSteps != 0) rawSteps
-                  else if (abs(totalDragY) > with(density) { 30.dp.toPx() }) sign(totalDragY).toInt()
-                  else 0
-                val releaseVelocity = DeckMotion.clamp(momentum * 8f / dragDistancePx, -10f, 10f)
-                animateTo(startPos.roundToInt().toFloat() + step, releaseVelocity)
-              },
-              onVerticalDrag = { change, dragAmount ->
-                if (isFlipped) onToggleFlip()
-                totalDragY += dragAmount
-                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                position = startPos + totalDragY / dragDistancePx
-                val rounded = DeckMotion.wrap(position.roundToInt(), cards.size)
-                if (rounded != lastHapticIndex) {
-                  lastHapticIndex = rounded
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              while (pointerStillDown) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null || !change.pressed) {
+                  pointerStillDown = false
+                  break
                 }
-              },
-            )
+                lastPos = change.position
+                val dx = lastPos.x - downPos.x
+                val dy = lastPos.y - downPos.y
+                val dist = kotlin.math.hypot(dx, dy)
+
+                if (!movedBeyondSlop && dist > dragSlopPx) {
+                  movedBeyondSlop = true
+                  ignoreTapsUntilMs.longValue = change.uptimeMillis + 300L
+                  if (cards.size >= 2) {
+                    stopSpring()
+                    startPos = position
+                    velocityTracker.resetTracking()
+                  }
+                }
+
+                if (movedBeyondSlop) {
+                  change.consume()
+                  ignoreTapsUntilMs.longValue = change.uptimeMillis + 280L
+                  if (cards.size == 1) {
+                    val maxPullPx = with(density) { 46.dp.toPx() }
+                    singleCardDragY.floatValue = maxPullPx * kotlin.math.tanh(dy / (maxPullPx * 2.1f))
+                    if (!detented && abs(dy) > with(density) { 36.dp.toPx() }) {
+                      detented = true
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                  } else {
+                    if (isFlipped) onToggleFlip()
+                    velocityTracker.addPosition(change.uptimeMillis, lastPos)
+                    position = startPos + dy / dragDistancePx
+                    val rounded = DeckMotion.wrap(position.roundToInt(), cards.size)
+                    if (rounded != lastHapticIndex) {
+                      lastHapticIndex = rounded
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                  }
+                }
+              }
+
+              if (movedBeyondSlop) {
+                ignoreTapsUntilMs.longValue = android.os.SystemClock.uptimeMillis() + 260L
+                if (cards.size == 1) {
+                  scope.launch {
+                    var v = 0f
+                    var p = singleCardDragY.floatValue
+                    var last = 0L
+                    while (isActive) {
+                      val done =
+                        withFrameNanos { now ->
+                          val dt = if (last == 0L) 0.016f else ((now - last) / 1_000_000_000f).coerceIn(0.001f, 0.032f)
+                          last = now
+                          val step = DeckMotion.springStep(p, v, 0f, dt)
+                          p = step.position
+                          v = step.velocity
+                          singleCardDragY.floatValue = p
+                          abs(p) < 0.3f && abs(v) < 1f
+                        }
+                      if (done) {
+                        singleCardDragY.floatValue = 0f
+                        break
+                      }
+                    }
+                  }
+                } else {
+                  val velY = velocityTracker.calculateVelocity().y
+                  val totalDy = lastPos.y - downPos.y
+                  val baseSteps = (totalDy / dragDistancePx).roundToInt()
+                  val flickBonus =
+                    when {
+                      abs(velY) > 3800f -> sign(velY).toInt() * 2
+                      abs(velY) > 2000f -> sign(velY).toInt()
+                      else -> 0
+                    }
+                  var steps = (baseSteps + flickBonus).coerceIn(-3, 3)
+                  if (steps == 0) {
+                    steps =
+                      when {
+                        abs(velY) > 320f -> sign(velY).toInt()
+                        abs(totalDy) > minCommitPx -> sign(totalDy).toInt()
+                        else -> 0
+                      }
+                  }
+                  val releaseVelocity = DeckMotion.clamp((velY / 1000f) * 1.4f, -8f, 8f)
+                  animateTo(startPos.roundToInt().toFloat() + steps, releaseVelocity)
+                }
+              }
+            }
           },
     ) {
       // Bold Deck flame mark centered cleanly above the card stack
@@ -704,7 +706,7 @@ private fun CardStackStage(
               when {
                 cards.size == 1 -> 1f - abs(singleCardDragY.floatValue) * 0.0005f
                 isSmallStack -> {
-                  val smallScales = floatArrayOf(1.06f, 1f, 0.935f, 0.87f, 0.805f)
+                  val smallScales = floatArrayOf(1.06f, 1f, 0.955f, 0.91f, 0.865f)
                   DeckMotion.curve(smallScales, depth)
                 }
                 else -> DeckMotion.curve(SCALE_STOPS, depth)
@@ -725,8 +727,10 @@ private fun CardStackStage(
                 numberRevealed = isNumberRevealed,
                 copiedField = copiedField,
                 onToggleFlip = {
-                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                  onToggleFlip()
+                  if (android.os.SystemClock.uptimeMillis() >= ignoreTapsUntilMs.longValue) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggleFlip()
+                  }
                 },
                 onToggleReveal = onToggleReveal,
                 onCopyNumber = onCopyNumber,
@@ -762,7 +766,7 @@ private fun CardStackStage(
                 modifier =
                   Modifier
                     .width(cardWidthDp.dp)
-                    .aspectRatio(5f / 3f)
+                    .aspectRatio(1.586f)
                     .zIndex(cardZ)
                     .graphicsLayer {
                       translationY = with(density) { yDp.dp.toPx() }
@@ -783,7 +787,9 @@ private fun CardStackStage(
                       interactionSource = remember { MutableInteractionSource() },
                       indication = null,
                     ) {
-                      animateTo((position + depth).roundToInt().toFloat(), 0f, flipOnArrive = true)
+                      if (android.os.SystemClock.uptimeMillis() >= ignoreTapsUntilMs.longValue) {
+                        animateTo((position + depth).roundToInt().toFloat(), 0f, flipOnArrive = true)
+                      }
                     },
               ) {
                 CardFrontFace(

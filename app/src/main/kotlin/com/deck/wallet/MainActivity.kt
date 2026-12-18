@@ -177,6 +177,9 @@ class MainActivity : FragmentActivity() {
             },
             onFloatPip = { card ->
               viewModel.prepareForPip(card)
+              if (card.hasFullNumber) {
+                copySensitive(card.digitsOnly, "Card number")
+              }
               val entered =
                 PipController.enterPip(
                   activity = this@MainActivity,
@@ -252,6 +255,13 @@ class MainActivity : FragmentActivity() {
   ) {
     super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
     isInPipMode = isInPictureInPictureMode
+    if (isInPictureInPictureMode && hasWindowFocus()) {
+      viewModel.uiState.value.activeCard?.let { card ->
+        if (card.hasFullNumber) {
+          copySensitive(card.digitsOnly, "Card number")
+        }
+      }
+    }
   }
 
   override fun onUserLeaveHint() {
@@ -265,6 +275,9 @@ class MainActivity : FragmentActivity() {
           (state.isFlipped || state.isNumberRevealed)
       if (shouldAutoPip) {
         viewModel.prepareForPip(card)
+        if (card.hasFullNumber) {
+          copySensitive(card.digitsOnly, "Card number")
+        }
         PipController.enterPip(
           activity = this,
           cvvVisible = true,
