@@ -58,12 +58,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -316,6 +318,8 @@ private fun CardStackStage(
   }
 
   val activeIndex = cards.indexOfFirst { it.id == activeCard.id }.coerceAtLeast(0)
+  val latestIsFlipped by rememberUpdatedState(isFlipped)
+  val latestOnToggleFlip by rememberUpdatedState(onToggleFlip)
   var position by remember(cards.size) { mutableFloatStateOf(activeIndex.toFloat()) }
   var target by remember(cards.size) { mutableFloatStateOf(activeIndex.toFloat()) }
   var velocity by remember(cards.size) { mutableFloatStateOf(0f) }
@@ -501,6 +505,7 @@ private fun CardStackStage(
                   movedBeyondSlop = true
                   ignoreTapsUntilMs.longValue = android.os.SystemClock.uptimeMillis() + 380L
                   if (cards.size >= 2) {
+                    if (latestIsFlipped) latestOnToggleFlip()
                     stopSpring()
                     startPos = position
                   }
@@ -519,7 +524,7 @@ private fun CardStackStage(
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                       }
                     } else {
-                      if (isFlipped) onToggleFlip()
+                      if (latestIsFlipped) latestOnToggleFlip()
                       position = startPos + dy / dragDistancePx
                       val rounded = DeckMotion.wrap(position.roundToInt(), cards.size)
                       if (rounded != lastHapticIndex) {
@@ -696,48 +701,50 @@ private fun CardStackStage(
             val rearShadowDp = (8f - depth.coerceAtLeast(0f) * 1.1f).coerceIn(1.5f, 8f).dp
 
             if (isFrontmost) {
-              FlippableCard(
-                card = card,
-                isFlipped = isFlipped,
-                numberRevealed = isNumberRevealed,
-                copiedField = copiedField,
-                onToggleFlip = {
-                  if (canAcceptCardTap()) {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onToggleFlip()
-                  }
-                },
-                onToggleReveal = onToggleReveal,
-                onCopyNumber = onCopyNumber,
-                onEdit = onEdit,
-                modifier =
-                  Modifier
-                    .width(cardWidthDp.dp)
-                    .zIndex(cardZ)
-                    .graphicsLayer {
-                      translationX = activeParallaxShiftXPx
-                      translationY =
-                        (if (cards.size == 1) singleCardDragY.floatValue
-                        else with(density) { yDp.dp.toPx() }) + activeParallaxShiftYPx
-                      rotationX = tiltX
-                      rotationY = parallaxX * 2.8f * parallaxFactor
-                      scaleX = scale
-                      scaleY = scale
-                      alpha = opacity
-                      transformOrigin = TransformOrigin(0.5f, if (cards.size == 1) 0.5f else 0f)
+              key(card.id) {
+                FlippableCard(
+                  card = card,
+                  isFlipped = isFlipped,
+                  numberRevealed = isNumberRevealed,
+                  copiedField = copiedField,
+                  onToggleFlip = {
+                    if (canAcceptCardTap()) {
+                      haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                      onToggleFlip()
                     }
-                    .onGloballyPositioned { coords ->
-                      val bounds: Rect = coords.boundsInWindow()
-                      onActiveCardBoundsChanged(
-                        android.graphics.Rect(
-                          bounds.left.roundToInt(),
-                          bounds.top.roundToInt(),
-                          bounds.right.roundToInt(),
-                          bounds.bottom.roundToInt(),
-                        ),
-                      )
-                    },
-              )
+                  },
+                  onToggleReveal = onToggleReveal,
+                  onCopyNumber = onCopyNumber,
+                  onEdit = onEdit,
+                  modifier =
+                    Modifier
+                      .width(cardWidthDp.dp)
+                      .zIndex(cardZ)
+                      .graphicsLayer {
+                        translationX = activeParallaxShiftXPx
+                        translationY =
+                          (if (cards.size == 1) singleCardDragY.floatValue
+                          else with(density) { yDp.dp.toPx() }) + activeParallaxShiftYPx
+                        rotationX = tiltX
+                        rotationY = parallaxX * 2.8f * parallaxFactor
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = opacity
+                        transformOrigin = TransformOrigin(0.5f, if (cards.size == 1) 0.5f else 0f)
+                      }
+                      .onGloballyPositioned { coords ->
+                        val bounds: Rect = coords.boundsInWindow()
+                        onActiveCardBoundsChanged(
+                          android.graphics.Rect(
+                            bounds.left.roundToInt(),
+                            bounds.top.roundToInt(),
+                            bounds.right.roundToInt(),
+                            bounds.bottom.roundToInt(),
+                          ),
+                        )
+                      },
+                )
+              }
             } else {
               Box(
                 modifier =

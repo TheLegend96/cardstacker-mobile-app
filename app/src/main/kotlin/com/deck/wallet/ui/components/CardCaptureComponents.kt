@@ -34,12 +34,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -51,10 +54,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -506,6 +512,212 @@ fun CleanRowInput(
         }
       },
     )
+  }
+}
+
+private val BEST_FOR_CATEGORIES =
+  listOf(
+    "Travel & lounges",
+    "Dining & food",
+    "Online shopping",
+    "Groceries",
+    "Fuel & commute",
+    "Bills & utilities",
+    "Movies & events",
+    "Everyday UPI",
+    "Zero forex",
+    "Cashback & rewards",
+  )
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun BestForPickerRow(
+  value: String,
+  onValueChange: (String) -> Unit,
+  fieldDescription: String = "Best for note",
+  modifier: Modifier = Modifier,
+) {
+  var showSheet by remember { mutableStateOf(false) }
+
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .clickable { showSheet = true }
+        .padding(vertical = 11.dp)
+        .semantics { contentDescription = fieldDescription },
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Column(
+      modifier = Modifier.weight(1f),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Text(
+        text = "Best for (optional)",
+        color = Color(0xFF69696E),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+      )
+      Text(
+        text = value.ifBlank { "Choose a category" },
+        color = if (value.isBlank()) Color(0xFF919198) else Color(0xFF101012),
+        fontSize = 15.sp,
+        fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.Medium,
+      )
+    }
+    Text(
+      text = "▾",
+      color = Color(0xFF69696E),
+      fontSize = 14.sp,
+      fontWeight = FontWeight.Medium,
+      modifier = Modifier.padding(start = 8.dp),
+    )
+  }
+
+  if (showSheet) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var showCustomInput by remember(value) {
+      mutableStateOf(value.isNotBlank() && value !in BEST_FOR_CATEGORIES)
+    }
+    var customDraft by remember(value) { mutableStateOf(value) }
+
+    ModalBottomSheet(
+      onDismissRequest = { showSheet = false },
+      sheetState = sheetState,
+      containerColor = Color(0xFFF6F6F8),
+      shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "Best for",
+            color = Color(0xFF111216),
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+          )
+          if (value.isNotBlank()) {
+            TextButton(
+              onClick = {
+                onValueChange("")
+                showSheet = false
+              },
+            ) {
+              Text("Clear", color = Color(0xFF646873), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+          }
+        }
+
+        FlowRow(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          BEST_FOR_CATEGORIES.forEach { category ->
+            val selected = value == category
+            Box(
+              modifier =
+                Modifier
+                  .clip(CircleShape)
+                  .background(if (selected) Color(0xFF111216) else Color.White)
+                  .border(1.dp, if (selected) Color(0xFF111216) else Color(0x14000000), CircleShape)
+                  .clickable {
+                    onValueChange(category)
+                    showSheet = false
+                  }
+                  .padding(horizontal = 14.dp, vertical = 9.dp),
+            ) {
+              Text(
+                text = category,
+                color = if (selected) Color.White else Color(0xFF171718),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+              )
+            }
+          }
+        }
+
+        if (!showCustomInput) {
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White)
+                .border(1.dp, Color(0x12000000), RoundedCornerShape(14.dp))
+                .clickable { showCustomInput = true }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = "Write a custom note…",
+              color = Color(0xFF646873),
+              fontSize = 14.sp,
+              fontWeight = FontWeight.Medium,
+            )
+            Text(
+              text = "+",
+              color = Color(0xFF111216),
+              fontSize = 16.sp,
+              fontWeight = FontWeight.Medium,
+            )
+          }
+        } else {
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color.White)
+                .border(1.dp, Color(0x1A000000), RoundedCornerShape(14.dp))
+                .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            BasicTextField(
+              value = customDraft,
+              onValueChange = { customDraft = it.take(36) },
+              singleLine = true,
+              textStyle = TextStyle(color = Color(0xFF101012), fontSize = 15.sp, fontWeight = FontWeight.Medium),
+              cursorBrush = SolidColor(Color(0xFF101012)),
+              modifier = Modifier.weight(1f),
+              decorationBox = { inner ->
+                if (customDraft.isEmpty()) {
+                  Text("e.g. Airport lounge, Forex", color = Color(0xFF919198), fontSize = 15.sp)
+                }
+                inner()
+              },
+            )
+            Box(
+              modifier =
+                Modifier
+                  .clip(CircleShape)
+                  .background(Color(0xFF111216))
+                  .clickable {
+                    onValueChange(customDraft.trim())
+                    showSheet = false
+                  }
+                  .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+              Text("Save", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            }
+          }
+        }
+      }
+    }
   }
 }
 

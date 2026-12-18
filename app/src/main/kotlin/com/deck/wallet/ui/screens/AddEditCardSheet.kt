@@ -65,6 +65,7 @@ import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.ScannedCardDraft
 import com.deck.wallet.ui.components.CardScanCapturePanel
 import com.deck.wallet.ui.components.CarrierSelectorRow
+import com.deck.wallet.ui.components.BestForPickerRow
 import com.deck.wallet.ui.components.CleanRowInput
 import com.deck.wallet.ui.components.FinishSwatchDot
 import com.deck.wallet.ui.components.FinishSwatchRail
@@ -646,15 +647,10 @@ fun AddEditCardContent(
 
           SheetDivider()
 
-          CleanRowInput(
-            label = "Best for (optional)",
+          BestForPickerRow(
             value = note,
             onValueChange = { note = it.take(36) },
-            placeholder = "e.g. Dining, Zero forex, Fuel",
             fieldDescription = "Best for note",
-            textStyle = TextStyle(color = Color(0xFF101012), fontSize = 15.sp, fontWeight = FontWeight.Medium),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { attemptSave(allowAutoNickname = false) }),
           )
         }
       }

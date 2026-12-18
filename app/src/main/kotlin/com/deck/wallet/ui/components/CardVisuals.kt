@@ -1,6 +1,7 @@
 package com.deck.wallet.ui.components
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -655,6 +656,45 @@ fun CardBackFace(
       cornerRadius = 16.dp,
       modifier = Modifier.fillMaxSize(),
     )
+
+    // Subtle diagonal metallic shimmer sweep across the flipped card back
+    val shimmerTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "card_back_shimmer")
+    val shimmerPhase by
+      shimmerTransition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.45f,
+        animationSpec =
+          androidx.compose.animation.core.infiniteRepeatable(
+            animation =
+              tween(
+                durationMillis = 3200,
+                delayMillis = 1100,
+                easing = CubicBezierEasing(0.35f, 0f, 0.25f, 1f),
+              ),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
+          ),
+        label = "shimmer_phase",
+      )
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val w = size.width
+      val h = size.height
+      val bandStart = Offset(w * (shimmerPhase - 0.24f), 0f)
+      val bandEnd = Offset(w * (shimmerPhase + 0.24f), h)
+      val highlightAlpha = if (isLightInkSurface) 0.22f else 0.085f
+      drawRect(
+        brush =
+          Brush.linearGradient(
+            colors =
+              listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = highlightAlpha),
+                Color.Transparent,
+              ),
+            start = bandStart,
+            end = bandEnd,
+          ),
+      )
+    }
 
     Column(
       modifier = Modifier.fillMaxSize().padding(20.dp),
