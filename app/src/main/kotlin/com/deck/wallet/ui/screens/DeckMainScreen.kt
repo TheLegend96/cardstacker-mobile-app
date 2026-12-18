@@ -205,6 +205,7 @@ fun DeckMainScreen(
           onCopyNumber = { onCopyNumber(activeCard) },
           onEdit = { onOpenEdit(activeCard) },
           onOpenSettings = onOpenSettings,
+          onFloatPip = { onFloatPip(activeCard) },
           onActiveCardBoundsChanged = onActiveCardBoundsChanged,
           modifier = Modifier.fillMaxSize(),
         )
@@ -217,10 +218,8 @@ fun DeckMainScreen(
             creditCount = creditCount,
             debitCount = cards.size - creditCount,
             showFilters = showFilters,
-            isFlipped = isFlipped,
             selectedFilter = filter,
             onSelectFilter = onSelectFilter,
-            onFloatPip = { onFloatPip(activeCard) },
             onAddCard = { onOpenAdd(false) },
           )
         }
@@ -244,6 +243,7 @@ private fun CardStackStage(
   onCopyNumber: () -> Unit,
   onEdit: () -> Unit,
   onOpenSettings: () -> Unit,
+  onFloatPip: () -> Unit,
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -253,12 +253,22 @@ private fun CardStackStage(
   val context = LocalContext.current
   val isPreview = LocalInspectionMode.current
 
-  // Subtle phone-tilt parallax (auto-calibrates smoothly around resting holding angle)
+  // Subtle phone-tilt parallax ONLY for the bottom/frontmost card when flipped
   var parallaxX by remember { mutableFloatStateOf(0f) }
   var parallaxY by remember { mutableFloatStateOf(0f) }
+  val parallaxFactor by
+    animateFloatAsState(
+      targetValue = if (isFlipped) 1f else 0f,
+      animationSpec = tween(220),
+      label = "flipped_parallax",
+    )
 
-  DisposableEffect(isPreview) {
-    if (isPreview) return@DisposableEffect onDispose {}
+  DisposableEffect(isPreview, isFlipped) {
+    if (isPreview || !isFlipped) {
+      parallaxX = 0f
+      parallaxY = 0f
+      return@DisposableEffect onDispose {}
+    }
     val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
     val sensor =
       sensorManager?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
@@ -386,24 +396,25 @@ private fun CardStackStage(
     // Sacred top logo safe zone so even 10-20+ stacked cards never crowd or touch the Flame icon
     val logoHeightDp = if (viewportH <= 560f) 56f else 72f
     val logoTopBaseDp = if (viewportH <= 560f) 10f else 22f
-    val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 24f
-    val bottomDockReserve = if (viewportH <= 480f) 94f else 108f
+    val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 20f
+    // Lift the stack and selected card ~120px (~44dp) higher so it sits comfortably above the thumb dock
+    // and leaves clean breathing room below the flipped card for the PiP button
+    val bottomDockReserve = if (viewportH <= 480f) 116f else 152f
     val available = max(160f, viewportH - logoSafeBottomDp - bottomDockReserve)
     val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
     val cardHeightDp = cardWidthDp * 3f / 5f
 
     val ratio = cardWidthDp / 440f
-    val maxSpreadDp = max(84f, available - cardHeightDp - 8f)
+    val maxSpreadDp = max(76f, available - cardHeightDp - 8f)
     val stackHeightForLayout =
       when (cards.size) {
         1 -> cardHeightDp
-        2 -> cardHeightDp + min(64f, maxSpreadDp * 0.45f)
-        3 -> cardHeightDp + min(114f, maxSpreadDp * 0.72f)
-        else -> cardHeightDp + maxSpreadDp
+        2 -> cardHeightDp + min(48f, maxSpreadDp * 0.36f)
+        3 -> cardHeightDp + min(84f, maxSpreadDp * 0.56f)
+        else -> cardHeightDp + min(maxSpreadDp, max(92f, cardHeightDp * 0.88f))
       }
-    // Lower-center thumb placement while strictly respecting logoSafeBottomDp
     val smallDeckOrigin =
-      (logoSafeBottomDp + (available - stackHeightForLayout) * 0.52f)
+      (logoSafeBottomDp + (available - stackHeightForLayout) * 0.42f)
         .coerceAtLeast(logoSafeBottomDp)
     val frontTopTarget = smallDeckOrigin + (stackHeightForLayout - cardHeightDp)
     val exit = (viewportH - smallDeckOrigin) / ratio + 36f
@@ -428,9 +439,9 @@ private fun CardStackStage(
       }
 
     val singleCardDragY = remember { mutableFloatStateOf(0f) }
-    val dragDistancePx = with(density) { (if (cards.size <= 3) 72.dp else 88.dp).toPx() }
+    val dragDistancePx = with(density) { (if (cards.size <= 3) 108.dp else 124.dp).toPx() }
     val dragSlopPx = with(density) { 6.dp.toPx() }
-    val minCommitPx = with(density) { 16.dp.toPx() }
+    val minCommitPx = with(density) { 20.dp.toPx() }
     val ignoreTapsUntilMs = remember { mutableLongStateOf(0L) }
     val lastDownWasStationaryTap = remember { mutableStateOf(false) }
     val velocityTracker = remember { VelocityTracker() }
@@ -553,22 +564,17 @@ private fun CardStackStage(
                   val velY = velocityTracker.calculateVelocity().y
                   val totalDy = lastPos.y - downPos.y
                   val baseSteps = (totalDy / dragDistancePx).roundToInt()
-                  val flickBonus =
-                    when {
-                      abs(velY) > 3600f -> sign(velY).toInt() * 2
-                      abs(velY) > 1800f -> sign(velY).toInt()
-                      else -> 0
-                    }
-                  var steps = (baseSteps + flickBonus).coerceIn(-3, 3)
+                  val flickBonus = if (abs(velY) > 2200f) sign(velY).toInt() else 0
+                  var steps = (baseSteps + flickBonus).coerceIn(-2, 2)
                   if (steps == 0) {
                     steps =
                       when {
-                        abs(velY) > 260f -> sign(velY).toInt()
+                        abs(velY) > 320f -> sign(velY).toInt()
                         abs(totalDy) > minCommitPx -> sign(totalDy).toInt()
                         else -> 0
                       }
                   }
-                  val releaseVelocity = DeckMotion.clamp((velY / 1000f) * 1.4f, -8f, 8f)
+                  val releaseVelocity = DeckMotion.clamp((velY / 1400f) * 0.9f, -4.5f, 4.5f)
                   animateTo(startPos.roundToInt().toFloat() + steps, releaseVelocity)
                 }
               } else {
@@ -630,9 +636,9 @@ private fun CardStackStage(
         val maxBackDepth = (cards.size - 1).toFloat().coerceAtLeast(1f)
         val perspectiveDecay =
           when {
-            cards.size <= 6 -> 0.76f
-            cards.size <= 10 -> 0.73f
-            else -> 0.70f
+            cards.size <= 6 -> 0.68f
+            cards.size <= 10 -> 0.65f
+            else -> 0.62f
           }
         val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
 
@@ -678,13 +684,13 @@ private fun CardStackStage(
               }
             val tiltX =
               if (cards.size == 1) {
-                (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 8f + parallaxY * 2.5f
+                (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 8f +
+                  parallaxY * 2.5f * parallaxFactor
               } else {
-                parallaxY * 2.2f
+                parallaxY * 2.5f * parallaxFactor
               }
-            val boundedDepth = depth.coerceIn(-0.5f, 4f)
-            val parallaxShiftXPx = with(density) { (parallaxX * (3.5f + boundedDepth * 3.2f)).dp.toPx() }
-            val parallaxShiftYPx = with(density) { (parallaxY * (2.0f + boundedDepth * 2.0f)).dp.toPx() }
+            val activeParallaxShiftXPx = with(density) { (parallaxX * 4.5f * parallaxFactor).dp.toPx() }
+            val activeParallaxShiftYPx = with(density) { (parallaxY * 3.0f * parallaxFactor).dp.toPx() }
             val isFrontmost = index == frontIndex
             val cardZ = 800f - depth * 60f
             val rearShadowDp = (8f - depth.coerceAtLeast(0f) * 1.1f).coerceIn(1.5f, 8f).dp
@@ -709,12 +715,12 @@ private fun CardStackStage(
                     .width(cardWidthDp.dp)
                     .zIndex(cardZ)
                     .graphicsLayer {
-                      translationX = parallaxShiftXPx
+                      translationX = activeParallaxShiftXPx
                       translationY =
                         (if (cards.size == 1) singleCardDragY.floatValue
-                        else with(density) { yDp.dp.toPx() }) + parallaxShiftYPx
+                        else with(density) { yDp.dp.toPx() }) + activeParallaxShiftYPx
                       rotationX = tiltX
-                      rotationY = parallaxX * 2.6f
+                      rotationY = parallaxX * 2.8f * parallaxFactor
                       scaleX = scale
                       scaleY = scale
                       alpha = opacity
@@ -740,10 +746,7 @@ private fun CardStackStage(
                     .aspectRatio(5f / 3f)
                     .zIndex(cardZ)
                     .graphicsLayer {
-                      translationX = parallaxShiftXPx
-                      translationY = with(density) { yDp.dp.toPx() } + parallaxShiftYPx
-                      rotationX = parallaxY * 1.4f
-                      rotationY = parallaxX * 1.8f
+                      translationY = with(density) { yDp.dp.toPx() }
                       scaleX = scale
                       scaleY = scale
                       alpha = opacity
@@ -776,6 +779,58 @@ private fun CardStackStage(
           }
         }
       }
+      // Contextual PiP button anchored right below the flipped front card
+      val frontCardOffsetTopDp =
+        if (cards.size == 1) smallDeckOrigin
+        else frontTopTarget
+      val pipButtonTopDp = frontCardOffsetTopDp + cardHeightDp * 1.02f + 14f
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .offset(y = pipButtonTopDp.dp)
+            .zIndex(950f),
+        contentAlignment = Alignment.TopCenter,
+      ) {
+        AnimatedVisibility(
+          visible = isFlipped,
+          enter =
+            fadeIn(tween(200)) +
+              scaleIn(initialScale = 0.86f, animationSpec = spring(dampingRatio = 0.75f, stiffness = 440f)),
+          exit =
+            fadeOut(tween(140)) +
+              scaleOut(targetScale = 0.86f),
+        ) {
+          Row(
+            modifier =
+              Modifier
+                .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x24000000))
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.96f))
+                .border(1.dp, Color(0x12000000), CircleShape)
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onFloatPip()
+                }
+                .padding(horizontal = 18.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = DeckIcons.PipWindow,
+              contentDescription = "Open card in Picture-in-Picture",
+              tint = Color(0xFF171718),
+              modifier = Modifier.size(17.dp),
+            )
+            Text(
+              text = "Float in PiP",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = Color(0xFF171718),
+            )
+          }
+        }
+      }
     }
   }
 }
@@ -786,10 +841,8 @@ private fun OriginalBottomDock(
   creditCount: Int,
   debitCount: Int,
   showFilters: Boolean,
-  isFlipped: Boolean,
   selectedFilter: DeckFilter,
   onSelectFilter: (DeckFilter) -> Unit,
-  onFloatPip: () -> Unit,
   onAddCard: () -> Unit,
 ) {
   val haptics = LocalHapticFeedback.current
@@ -808,40 +861,6 @@ private fun OriginalBottomDock(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
   ) {
-    // Contextual PiP button: floats in smoothly only when the user flips a card open
-    AnimatedVisibility(
-      visible = isFlipped,
-      enter =
-        fadeIn(tween(200)) +
-          scaleIn(initialScale = 0.82f, animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f)) +
-          expandHorizontally(expandFrom = Alignment.CenterHorizontally),
-      exit =
-        fadeOut(tween(150)) +
-          scaleOut(targetScale = 0.82f) +
-          shrinkHorizontally(shrinkTowards = Alignment.CenterHorizontally),
-    ) {
-      Box(
-        modifier =
-          Modifier
-            .size(50.dp)
-            .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x22000000))
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.96f))
-            .border(1.dp, Color(0x10000000), CircleShape)
-            .clickable {
-              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-              onFloatPip()
-            },
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = DeckIcons.PipWindow,
-          contentDescription = "Open card in Picture-in-Picture",
-          tint = Color(0xFF171718),
-          modifier = Modifier.size(19.dp),
-        )
-      }
-    }
 
     // Apple-style sliding pill segmented control (tap OR slide finger left/right)
     if (showFilters) {

@@ -49,7 +49,7 @@ object DeckMotion {
     val steps = max(1, ceil(dtSeconds / 0.008f).toInt())
     val subDt = dtSeconds / steps
     repeat(steps) {
-      vel += (270f * (target - pos) - 30.5f * vel) * subDt
+      vel += (380f * (target - pos) - 31.5f * vel) * subDt
       pos += vel * subDt
     }
     return SpringStep(pos, vel)
