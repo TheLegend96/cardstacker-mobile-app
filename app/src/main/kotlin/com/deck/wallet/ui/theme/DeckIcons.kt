@@ -462,6 +462,25 @@ object DeckIcons {
     }
   }
 
+  val Flash: ImageVector by lazy {
+    strokeIcon("Flash") {
+      path(
+        stroke = strokeBrush,
+        strokeLineWidth = 1.6f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+      ) {
+        moveTo(13f, 3f)
+        lineTo(5f, 14f)
+        lineTo(11.5f, 14f)
+        lineTo(11f, 21f)
+        lineTo(19f, 10f)
+        lineTo(12.5f, 10f)
+        close()
+      }
+    }
+  }
+
   val Flip: ImageVector by lazy {
     strokeIcon("Flip") {
       path(

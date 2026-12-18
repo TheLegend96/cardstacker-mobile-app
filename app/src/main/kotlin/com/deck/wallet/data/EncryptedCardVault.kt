@@ -103,6 +103,7 @@ class SettingsStore(context: Context) {
       requireBiometric = prefs.getBoolean(KEY_BIOMETRIC, false),
       maskNumbersByDefault = prefs.getBoolean(KEY_MASK, true),
       autoPipOnDetails = prefs.getBoolean(KEY_AUTO_PIP, true),
+      autoClearClipboard = prefs.getBoolean(KEY_AUTO_CLEAR_CLIPBOARD, true),
       blockScreenshots = prefs.getBoolean(KEY_BLOCK_SCREENSHOTS, false),
       viewMode =
         runCatching { DeckViewMode.valueOf(prefs.getString(KEY_VIEW_MODE, DeckViewMode.STACK.name)!!) }
@@ -118,6 +119,7 @@ class SettingsStore(context: Context) {
       .putBoolean(KEY_BIOMETRIC, settings.requireBiometric)
       .putBoolean(KEY_MASK, settings.maskNumbersByDefault)
       .putBoolean(KEY_AUTO_PIP, settings.autoPipOnDetails)
+      .putBoolean(KEY_AUTO_CLEAR_CLIPBOARD, settings.autoClearClipboard)
       .putBoolean(KEY_BLOCK_SCREENSHOTS, settings.blockScreenshots)
       .putString(KEY_VIEW_MODE, settings.viewMode.name)
       .putString(KEY_THEME, settings.themePreference.name)
@@ -128,6 +130,7 @@ class SettingsStore(context: Context) {
     const val KEY_BIOMETRIC = "require_biometric"
     const val KEY_MASK = "mask_numbers"
     const val KEY_AUTO_PIP = "auto_pip_details"
+    const val KEY_AUTO_CLEAR_CLIPBOARD = "auto_clear_clipboard"
     const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
     const val KEY_VIEW_MODE = "view_mode"
     const val KEY_THEME = "theme_preference"

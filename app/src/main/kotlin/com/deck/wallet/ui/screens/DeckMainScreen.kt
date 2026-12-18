@@ -19,10 +19,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -185,6 +187,7 @@ fun DeckMainScreen(
         onAddManual = { onOpenAdd(false) },
         onScanCard = { onOpenAdd(true) },
         onLoadSample = onLoadSampleDeck,
+        onOpenSettings = onOpenSettings,
       )
     } else if (activeCard != null) {
       Box(modifier = Modifier.fillMaxSize()) {
@@ -200,6 +203,7 @@ fun DeckMainScreen(
           onToggleReveal = onToggleReveal,
           onCopyNumber = { onCopyNumber(activeCard) },
           onEdit = { onOpenEdit(activeCard) },
+          onOpenSettings = onOpenSettings,
           onActiveCardBoundsChanged = onActiveCardBoundsChanged,
           modifier = Modifier.fillMaxSize(),
         )
@@ -229,6 +233,7 @@ private fun EmptyWalletView(
   onAddManual: () -> Unit,
   onScanCard: () -> Unit,
   onLoadSample: () -> Unit,
+  onOpenSettings: () -> Unit,
 ) {
   val colors = DeckPalette.colors
   Column(
@@ -390,10 +395,19 @@ private fun EmptyWalletView(
           fontWeight = FontWeight.Medium,
         )
       }
+      TextButton(onClick = onOpenSettings) {
+        Text(
+          text = "Settings & backup",
+          color = Color(0xFF817A74),
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Normal,
+        )
+      }
     }
   }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CardStackStage(
   cards: List<CardItem>,
@@ -407,6 +421,7 @@ private fun CardStackStage(
   onToggleReveal: () -> Unit,
   onCopyNumber: () -> Unit,
   onEdit: () -> Unit,
+  onOpenSettings: () -> Unit,
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -714,7 +729,7 @@ private fun CardStackStage(
             }
           },
     ) {
-      // Bold Deck flame mark centered cleanly above the card stack
+      // Bold Deck flame mark centered cleanly above the card stack (long-press opens Settings)
       val logoHeightDp = if (viewportH <= 560f) 56f else 78f
       val logoTopDp = ((smallDeckOrigin - logoHeightDp) * 0.44f).coerceIn(10f, 38f)
       Box(
@@ -726,9 +741,20 @@ private fun CardStackStage(
       ) {
         Image(
           painter = painterResource(id = R.drawable.deck_flame),
-          contentDescription = "Deck",
+          contentDescription = "Deck (long-press for settings)",
           contentScale = ContentScale.Fit,
-          modifier = Modifier.height(logoHeightDp.dp),
+          modifier =
+            Modifier
+              .height(logoHeightDp.dp)
+              .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+                onLongClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onOpenSettings()
+                },
+              ),
         )
       }
 

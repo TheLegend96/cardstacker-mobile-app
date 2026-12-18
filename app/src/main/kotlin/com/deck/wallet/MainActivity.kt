@@ -25,17 +25,22 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.pip.PipController
 import com.deck.wallet.security.BiometricHelper
+import com.deck.wallet.shortcuts.DeckIntents
 import com.deck.wallet.ui.DeckViewModel
 import com.deck.wallet.ui.screens.AddEditCardSheet
 import com.deck.wallet.ui.screens.DeckMainScreen
 import com.deck.wallet.ui.screens.PipReadingOverlay
 import com.deck.wallet.ui.screens.SettingsSheet
 import com.deck.wallet.ui.theme.DeckTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private sealed interface ActiveSheet {
   data class Add(val scanFirst: Boolean) : ActiveSheet
@@ -43,14 +48,22 @@ private sealed interface ActiveSheet {
   data object Settings : ActiveSheet
 }
 
+private sealed interface PendingShortcutAction {
+  data class OpenPip(val cardId: String?) : PendingShortcutAction
+  data object OpenScan : PendingShortcutAction
+}
+
 class MainActivity : FragmentActivity() {
   private val viewModel: DeckViewModel by viewModels()
   private var isInPipMode by mutableStateOf(false)
   private var activeCardBounds: Rect? = null
+  private var pendingShortcut by mutableStateOf<PendingShortcutAction?>(null)
+  private var clipboardWipeJob: Job? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     isInPipMode = isInPictureInPictureMode
+    pendingShortcut = parseShortcutIntent(intent)
     enableEdgeToEdge()
 
     setContent {
@@ -65,9 +78,10 @@ class MainActivity : FragmentActivity() {
           activeCard != null &&
           (state.isFlipped || state.isNumberRevealed)
 
-      // Keep FLAG_SECURE synchronized with user preference
-      LaunchedEffect(state.settings.blockScreenshots) {
-        if (state.settings.blockScreenshots) {
+      // Keep FLAG_SECURE & Android 13+ Recents switcher screenshot policy synchronized
+      LaunchedEffect(state.settings.blockScreenshots, state.isLocked) {
+        val secure = state.settings.blockScreenshots || state.isLocked
+        if (secure) {
           window.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
             WindowManager.LayoutParams.FLAG_SECURE,
@@ -75,12 +89,51 @@ class MainActivity : FragmentActivity() {
         } else {
           window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          setRecentsScreenshotEnabled(!secure)
+        }
       }
 
       // Prompt biometric unlock automatically on initial locked launch
       LaunchedEffect(state.isLocked, state.isLoaded) {
         if (state.isLocked && state.isLoaded && !isInPipMode) {
           triggerUnlock()
+        }
+      }
+
+      // Handle Quick Settings Tile / App Shortcut / Widget intents only after loaded & unlocked
+      LaunchedEffect(pendingShortcut, state.isLocked, state.isLoaded) {
+        val action = pendingShortcut ?: return@LaunchedEffect
+        if (state.isLocked || !state.isLoaded) return@LaunchedEffect
+        pendingShortcut = null
+        when (action) {
+          is PendingShortcutAction.OpenScan -> {
+            activeSheet = ActiveSheet.Add(scanFirst = true)
+          }
+          is PendingShortcutAction.OpenPip -> {
+            val targetCard =
+              action.cardId?.let { id -> state.cards.firstOrNull { it.id == id } }
+                ?: state.activeCard
+                ?: state.cards.firstOrNull()
+            if (targetCard != null) {
+              viewModel.prepareForPip(targetCard)
+              if (targetCard.hasFullNumber) {
+                copySensitive(
+                  targetCard.digitsOnly,
+                  "Card number",
+                  autoClear = state.settings.autoClearClipboard,
+                )
+              }
+              PipController.enterPip(
+                activity = this@MainActivity,
+                cvvVisible = true,
+                hasCopyableNumber = targetCard.hasFullNumber,
+                hasMultipleCards = state.visibleCards.size > 1,
+                autoEnterEnabled = state.settings.autoPipOnDetails,
+                sourceRect = activeCardBounds,
+              )
+            }
+          }
         }
       }
 
@@ -115,9 +168,14 @@ class MainActivity : FragmentActivity() {
               when (intent.getIntExtra(PipController.EXTRA_CONTROL_TYPE, 0)) {
                 PipController.CONTROL_TOGGLE_CVV -> viewModel.togglePipCvv()
                 PipController.CONTROL_COPY_NUMBER -> {
-                  viewModel.uiState.value.activeCard?.let { card ->
+                  val current = viewModel.uiState.value
+                  current.activeCard?.let { card ->
                     if (card.hasFullNumber) {
-                      copySensitive(card.digitsOnly, "Card number")
+                      copySensitive(
+                        card.digitsOnly,
+                        "Card number",
+                        autoClear = current.settings.autoClearClipboard,
+                      )
                     }
                   }
                 }
@@ -159,26 +217,42 @@ class MainActivity : FragmentActivity() {
             onToggleReveal = viewModel::toggleReveal,
             onCopyNumber = { card ->
               if (card.hasFullNumber) {
-                copySensitive(card.digitsOnly, "Card number")
+                copySensitive(
+                  card.digitsOnly,
+                  "Card number",
+                  autoClear = state.settings.autoClearClipboard,
+                )
                 viewModel.markCopied("number")
               }
             },
             onCopyExpiry = { card ->
               if (card.expiry.isNotBlank()) {
-                copySensitive(card.expiry, "Expiry")
+                copySensitive(
+                  card.expiry,
+                  "Expiry",
+                  autoClear = state.settings.autoClearClipboard,
+                )
                 viewModel.markCopied("expiry")
               }
             },
             onCopyCvv = { card ->
               if (card.cvv.isNotBlank()) {
-                copySensitive(card.cvv, "CVV")
+                copySensitive(
+                  card.cvv,
+                  "CVV",
+                  autoClear = state.settings.autoClearClipboard,
+                )
                 viewModel.markCopied("cvv")
               }
             },
             onFloatPip = { card ->
               viewModel.prepareForPip(card)
               if (card.hasFullNumber) {
-                copySensitive(card.digitsOnly, "Card number")
+                copySensitive(
+                  card.digitsOnly,
+                  "Card number",
+                  autoClear = state.settings.autoClearClipboard,
+                )
               }
               val entered =
                 PipController.enterPip(
@@ -235,9 +309,10 @@ class MainActivity : FragmentActivity() {
             is ActiveSheet.Settings ->
               SettingsSheet(
                 settings = state.settings,
-                hasCards = state.cards.isNotEmpty(),
+                cards = state.cards,
                 biometricAvailable = BiometricHelper.isDeviceAuthAvailable(this@MainActivity),
                 onUpdateSettings = viewModel::updateSettings,
+                onImportCards = viewModel::importCards,
                 onLoadSampleDeck = viewModel::loadSampleDeck,
                 onClearAllCards = viewModel::clearAllCards,
                 onDismiss = { activeSheet = null },
@@ -249,6 +324,12 @@ class MainActivity : FragmentActivity() {
     }
   }
 
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    parseShortcutIntent(intent)?.let { pendingShortcut = it }
+  }
+
   override fun onPictureInPictureModeChanged(
     isInPictureInPictureMode: Boolean,
     newConfig: Configuration,
@@ -256,9 +337,14 @@ class MainActivity : FragmentActivity() {
     super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
     isInPipMode = isInPictureInPictureMode
     if (isInPictureInPictureMode && hasWindowFocus()) {
-      viewModel.uiState.value.activeCard?.let { card ->
+      val current = viewModel.uiState.value
+      current.activeCard?.let { card ->
         if (card.hasFullNumber) {
-          copySensitive(card.digitsOnly, "Card number")
+          copySensitive(
+            card.digitsOnly,
+            "Card number",
+            autoClear = current.settings.autoClearClipboard,
+          )
         }
       }
     }
@@ -276,7 +362,11 @@ class MainActivity : FragmentActivity() {
       if (shouldAutoPip) {
         viewModel.prepareForPip(card)
         if (card.hasFullNumber) {
-          copySensitive(card.digitsOnly, "Card number")
+          copySensitive(
+            card.digitsOnly,
+            "Card number",
+            autoClear = state.settings.autoClearClipboard,
+          )
         }
         PipController.enterPip(
           activity = this,
@@ -290,6 +380,14 @@ class MainActivity : FragmentActivity() {
     }
   }
 
+  private fun parseShortcutIntent(intent: Intent?): PendingShortcutAction? =
+    when (intent?.action) {
+      DeckIntents.ACTION_OPEN_PIP ->
+        PendingShortcutAction.OpenPip(intent.getStringExtra(DeckIntents.EXTRA_CARD_ID))
+      DeckIntents.ACTION_OPEN_SCAN -> PendingShortcutAction.OpenScan
+      else -> null
+    }
+
   private fun triggerUnlock() {
     BiometricHelper.promptUnlock(
       activity = this,
@@ -298,7 +396,7 @@ class MainActivity : FragmentActivity() {
     )
   }
 
-  private fun copySensitive(value: String, label: String) {
+  private fun copySensitive(value: String, label: String, autoClear: Boolean = true) {
     val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val clip = ClipData.newPlainText(label, value)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -308,5 +406,17 @@ class MainActivity : FragmentActivity() {
         }
     }
     clipboard.setPrimaryClip(clip)
+
+    clipboardWipeJob?.cancel()
+    if (autoClear) {
+      clipboardWipeJob =
+        lifecycleScope.launch {
+          delay(45_000L)
+          val current = clipboard.primaryClip?.getItemAt(0)?.text?.toString()
+          if (current == value) {
+            clipboard.clearPrimaryClip()
+          }
+        }
+    }
   }
 }

@@ -113,6 +113,37 @@ class DeckUiTest {
   }
 
   @Test
+  fun addCardForm_allowsManualCarrierSelectionAndBackupRoundTrip() {
+    var savedCard: CardItem? = null
+    composeTestRule.setContent {
+      AddEditCardContent(
+        existingCard = null,
+        defaultKind = CardKind.CREDIT,
+        startInScanMode = false,
+        onDismiss = {},
+        onSave = { savedCard = it },
+      )
+    }
+
+    composeTestRule.onNodeWithContentDescription("Card name").performClick()
+    composeTestRule.onNodeWithContentDescription("Card name").performTextInput("Coral RuPay")
+    composeTestRule.onNodeWithContentDescription("Cardholder name").performClick()
+    composeTestRule.onNodeWithContentDescription("Cardholder name").performTextInput("Pruthviraj Mane")
+    composeTestRule.onNodeWithContentDescription("Card number").performClick()
+    composeTestRule.onNodeWithContentDescription("Card number").performTextInput("9012")
+    composeTestRule.onNodeWithText("RuPay").performClick()
+    composeTestRule.onNodeWithText("Add to wallet").performScrollTo().performClick()
+
+    assertEquals(com.deck.wallet.model.CardNetwork.RUPAY, savedCard?.network)
+
+    val encrypted = com.deck.wallet.data.DeckBackupHelper.encryptBackup(listOf(savedCard!!), "test1234")
+    val decrypted = com.deck.wallet.data.DeckBackupHelper.decryptBackup(encrypted, "test1234")
+    assertTrue(decrypted.isSuccess)
+    assertEquals("Coral RuPay", decrypted.getOrThrow().first().nickname)
+    assertTrue(com.deck.wallet.data.DeckBackupHelper.decryptBackup(encrypted, "wrong").isFailure)
+  }
+
+  @Test
   fun cardStack_diagonalThumbSwipeAdvancesCardWithoutAccidentalTapFlip() {
     val cards = SampleCards.createStarterDeck()
     var activeId by mutableStateOf(cards.first().id)

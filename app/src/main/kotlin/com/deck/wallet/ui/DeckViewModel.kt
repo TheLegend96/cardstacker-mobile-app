@@ -11,6 +11,8 @@ import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.model.SampleCards
+import com.deck.wallet.shortcuts.DeckShortcutsHelper
+import com.deck.wallet.widget.DeckPipWidgetProvider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,7 +66,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
       )
     }
     viewModelScope.launch {
-      val savedCards = vault.loadCards()
+      val savedCards = vault.loadCards().sortedWith(compareByDescending { it.pinned })
       _uiState.update { state ->
         state.copy(
           cards = savedCards,
@@ -72,7 +74,14 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
           isLoaded = true,
         )
       }
+      syncSystemIntegrations(savedCards)
     }
+  }
+
+  private fun syncSystemIntegrations(cards: List<CardItem>) {
+    val app = getApplication<Application>()
+    DeckShortcutsHelper.syncShortcuts(app, cards)
+    DeckPipWidgetProvider.refreshAll(app)
   }
 
   fun unlockSucceeded() {
@@ -214,9 +223,10 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
   fun saveCard(card: CardItem) {
     val current = _uiState.value.cards
     val exists = current.any { it.id == card.id }
-    val updatedCards =
+    val rawUpdated =
       if (exists) current.map { if (it.id == card.id) card else it }
       else listOf(card) + current
+    val updatedCards = rawUpdated.sortedWith(compareByDescending { it.pinned })
     val nextFilter =
       if (_uiState.value.filter != DeckFilter.ALL &&
         _uiState.value.filter.name != card.kind.name
@@ -232,6 +242,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
         activeCardId = card.id,
       )
     }
+    syncSystemIntegrations(updatedCards)
     viewModelScope.launch { vault.saveCards(updatedCards) }
   }
 
@@ -244,6 +255,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
         isFlipped = false,
       )
     }
+    syncSystemIntegrations(updatedCards)
     viewModelScope.launch { vault.saveCards(updatedCards) }
   }
 
@@ -257,7 +269,23 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
         isFlipped = false,
       )
     }
+    syncSystemIntegrations(starter)
     viewModelScope.launch { vault.saveCards(starter) }
+  }
+
+  fun importCards(imported: List<CardItem>) {
+    val mergedById = (_uiState.value.cards + imported).associateBy { it.id }
+    val merged = mergedById.values.toList().sortedWith(compareByDescending { it.pinned })
+    _uiState.update {
+      it.copy(
+        cards = merged,
+        filter = DeckFilter.ALL,
+        activeCardId = merged.firstOrNull()?.id,
+        isFlipped = false,
+      )
+    }
+    syncSystemIntegrations(merged)
+    viewModelScope.launch { vault.saveCards(merged) }
   }
 
   fun clearAllCards() {
@@ -269,6 +297,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
         isFlipped = false,
       )
     }
+    syncSystemIntegrations(emptyList())
     viewModelScope.launch { vault.saveCards(emptyList()) }
   }
 }

@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deck.wallet.model.CardFinish
+import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.ui.theme.DeckIcons
@@ -62,8 +63,6 @@ fun FlippableCard(
   onCopyNumber: () -> Unit,
   onEdit: () -> Unit,
   modifier: Modifier = Modifier,
-  frontFlipHint: String? = null,
-  backFlipHint: String? = null,
 ) {
   val rotation by
     animateFloatAsState(
@@ -102,7 +101,6 @@ fun FlippableCard(
     if (!showingBack) {
       CardFrontFace(
         card = card,
-        flipHint = frontFlipHint,
         modifier =
           Modifier
             .fillMaxSize()
@@ -121,7 +119,6 @@ fun FlippableCard(
         onCopyNumber = onCopyNumber,
         onEdit = onEdit,
         onFlipFront = onToggleFlip,
-        flipHint = backFlipHint,
         modifier =
           Modifier.fillMaxSize().graphicsLayer {
             rotationY = 180f
@@ -383,7 +380,6 @@ fun CardFrontFace(
   modifier: Modifier = Modifier,
   compact: Boolean = false,
   receded: Boolean = false,
-  flipHint: String? = null,
 ) {
   val finish = card.finish
   val ink = if (finish.darkInkOnCard) Color(0xFF140C08) else Color(0xFFFDFBF7)
@@ -479,15 +475,6 @@ fun CardFrontFace(
 
         Box(modifier = Modifier.align(Alignment.BottomEnd)) {
           NetworkWordmark(network = card.network, ink = ink)
-        }
-        if (flipHint != null) {
-          Text(
-            text = flipHint,
-            color = ink.copy(alpha = 0.65f),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.align(Alignment.BottomCenter),
-          )
         }
       }
     }
@@ -637,7 +624,6 @@ fun CardBackFace(
   onFlipFront: () -> Unit,
   modifier: Modifier = Modifier,
   backStyle: CardBackStyle = CardBackStyle.BRUSHED_METAL,
-  flipHint: String? = null,
 ) {
   val finish = card.finish
   val isSwiggyWarm = finish == CardFinish.COPPER
@@ -778,9 +764,10 @@ fun CardBackFace(
               fontSize = 11.sp,
               fontWeight = FontWeight.Medium,
             )
+            val expiringSoon = CardFormatter.isExpiringSoon(card.expiry)
             Text(
-              text = card.expiry.ifBlank { "—" },
-              color = ink,
+              text = if (expiringSoon && card.expiry.isNotBlank()) "${card.expiry} · Soon" else card.expiry.ifBlank { "—" },
+              color = if (expiringSoon) ink.copy(alpha = 0.95f) else ink,
               fontFamily = FontFamily.Monospace,
               fontSize = 15.sp,
               fontWeight = FontWeight.Medium,
@@ -807,16 +794,26 @@ fun CardBackFace(
               fontWeight = FontWeight.Medium,
             )
           }
+          if (card.note.isNotBlank()) {
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+              Text(
+                text = "Best for",
+                color = mutedInk,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+              )
+              Text(
+                text = card.note,
+                color = ink.copy(alpha = 0.92f),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
         }
 
-        if (flipHint != null) {
-          Text(
-            text = flipHint,
-            color = ink.copy(alpha = 0.65f),
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Medium,
-          )
-        }
         if (card.hasFullNumber || card.cvv.isNotBlank()) {
           Box(
             modifier =

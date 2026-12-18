@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Deck</string>
+    <string name="widget_description">Float your top card directly into Picture-in-Picture</string>
 </resources>

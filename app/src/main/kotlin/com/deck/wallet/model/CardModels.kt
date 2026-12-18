@@ -155,6 +155,7 @@ data class CardItem(
   val cvv: String = "",
   val finishId: String = CardFinish.OBSIDIAN.id,
   val note: String = "",
+  val pinned: Boolean = false,
   val updatedAt: Long = 0L,
 ) {
   val finish: CardFinish
@@ -174,6 +175,7 @@ data class AppSettings(
   val requireBiometric: Boolean = false,
   val maskNumbersByDefault: Boolean = true,
   val autoPipOnDetails: Boolean = true,
+  val autoClearClipboard: Boolean = true,
   val blockScreenshots: Boolean = false,
   val viewMode: DeckViewMode = DeckViewMode.STACK,
   val themePreference: ThemePreference = ThemePreference.SYSTEM,
@@ -183,6 +185,7 @@ data class ScannedCardDraft(
   val number: String = "",
   val expiry: String = "",
   val holderName: String = "",
+  val cvv: String = "",
   val nickname: String = "",
   val detectedKind: CardKind? = null,
   val finishId: String? = null,
@@ -196,14 +199,15 @@ object CardFormatter {
     if (digits.startsWith("34") || digits.startsWith("37")) return CardNetwork.AMEX
     val first2 = digits.take(2).toIntOrNull() ?: 0
     val first4 = digits.take(4).toIntOrNull() ?: 0
-    if (first2 in 51..55 || first4 in 2221..2720) return CardNetwork.MASTERCARD
     if (
       first2 in listOf(60, 65, 81, 82) ||
         digits.startsWith("508") ||
-        first4 in 3530..3569
+        first4 in 3530..3569 ||
+        first4 in 6521..6532
     ) {
       return CardNetwork.RUPAY
     }
+    if (first2 in 51..55 || first4 in 2221..2720) return CardNetwork.MASTERCARD
     return CardNetwork.OTHER
   }
 
@@ -307,6 +311,18 @@ object CardFormatter {
     }
   }
 
+  fun isExpiringSoon(expiry: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
+    if (!isValidExpiry(expiry) || expiry.isBlank()) return false
+    val parts = expiry.split("/")
+    val month = parts.getOrNull(0)?.toIntOrNull() ?: return false
+    val year = 2000 + (parts.getOrNull(1)?.toIntOrNull() ?: return false)
+    val cal = java.util.Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val curYear = cal.get(java.util.Calendar.YEAR)
+    val curMonth = cal.get(java.util.Calendar.MONTH) + 1
+    val monthsRemaining = (year - curYear) * 12 + (month - curMonth)
+    return monthsRemaining in -1..2
+  }
+
   fun parseCardOcrText(rawText: String): ScannedCardDraft {
     val lines = rawText.lines().map { it.trim() }.filter { it.isNotEmpty() }
     val candidates = mutableListOf<String>()
@@ -351,6 +367,7 @@ object CardFormatter {
         ?: ""
 
     val expiry = extractBestExpiry(rawText)
+    val cvv = extractCvv(rawText)
 
     val ignoredWords = setOf(
       "VALID", "THRU", "FROM", "EXPIRES", "EXP", "MONTH", "YEAR", "CREDIT", "DEBIT",
@@ -383,9 +400,15 @@ object CardFormatter {
       number = bestNumber,
       expiry = expiry,
       holderName = holder,
+      cvv = cvv,
       nickname = nickname,
       detectedKind = detectedKind,
     )
+  }
+
+  private fun extractCvv(rawText: String): String {
+    val labeled = Regex("""(?i)\b(?:CVV|CVC|CID|CSC)\b[\s:#\-]*(\d{3,4})\b""").find(rawText)
+    return labeled?.groupValues?.getOrNull(1).orEmpty()
   }
 
   fun detectCardNickname(rawText: String): String {

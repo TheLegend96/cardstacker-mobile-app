@@ -1,18 +1,23 @@
 package com.deck.wallet.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.nfc.NfcAdapter
 import android.provider.Settings
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -100,6 +105,7 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.ScannedCardDraft
+import com.deck.wallet.nfc.EmvNfcCardReader
 import com.deck.wallet.ocr.CardOcrHelper
 import com.deck.wallet.ui.components.FlippableCard
 import com.deck.wallet.ui.components.cardNumberVisualTransformation
@@ -108,8 +114,20 @@ import com.deck.wallet.ui.theme.DeckIcons
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val CARRIER_CHOICES =
+  listOf(
+    CardNetwork.VISA,
+    CardNetwork.MASTERCARD,
+    CardNetwork.RUPAY,
+    CardNetwork.AMEX,
+  )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -166,8 +184,10 @@ fun AddEditCardContent(
   val scope = rememberCoroutineScope()
 
   var isScanMode by remember { mutableStateOf(startInScanMode && existingCard == null) }
+  var isNfcMode by remember { mutableStateOf(false) }
   var isPostScanReview by remember { mutableStateOf(false) }
   var cardFlipped by remember { mutableStateOf(false) }
+  var torchEnabled by remember { mutableStateOf(false) }
 
   var nickname by remember { mutableStateOf(existingCard?.nickname.orEmpty()) }
   var kind by remember { mutableStateOf(existingCard?.kind ?: defaultKind) }
@@ -175,12 +195,17 @@ fun AddEditCardContent(
   var holderName by remember { mutableStateOf(existingCard?.holderName.orEmpty()) }
   var expiryDigits by remember { mutableStateOf(existingCard?.expiry.orEmpty().filter(Char::isDigit).take(4)) }
   var cvv by remember { mutableStateOf(existingCard?.cvv.orEmpty()) }
+  var note by remember { mutableStateOf(existingCard?.note.orEmpty()) }
+  var pinned by remember { mutableStateOf(existingCard?.pinned ?: false) }
   var finishId by remember { mutableStateOf(existingCard?.finishId ?: CardFinish.NAVY_PRISM.id) }
+  var chosenNetwork by remember { mutableStateOf(existingCard?.network ?: CardNetwork.OTHER) }
+  var networkManuallyChosen by remember { mutableStateOf(existingCard != null && existingCard.network != CardNetwork.OTHER) }
 
   var scanBusy by remember { mutableStateOf(false) }
   var scanStatusText by remember { mutableStateOf("Reading card…") }
   var scanErrorText by remember { mutableStateOf<String?>(null) }
-  var liveHintText by remember { mutableStateOf("Point camera at your card") }
+  var liveHintText by remember { mutableStateOf("Align card inside the frame") }
+  var nfcStatusText by remember { mutableStateOf("Hold contactless card on the back of your phone") }
   var validationError by remember { mutableStateOf<String?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
 
@@ -191,6 +216,7 @@ fun AddEditCardContent(
   }
   var requestedCameraOnce by remember { mutableStateOf(false) }
   var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+  var cameraRef by remember { mutableStateOf<Camera?>(null) }
 
   var pendingCameraFile by remember { mutableStateOf<File?>(null) }
   var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -201,9 +227,11 @@ fun AddEditCardContent(
   val expiryFocus = remember { FocusRequester() }
   val cvvFocus = remember { FocusRequester() }
 
-  // When flipping to the back for Expiry & CVV, smoothly focus Expiry if not yet filled
+  val nfcAdapter = remember(context) { runCatching { NfcAdapter.getDefaultAdapter(context) }.getOrNull() }
+  val hasNfcHardware = nfcAdapter != null
+
   LaunchedEffect(cardFlipped) {
-    if (cardFlipped && !isPostScanReview && !isScanMode) {
+    if (cardFlipped && !isPostScanReview && !isScanMode && !isNfcMode) {
       delay(220)
       if (expiryDigits.length < 4) {
         runCatching { expiryFocus.requestFocus() }
@@ -214,8 +242,16 @@ fun AddEditCardContent(
   }
 
   fun applyScannedDraft(draft: ScannedCardDraft) {
-    if (draft.number.isNotEmpty()) rawDigits = draft.number.filter(Char::isDigit).take(16)
+    val cleanNumber = draft.number.filter(Char::isDigit).take(16)
+    if (cleanNumber.isNotEmpty()) {
+      rawDigits = cleanNumber
+      if (!networkManuallyChosen) {
+        val detected = CardFormatter.detectNetwork(cleanNumber)
+        if (detected != CardNetwork.OTHER) chosenNetwork = detected
+      }
+    }
     if (draft.expiry.isNotEmpty()) expiryDigits = draft.expiry.filter(Char::isDigit).take(4)
+    if (draft.cvv.isNotEmpty()) cvv = draft.cvv.filter(Char::isDigit).take(4)
     if (draft.holderName.isNotEmpty() && holderName.isBlank()) holderName = draft.holderName
     if (draft.nickname.isNotEmpty() && nickname.isBlank()) nickname = draft.nickname
     if (draft.detectedKind != null) kind = draft.detectedKind
@@ -224,8 +260,10 @@ fun AddEditCardContent(
     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     scanErrorText = null
     validationError = null
+    torchEnabled = false
     cardFlipped = false
     isScanMode = false
+    isNfcMode = false
     isPostScanReview = true
   }
 
@@ -239,7 +277,7 @@ fun AddEditCardContent(
       result
         .onSuccess { draft -> applyScannedDraft(draft) }
         .onFailure { err ->
-          scanErrorText = err.message ?: "Couldn't read card details. Try another photo or enter manually."
+          scanErrorText = err.message ?: "Couldn't read card details. Try NFC tap, another photo, or enter manually."
         }
     }
   }
@@ -259,8 +297,39 @@ fun AddEditCardContent(
       result
         .onSuccess { draft -> applyScannedDraft(draft) }
         .onFailure { err ->
-          scanErrorText = err.message ?: "Couldn't spot card details. Hold steady or use a photo."
+          scanErrorText = err.message ?: "Couldn't spot digits clearly. Turn on flash, try NFC tap, or enter manually."
         }
+    }
+  }
+
+  // NFC ReaderMode active only while user explicitly opens the NFC tap panel
+  DisposableEffect(isNfcMode, nfcAdapter) {
+    val activity = context as? Activity
+    if (!isNfcMode || activity == null || nfcAdapter == null || !nfcAdapter.isEnabled) {
+      return@DisposableEffect onDispose {}
+    }
+
+    val callback =
+      NfcAdapter.ReaderCallback { tag ->
+        scope.launch {
+          nfcStatusText = "Reading chip…"
+          val res = withContext(Dispatchers.IO) { EmvNfcCardReader.readCard(tag) }
+          res
+            .onSuccess { draft -> applyScannedDraft(draft) }
+            .onFailure { err ->
+              nfcStatusText = err.message ?: "Hold contactless card steady against the back for 1 second."
+            }
+        }
+      }
+
+    val flags =
+      NfcAdapter.FLAG_READER_NFC_A or
+        NfcAdapter.FLAG_READER_NFC_B or
+        NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK
+    runCatching { nfcAdapter.enableReaderMode(activity, callback, flags, null) }
+
+    onDispose {
+      runCatching { nfcAdapter.disableReaderMode(activity) }
     }
   }
 
@@ -290,8 +359,8 @@ fun AddEditCardContent(
       }
     }
 
-  LaunchedEffect(isScanMode) {
-    if (isScanMode) {
+  LaunchedEffect(isScanMode, isNfcMode) {
+    if (isScanMode && !isNfcMode) {
       hasCameraPermission =
         ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
       if (!hasCameraPermission && !requestedCameraOnce) {
@@ -299,18 +368,21 @@ fun AddEditCardContent(
         cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
       }
     }
+    if (!isScanMode) torchEnabled = false
   }
 
   val formattedExpiry = remember(expiryDigits) { CardFormatter.formatExpiryInput(expiryDigits) }
-  val detectedNetwork =
-    if (rawDigits.length >= 4) CardFormatter.detectNetwork(rawDigits)
-    else existingCard?.network ?: CardNetwork.OTHER
+  val activeNetwork =
+    if (networkManuallyChosen) chosenNetwork
+    else if (rawDigits.length >= 4) CardFormatter.detectNetwork(rawDigits).takeIf { it != CardNetwork.OTHER } ?: chosenNetwork
+    else chosenNetwork
+
   val selectedFinish =
     CardFinish.entries.firstOrNull { it.id == finishId } ?: CardFinish.NAVY_PRISM
 
   val effectiveNickname =
     nickname.trim().ifBlank {
-      if (detectedNetwork != CardNetwork.OTHER) "${detectedNetwork.label} ${kind.label}"
+      if (activeNetwork != CardNetwork.OTHER) "${activeNetwork.label} ${kind.label}"
       else "${kind.label} Card"
     }
 
@@ -320,19 +392,21 @@ fun AddEditCardContent(
       nickname = nickname.ifBlank { if (isPostScanReview) effectiveNickname else "My card" },
       issuer = existingCard?.issuer.orEmpty(),
       kind = kind,
-      network = detectedNetwork,
+      network = activeNetwork,
       number = rawDigits,
       holderName = holderName.ifBlank { "Cardholder" },
       expiry = formattedExpiry,
       cvv = cvv,
       finishId = finishId,
+      note = note.trim(),
+      pinned = pinned,
     )
 
   val readyToSavePrompt =
     existingCard == null &&
       !isPostScanReview &&
       cardFlipped &&
-      (rawDigits.length == 4 || rawDigits.length in 13..19) &&
+      (rawDigits.length == 4 || rawDigits.length in 13..16) &&
       expiryDigits.length == 4 &&
       cvv.length in 3..4 &&
       holderName.isNotBlank() &&
@@ -378,12 +452,14 @@ fun AddEditCardContent(
             nickname = cleanName,
             issuer = existingCard?.issuer ?: cleanName,
             kind = kind,
-            network = detectedNetwork,
+            network = activeNetwork,
             number = rawDigits,
             holderName = cleanHolder,
             expiry = expiryToSave,
             cvv = cvv,
             finishId = finishId,
+            note = note.trim(),
+            pinned = pinned,
             updatedAt = System.currentTimeMillis(),
           ),
         )
@@ -411,6 +487,7 @@ fun AddEditCardContent(
       Text(
         text =
           when {
+            isNfcMode -> "Tap card (NFC)"
             isScanMode -> "Scan card"
             isPostScanReview -> "Card scanned"
             existingCard != null -> "Edit card"
@@ -424,7 +501,7 @@ fun AddEditCardContent(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        if (!isScanMode) {
+        if (!isScanMode && !isNfcMode) {
           Row(
             modifier =
               Modifier
@@ -474,11 +551,86 @@ fun AddEditCardContent(
       }
     }
 
-    if (isScanMode) {
+    if (isNfcMode) {
+      val nfcEnabled = nfcAdapter?.isEnabled == true
       Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .aspectRatio(1.59f)
+              .clip(RoundedCornerShape(20.dp))
+              .background(Color(0xFF16181B))
+              .padding(24.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(
+              imageVector = DeckIcons.Contactless,
+              contentDescription = null,
+              tint = if (nfcEnabled) Color(0xFF60A5FA) else Color.White.copy(alpha = 0.65f),
+              modifier = Modifier.size(44.dp),
+            )
+            Text(
+              text =
+                when {
+                  !hasNfcHardware -> "This phone doesn't have an NFC reader."
+                  !nfcEnabled -> "Turn on NFC in system settings to tap contactless cards."
+                  else -> nfcStatusText
+                },
+              color = Color.White,
+              fontSize = 14.sp,
+              textAlign = TextAlign.Center,
+            )
+            if (hasNfcHardware && !nfcEnabled) {
+              TextButton(
+                onClick = {
+                  runCatching { context.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }
+                },
+              ) {
+                Text("Open NFC settings", color = Color(0xFF93C5FD), fontWeight = FontWeight.SemiBold)
+              }
+            }
+          }
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+          TextButton(
+            onClick = {
+              isNfcMode = false
+              isScanMode = true
+            },
+          ) {
+            Icon(DeckIcons.Camera, contentDescription = null, tint = Color(0xFF101012), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Back to camera", color = Color(0xFF101012), fontWeight = FontWeight.SemiBold)
+          }
+          TextButton(
+            onClick = {
+              isNfcMode = false
+              isScanMode = false
+            },
+          ) {
+            Icon(DeckIcons.Edit, contentDescription = null, tint = Color(0xFF101012), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Enter manually", color = Color(0xFF101012), fontWeight = FontWeight.SemiBold)
+          }
+        }
+      }
+      return
+    }
+
+    if (isScanMode) {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-          text = "Point at your card — details and color match automatically.",
-          fontSize = 14.sp,
+          text = "Hold card steady inside the frame — or tap an NFC card / photo.",
+          fontSize = 13.sp,
           color = Color(0xFF656569),
         )
 
@@ -494,17 +646,19 @@ fun AddEditCardContent(
           if (hasCameraPermission) {
             LiveCardScannerView(
               scanningEnabled = !scanBusy,
+              torchEnabled = torchEnabled,
+              onCameraBound = { cameraRef = it },
               onPreviewReady = { previewViewRef = it },
               onLiveProgress = { draft, mergedExpiry ->
                 liveHintText =
                   when {
-                    mergedExpiry.isNotEmpty() && draft.number.length == 4 ->
-                      "Found $mergedExpiry & •••• ${draft.number} — align full number"
+                    mergedExpiry.isNotEmpty() && draft.number.length >= 4 ->
+                      "Found $mergedExpiry & •••• ${draft.number.takeLast(4)} — align full number"
                     mergedExpiry.isNotEmpty() ->
-                      "Found expiry $mergedExpiry — align card number"
+                      "Found expiry $mergedExpiry — align number"
                     draft.number.length >= 4 ->
                       "Spotted •••• ${draft.number.takeLast(4)} — hold steady"
-                    else -> "Point camera at your card"
+                    else -> "Align card inside the frame"
                   }
               },
               onDetectedComplete = { completeDraft ->
@@ -522,6 +676,28 @@ fun AddEditCardContent(
                   .padding(14.dp)
                   .border(1.5.dp, Color.White.copy(alpha = 0.48f), RoundedCornerShape(12.dp)),
             )
+
+            // Flashlight toggle for indoor glare/metallic embossed digits
+            if (!scanBusy && (cameraRef?.cameraInfo?.hasFlashUnit() != false)) {
+              Box(
+                modifier =
+                  Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(14.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(if (torchEnabled) Color.White else Color.Black.copy(alpha = 0.56f))
+                    .clickable { torchEnabled = !torchEnabled },
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                  imageVector = DeckIcons.Flash,
+                  contentDescription = if (torchEnabled) "Turn off flash" else "Turn on flash",
+                  tint = if (torchEnabled) Color(0xFF101012) else Color.White,
+                  modifier = Modifier.size(17.dp),
+                )
+              }
+            }
 
             if (!scanBusy) {
               Box(
@@ -643,7 +819,7 @@ fun AddEditCardContent(
               disabledContainerColor = Color(0xFF3A3A3D),
               disabledContentColor = Color.White.copy(alpha = 0.85f),
             ),
-          modifier = Modifier.fillMaxWidth().height(50.dp),
+          modifier = Modifier.fillMaxWidth().height(48.dp),
         ) {
           if (scanBusy) {
             CircularProgressIndicator(
@@ -660,20 +836,35 @@ fun AddEditCardContent(
           }
         }
 
+        // Secondary fallback row: NFC card tap (highlighted if scan failed), Photo pick, and Manual
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceEvenly,
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          TextButton(
-            enabled = !scanBusy,
-            onClick = {
-              scanErrorText = null
-              isScanMode = false
-            },
-          ) {
-            Icon(DeckIcons.Edit, contentDescription = null, tint = Color(0xFF101012), modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Enter manually", color = Color(0xFF101012), fontWeight = FontWeight.SemiBold)
+          if (hasNfcHardware) {
+            TextButton(
+              enabled = !scanBusy,
+              onClick = {
+                scanErrorText = null
+                torchEnabled = false
+                isScanMode = false
+                isNfcMode = true
+              },
+            ) {
+              Icon(
+                DeckIcons.Contactless,
+                contentDescription = null,
+                tint = if (scanErrorText != null) Color(0xFF1D4ED8) else Color(0xFF101012),
+                modifier = Modifier.size(15.dp),
+              )
+              Spacer(Modifier.width(5.dp))
+              Text(
+                "Tap NFC",
+                color = if (scanErrorText != null) Color(0xFF1D4ED8) else Color(0xFF101012),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+              )
+            }
           }
           TextButton(
             enabled = !scanBusy,
@@ -684,16 +875,27 @@ fun AddEditCardContent(
               )
             },
           ) {
-            Icon(DeckIcons.Photo, contentDescription = null, tint = Color(0xFF101012), modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Use a photo", color = Color(0xFF101012), fontWeight = FontWeight.SemiBold)
+            Icon(DeckIcons.Photo, contentDescription = null, tint = Color(0xFF101012), modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("Photo", color = Color(0xFF101012), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+          }
+          TextButton(
+            enabled = !scanBusy,
+            onClick = {
+              scanErrorText = null
+              isScanMode = false
+            },
+          ) {
+            Icon(DeckIcons.Edit, contentDescription = null, tint = Color(0xFF101012), modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(5.dp))
+            Text("Manual", color = Color(0xFF101012), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
           }
         }
       }
       return
     }
 
-    // Live 3D Flippable Card Preview (pure visual — tap card anytime to flip manually between front and back)
+    // Live 3D Flippable Card Preview (pure physical look — tap card to flip anytime)
     Column(
       modifier = Modifier.fillMaxWidth(),
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -714,8 +916,6 @@ fun AddEditCardContent(
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           cardFlipped = !cardFlipped
         },
-        frontFlipHint = "Tap card to flip",
-        backFlipHint = "Tap card to flip",
         modifier = Modifier.width(256.dp),
       )
 
@@ -729,7 +929,6 @@ fun AddEditCardContent(
     }
 
     if (isPostScanReview) {
-      // Snappy post-scan confirmation: matched color & filled details, only Credit vs Debit left
       Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -808,6 +1007,16 @@ fun AddEditCardContent(
           }
         }
 
+        // Carrier picker right in post-scan confirm too
+        CarrierSelectorRow(
+          selected = activeNetwork,
+          onSelect = { net ->
+            chosenNetwork = net
+            networkManuallyChosen = true
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          },
+        )
+
         Button(
           onClick = { attemptSave(allowAutoNickname = true) },
           shape = CircleShape,
@@ -833,10 +1042,11 @@ fun AddEditCardContent(
       return
     }
 
-    // Centered Credit / Debit selector (flip cue lives subtly on the card itself)
-    Box(
+    // Type selector (Credit / Debit) + Pin toggle chip
+    Row(
       modifier = Modifier.fillMaxWidth(),
-      contentAlignment = Alignment.Center,
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
     ) {
       Row(
         modifier =
@@ -860,7 +1070,7 @@ fun AddEditCardContent(
                   kind = option
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 16.dp),
             contentAlignment = Alignment.Center,
           ) {
             Text(
@@ -872,9 +1082,40 @@ fun AddEditCardContent(
           }
         }
       }
+
+      Box(
+        modifier =
+          Modifier
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(if (pinned) Color(0xFF101012) else Color(0xFFF1F1F4))
+            .clickable {
+              pinned = !pinned
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = if (pinned) "Pinned first" else "Pin first",
+          color = if (pinned) Color.White else Color(0xFF656569),
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Medium,
+        )
+      }
     }
 
-    // Grouped Form Container synchronized with Card Front (Name, Holder, 16-digit Number) vs Card Back (Expiry, CVV)
+    // Explicit Carrier Selector: Visa, Mastercard, RuPay, AMEX
+    CarrierSelectorRow(
+      selected = activeNetwork,
+      onSelect = { net ->
+        chosenNetwork = net
+        networkManuallyChosen = true
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+      },
+    )
+
+    // Grouped Form Container synchronized with Card Front vs Card Back (auto-flips at 16 digits)
     AnimatedContent(
       targetState = cardFlipped,
       transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -932,9 +1173,13 @@ fun AddEditCardContent(
               rawDigits = clean
               validationError = null
 
-              val targetLen =
-                if (CardFormatter.detectNetwork(clean) == CardNetwork.AMEX) 15
-                else 16
+              val detected = CardFormatter.detectNetwork(clean)
+              if (!networkManuallyChosen && clean.length >= 4 && detected != CardNetwork.OTHER) {
+                chosenNetwork = detected
+              }
+
+              val effectiveNet = if (networkManuallyChosen) chosenNetwork else detected
+              val targetLen = if (effectiveNet == CardNetwork.AMEX) 15 else 16
               // Auto-flip card to the back once full 16 (or 15 Amex) digits are entered
               if (prevLen < targetLen && clean.length == targetLen && !cardFlipped) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -953,71 +1198,86 @@ fun AddEditCardContent(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { cardFlipped = true }),
             visualTransformation =
-              remember(detectedNetwork, rawDigits.length) {
-                cardNumberVisualTransformation(detectedNetwork, rawDigits.length)
+              remember(activeNetwork, rawDigits.length) {
+                cardNumberVisualTransformation(activeNetwork, rawDigits.length)
               },
-            trailingText = if (rawDigits.length >= 4 && detectedNetwork != CardNetwork.OTHER) detectedNetwork.label else null,
             modifier = Modifier.focusRequester(numberFocus),
           )
         }
       } else {
-        Row(
+        Column(
           modifier =
             Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(18.dp))
               .background(Color(0xFFF5F5F7))
               .padding(horizontal = 16.dp),
-          verticalAlignment = Alignment.CenterVertically,
         ) {
-          CleanRowInput(
-            label = "Expiry",
-            value = expiryDigits,
-            onValueChange = { next ->
-              val clean = next.filter(Char::isDigit).take(4)
-              val prevLen = expiryDigits.length
-              expiryDigits = clean
-              validationError = null
-              if (prevLen < 4 && clean.length == 4) {
-                runCatching { cvvFocus.requestFocus() }
-              }
-            },
-            placeholder = "MM/YY",
-            fieldDescription = "Expiry",
-            textStyle =
-              TextStyle(
-                color = Color(0xFF101012),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.Monospace,
-              ),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { runCatching { cvvFocus.requestFocus() } }),
-            visualTransformation = remember { expiryVisualTransformation() },
-            modifier = Modifier.weight(1f).focusRequester(expiryFocus),
-          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            CleanRowInput(
+              label = "Expiry",
+              value = expiryDigits,
+              onValueChange = { next ->
+                val clean = next.filter(Char::isDigit).take(4)
+                val prevLen = expiryDigits.length
+                expiryDigits = clean
+                validationError = null
+                if (prevLen < 4 && clean.length == 4) {
+                  runCatching { cvvFocus.requestFocus() }
+                }
+              },
+              placeholder = "MM/YY",
+              fieldDescription = "Expiry",
+              textStyle =
+                TextStyle(
+                  color = Color(0xFF101012),
+                  fontSize = 17.sp,
+                  fontWeight = FontWeight.Medium,
+                  fontFamily = FontFamily.Monospace,
+                ),
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+              keyboardActions = KeyboardActions(onNext = { runCatching { cvvFocus.requestFocus() } }),
+              visualTransformation = remember { expiryVisualTransformation() },
+              modifier = Modifier.weight(1f).focusRequester(expiryFocus),
+            )
 
-          Box(modifier = Modifier.width(1.dp).height(44.dp).background(Color(0xFFE3E3E6)))
+            Box(modifier = Modifier.width(1.dp).height(44.dp).background(Color(0xFFE3E3E6)))
+
+            CleanRowInput(
+              label = "CVV",
+              value = cvv,
+              onValueChange = {
+                cvv = it.filter(Char::isDigit).take(4)
+                validationError = null
+              },
+              placeholder = "Optional",
+              fieldDescription = "CVV",
+              textStyle =
+                TextStyle(
+                  color = Color(0xFF101012),
+                  fontSize = 17.sp,
+                  fontWeight = FontWeight.Medium,
+                  fontFamily = FontFamily.Monospace,
+                ),
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+              modifier = Modifier.weight(1f).padding(start = 16.dp).focusRequester(cvvFocus),
+            )
+          }
+
+          SheetDivider()
 
           CleanRowInput(
-            label = "CVV",
-            value = cvv,
-            onValueChange = {
-              cvv = it.filter(Char::isDigit).take(4)
-              validationError = null
-            },
-            placeholder = "Optional",
-            fieldDescription = "CVV",
-            textStyle =
-              TextStyle(
-                color = Color(0xFF101012),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Medium,
-                fontFamily = FontFamily.Monospace,
-              ),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            label = "Best for (optional)",
+            value = note,
+            onValueChange = { note = it.take(36) },
+            placeholder = "e.g. Dining, Zero forex, Fuel",
+            fieldDescription = "Best for note",
+            textStyle = TextStyle(color = Color(0xFF101012), fontSize = 15.sp, fontWeight = FontWeight.Medium),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { attemptSave(allowAutoNickname = false) }),
-            modifier = Modifier.weight(1f).padding(start = 16.dp).focusRequester(cvvFocus),
           )
         }
       }
@@ -1115,6 +1375,39 @@ fun AddEditCardContent(
 }
 
 @Composable
+private fun CarrierSelectorRow(
+  selected: CardNetwork,
+  onSelect: (CardNetwork) -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    CARRIER_CHOICES.forEach { net ->
+      val active = selected == net
+      Box(
+        modifier =
+          Modifier
+            .weight(1f)
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(if (active) Color(0xFF101012) else Color(0xFFF1F1F4))
+            .clickable { onSelect(net) },
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = net.label,
+          color = if (active) Color.White else Color(0xFF5A5A60),
+          fontSize = 12.sp,
+          fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+          maxLines = 1,
+        )
+      }
+    }
+  }
+}
+
+@Composable
 private fun CleanRowInput(
   label: String,
   value: String,
@@ -1126,32 +1419,17 @@ private fun CleanRowInput(
   modifier: Modifier = Modifier,
   keyboardActions: KeyboardActions = KeyboardActions.Default,
   visualTransformation: VisualTransformation = VisualTransformation.None,
-  trailingText: String? = null,
 ) {
   Column(
     modifier = modifier.fillMaxWidth().padding(vertical = 11.dp),
     verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Text(
-        text = label,
-        color = Color(0xFF69696E),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-      )
-      if (trailingText != null) {
-        Text(
-          text = trailingText,
-          color = Color(0xFF101012),
-          fontSize = 11.sp,
-          fontWeight = FontWeight.SemiBold,
-        )
-      }
-    }
+    Text(
+      text = label,
+      color = Color(0xFF69696E),
+      fontSize = 12.sp,
+      fontWeight = FontWeight.Medium,
+    )
 
     BasicTextField(
       value = value,
@@ -1245,6 +1523,8 @@ private fun FinishSwatchDot(finish: CardFinish, sizeDp: Int) {
 @Composable
 private fun LiveCardScannerView(
   scanningEnabled: Boolean,
+  torchEnabled: Boolean,
+  onCameraBound: (Camera) -> Unit,
   onPreviewReady: (PreviewView) -> Unit,
   onLiveProgress: (ScannedCardDraft, String) -> Unit,
   onDetectedComplete: (ScannedCardDraft) -> Unit,
@@ -1265,6 +1545,25 @@ private fun LiveCardScannerView(
   val onDetectedState by rememberUpdatedState(onDetectedComplete)
 
   var previewView by remember { mutableStateOf<PreviewView?>(null) }
+  var boundCamera by remember { mutableStateOf<Camera?>(null) }
+
+  LaunchedEffect(torchEnabled, boundCamera) {
+    runCatching { boundCamera?.cameraControl?.enableTorch(torchEnabled) }
+  }
+
+  // Periodic gentle center autofocus keeps glossy/embossed metallic cards crisp up close
+  LaunchedEffect(boundCamera, scanningEnabled) {
+    val cam = boundCamera ?: return@LaunchedEffect
+    while (isActive && scanningEnabled) {
+      val factory = SurfaceOrientedMeteringPointFactory(1f, 1f)
+      val action =
+        FocusMeteringAction.Builder(factory.createPoint(0.5f, 0.5f), FocusMeteringAction.FLAG_AF)
+          .setAutoCancelDuration(2, TimeUnit.SECONDS)
+          .build()
+      runCatching { cam.cameraControl.startFocusAndMetering(action) }
+      delay(2200)
+    }
+  }
 
   DisposableEffect(Unit) {
     onDispose {
@@ -1278,8 +1577,10 @@ private fun LiveCardScannerView(
     var boundProvider: ProcessCameraProvider? = null
     var accumulatedExpiry = ""
     var accumulatedHolder = ""
+    var accumulatedCvv = ""
     var accumulatedNickname = ""
     var accumulatedKind: CardKind? = null
+    var frameCounter = 0
     var detectedAlready = false
     var isProcessingFrame = false
 
@@ -1297,7 +1598,7 @@ private fun LiveCardScannerView(
           ResolutionSelector.Builder()
             .setResolutionStrategy(
               ResolutionStrategy(
-                Size(1280, 720),
+                Size(1920, 1080),
                 ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER,
               ),
             )
@@ -1315,11 +1616,14 @@ private fun LiveCardScannerView(
             return@setAnalyzer
           }
           isProcessingFrame = true
+          val useContrast = (frameCounter++ % 3) == 2
           CardOcrHelper.analyzeLiveFrame(
             imageProxy = imageProxy,
+            useContrastPass = useContrast,
             onResult = { draft ->
               if (draft.expiry.isNotEmpty()) accumulatedExpiry = draft.expiry
               if (draft.holderName.isNotEmpty()) accumulatedHolder = draft.holderName
+              if (draft.cvv.isNotEmpty()) accumulatedCvv = draft.cvv
               if (draft.nickname.isNotEmpty()) accumulatedNickname = draft.nickname
               if (draft.detectedKind != null) accumulatedKind = draft.detectedKind
 
@@ -1328,6 +1632,7 @@ private fun LiveCardScannerView(
                   number = draft.number,
                   expiry = draft.expiry.ifEmpty { accumulatedExpiry },
                   holderName = draft.holderName.ifEmpty { accumulatedHolder },
+                  cvv = draft.cvv.ifEmpty { accumulatedCvv },
                   nickname = draft.nickname.ifEmpty { accumulatedNickname },
                   detectedKind = draft.detectedKind ?: accumulatedKind,
                   finishId = draft.finishId,
@@ -1347,18 +1652,22 @@ private fun LiveCardScannerView(
 
         runCatching {
           provider.unbindAll()
-          provider.bindToLifecycle(
-            lifecycleOwner,
-            CameraSelector.DEFAULT_BACK_CAMERA,
-            preview,
-            analysis,
-          )
+          val camera =
+            provider.bindToLifecycle(
+              lifecycleOwner,
+              CameraSelector.DEFAULT_BACK_CAMERA,
+              preview,
+              analysis,
+            )
+          boundCamera = camera
+          onCameraBound(camera)
         }
       }
 
     cameraProviderFuture.addListener(listener, mainExecutor)
 
     onDispose {
+      runCatching { boundCamera?.cameraControl?.enableTorch(false) }
       boundProvider?.unbindAll()
     }
   }
