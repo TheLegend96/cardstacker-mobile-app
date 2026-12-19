@@ -143,52 +143,57 @@ half4 main(float2 fragCoord) {
   // Pitch obsidian charcoal base
   float3 col = float3(0.018, 0.018, 0.024);
 
+  // Keep all glow, smoke, and sparks cleanly bounded inside the mobile viewport
+  float2 scrUv = fragCoord / res;
+  float safeFrame = smoothstep(0.06, 0.16, scrUv.x) * (1.0 - smoothstep(0.84, 0.94, scrUv.x))
+    * smoothstep(0.10, 0.22, scrUv.y) * (1.0 - smoothstep(0.78, 0.90, scrUv.y));
+
   // 1. Warm volumetric glare illuminating the dark room around the burning edge
-  float2 glareDelta = (fragCoord - float2(cardCenter.x + wind * 26.0, burnY)) / max(cardSize.x * 0.92, 1.0);
-  glareDelta.y *= 1.18;
+  float2 glareDelta = (fragCoord - float2(cardCenter.x + wind * 18.0, burnY)) / max(cardSize.x * 0.78, 1.0);
+  glareDelta.y *= 1.15;
   float glareDist = length(glareDelta);
   float flicker = 0.90 + 0.10 * sin(time * 13.0 + sin(time * 7.3) * 2.1);
-  float glare = exp(-glareDist * glareDist * 2.3) * pow(max(activeEnv, 0.0), 0.72) * flicker;
-  col += float3(0.95, 0.34, 0.04) * (glare * 0.34);
-  col += float3(1.0, 0.74, 0.26) * (exp(-glareDist * glareDist * 7.5) * glare * 0.24);
+  float glare = exp(-glareDist * glareDist * 2.6) * pow(max(activeEnv, 0.0), 0.72) * flicker * safeFrame;
+  col += float3(0.95, 0.34, 0.04) * (glare * 0.32);
+  col += float3(1.0, 0.74, 0.26) * (exp(-glareDist * glareDist * 7.8) * glare * 0.22);
 
-  // 2. Rising translucent grey smoke plumes backlit by the fire base (bent by wind)
-  float riseDist = (burnY + cardSize.y * 0.16 - fragCoord.y) / max(cardSize.y * 2.3, 1.0);
-  if (riseDist > -0.05 && riseDist < 1.35) {
-    float riseBand = smoothstep(-0.04, 0.18, riseDist) * (1.0 - smoothstep(0.45, 1.25, riseDist));
-    float horizSpan = abs(fragCoord.x - (cardCenter.x + wind * riseDist * 95.0)) / max(cardSize.x * (0.58 + riseDist * 0.42), 1.0);
-    float sideFade = 1.0 - smoothstep(0.32, 1.08, horizSpan);
+  // 2. Rising translucent grey smoke plumes backlit by the fire base (bent by wind, kept inside frame)
+  float riseDist = (burnY + cardSize.y * 0.12 - fragCoord.y) / max(cardSize.y * 1.75, 1.0);
+  if (riseDist > -0.05 && riseDist < 1.25) {
+    float riseBand = smoothstep(-0.04, 0.18, riseDist) * (1.0 - smoothstep(0.40, 1.15, riseDist));
+    float horizSpan = abs(fragCoord.x - (cardCenter.x + wind * riseDist * 62.0)) / max(cardSize.x * (0.48 + riseDist * 0.34), 1.0);
+    float sideFade = 1.0 - smoothstep(0.28, 0.95, horizSpan);
 
     float2 sUv = float2(
-      (fragCoord.x - cardCenter.x) / max(cardSize.x, 1.0) * 2.6 - wind * riseDist * 0.85 + seed,
-      fragCoord.y / max(cardSize.y, 1.0) * 1.9 + time * 0.58
+      (fragCoord.x - cardCenter.x) / max(cardSize.x, 1.0) * 2.4 - wind * riseDist * 0.72 + seed,
+      fragCoord.y / max(cardSize.y, 1.0) * 1.8 + time * 0.65
     );
     float w1 = fbm(sUv) - 0.5;
-    float smokeVal = fbm(sUv * 1.7 + float2(w1 * 1.3, time * 0.38));
-    float smokeDensity = smoothstep(0.34, 0.78, smokeVal) * riseBand * sideFade * smokeEnv;
+    float smokeVal = fbm(sUv * 1.6 + float2(w1 * 1.2, time * 0.42));
+    float smokeDensity = smoothstep(0.34, 0.78, smokeVal) * riseBand * sideFade * smokeEnv * safeFrame;
 
     float3 coolSmoke = float3(0.24, 0.24, 0.27);
     float3 warmSmoke = float3(0.62, 0.28, 0.10);
-    float3 smokeCol = mix(warmSmoke, coolSmoke, smoothstep(0.04, 0.44, riseDist));
-    col = mix(col, col + smokeCol * 0.48, clamp(smokeDensity * 0.82, 0.0, 0.75));
+    float3 smokeCol = mix(warmSmoke, coolSmoke, smoothstep(0.04, 0.42, riseDist));
+    col = mix(col, col + smokeCol * 0.48, clamp(smokeDensity * 0.80, 0.0, 0.72));
   }
 
-  // 3. 3 parallax depth layers of wobbling drifting sparks with tapered glowing trails
-  float spanMask = 1.0 - smoothstep(cardSize.x * 0.55, cardSize.x * 1.15, abs(fragCoord.x - (cardCenter.x + wind * 65.0)));
-  float topStart = burnY - cardSize.y * 2.1;
-  float topEnd = burnY - cardSize.y * 0.20;
-  float botStart = max(burnY + cardSize.y * 0.22, cardCenter.y + cardSize.y * 0.22);
-  float botEnd = max(cardCenter.y + cardSize.y * 0.85, botStart + 24.0);
+  // 3. 3 parallax depth layers of smooth wobbling drifting sparks with tapered trails (bounded inside frame)
+  float spanMask = 1.0 - smoothstep(cardSize.x * 0.42, cardSize.x * 0.88, abs(fragCoord.x - (cardCenter.x + wind * 42.0)));
+  float topStart = burnY - cardSize.y * 1.45;
+  float topEnd = burnY - cardSize.y * 0.18;
+  float botStart = max(burnY + cardSize.y * 0.18, cardCenter.y + cardSize.y * 0.18);
+  float botEnd = max(cardCenter.y + cardSize.y * 0.65, botStart + 20.0);
   float riseZone = smoothstep(topStart, topEnd, fragCoord.y) * (1.0 - smoothstep(botStart, botEnd, fragCoord.y));
-  float spawnMask = riseZone * spanMask * smoothstep(0.02, 0.12, progress) * (1.0 - smoothstep(0.88, 1.0, progress));
+  float spawnMask = riseZone * spanMask * safeFrame * smoothstep(0.02, 0.12, progress) * (1.0 - smoothstep(0.88, 1.0, progress));
 
   if (spawnMask > 0.005) {
     float3 sparkAccum = float3(0.0);
     for (int layer = 0; layer < 3; layer++) {
       float fl = float(layer);
-      float cellPx = mix(58.0, 34.0, fl * 0.5) * (minDim / 390.0);
+      float cellPx = mix(54.0, 32.0, fl * 0.5) * (minDim / 390.0);
       float speedPx = mix(118.0, 185.0, fl * 0.5) * (minDim / 390.0);
-      float2 driftCoord = fragCoord - float2(wind * time * (70.0 + fl * 32.0), -time * speedPx);
+      float2 driftCoord = fragCoord - float2(wind * time * (52.0 + fl * 24.0), -time * speedPx);
       float2 gridPos = driftCoord / max(cellPx, 1.0);
       float2 baseCell = floor(gridPos);
 
@@ -196,26 +201,25 @@ half4 main(float2 fragCoord) {
         for (int oy = -1; oy <= 1; oy++) {
           float2 cell = baseCell + float2(float(ox), float(oy));
           float2 rnd = hash22(cell + float2(fl * 31.7 + seed, fl * 17.3));
-          if (rnd.x > 0.58) {
-            float wobble = sin(time * (3.2 + rnd.y * 3.8) + rnd.x * 24.0) * 0.32;
+          if (rnd.x > 0.62) {
+            float wobble = sin(time * (3.2 + rnd.y * 3.8) + rnd.x * 24.0) * 0.28;
             float2 sparkLocal = float2(rnd.x * 0.7 + 0.15 + wobble, rnd.y * 0.75 + 0.12);
-            float2 sparkWorld = (cell + sparkLocal) * cellPx + float2(wind * time * (70.0 + fl * 32.0), -time * speedPx);
+            float2 sparkWorld = (cell + sparkLocal) * cellPx + float2(wind * time * (52.0 + fl * 24.0), -time * speedPx);
 
-            // Tapered streak tail aligned with upward velocity + wind
-            float tailScale = mix(8.0, 15.0, rnd.y) * (minDim / 390.0);
-            float2 tailEnd = sparkWorld + float2(-wind * tailScale * 0.8 - wobble * 4.5, tailScale);
+            float tailScale = mix(7.0, 13.0, rnd.y) * (minDim / 390.0);
+            float2 tailEnd = sparkWorld + float2(-wind * tailScale * 0.75 - wobble * 4.0, tailScale);
 
             float dSeg = sdSegment(fragCoord, sparkWorld, tailEnd);
             float dHead = length(fragCoord - sparkWorld);
 
-            float headGlow = exp(-dHead * dHead / max(cellPx * 0.08, 1.5));
-            float tailGlow = exp(-dSeg * dSeg / max(cellPx * 0.025, 0.9)) * 0.65;
+            float headGlow = exp(-dHead * dHead / max(cellPx * 0.045, 2.2));
+            float tailGlow = exp(-dSeg * dSeg / max(cellPx * 0.018, 1.2)) * 0.55;
             float lifeFlicker = (0.45 + 0.55 * sin(time * (14.0 + rnd.x * 16.0) + rnd.y * 40.0));
-            float distFade = 1.0 - smoothstep(cardSize.y * 0.35, cardSize.y * 1.9, max(burnY - sparkWorld.y, 0.0));
+            float distFade = 1.0 - smoothstep(cardSize.y * 0.28, cardSize.y * 1.45, max(burnY - sparkWorld.y, 0.0));
 
-            float intensity = (headGlow * 1.35 + tailGlow) * lifeFlicker * distFade * spawnMask;
-            float3 sparkCol = mix(float3(1.0, 0.42, 0.06), float3(1.0, 0.92, 0.62), clamp(headGlow * 1.4, 0.0, 1.0));
-            sparkAccum += sparkCol * (intensity * mix(0.85, 0.42, fl * 0.5));
+            float intensity = (headGlow * 1.25 + tailGlow) * lifeFlicker * distFade * spawnMask;
+            float3 sparkCol = mix(float3(1.0, 0.42, 0.06), float3(1.0, 0.92, 0.62), clamp(headGlow * 1.35, 0.0, 1.0));
+            sparkAccum += sparkCol * (intensity * mix(0.82, 0.40, fl * 0.5));
           }
         }
       }
@@ -295,16 +299,15 @@ half4 main(float2 fragCoord) {
   float2 local = fragCoord - cardOffset;
   float2 uv = local / safeCard;
 
-  float n = fbm(float2(uv.x * 5.0 + seed, uv.y * 4.2 + seed * 0.7));
-  float micro = valueNoise(float2(uv.x * 18.0 - time * 1.5 + seed, uv.y * 14.0 + time * 1.9));
+  float n = fbm(float2(uv.x * 3.8 + seed, uv.y * 3.4 + seed * 0.7));
   float centeredX = abs(uv.x - 0.5) * 2.0;
-  float ignitionLag = centeredX * centeredX * 0.28;
-  float burnLine = (1.0 - uv.y) + ignitionLag + (n - 0.5) * 0.34 + (micro - 0.5) * 0.05;
-  float burnFront = mix(-0.18, 1.62, progress);
+  float ignitionLag = centeredX * centeredX * 0.24;
+  float burnLine = (1.0 - uv.y) + ignitionLag + (n - 0.5) * 0.28;
+  float burnFront = mix(-0.18, 1.58, progress);
   float d = burnLine - burnFront;
 
   float boxDist = sdRoundedBox(local - safeCard * 0.5, safeCard * 0.5, cornerRadius);
-  float insideCard = 1.0 - smoothstep(-0.6, 0.6, boxDist);
+  float insideCard = 1.0 - smoothstep(-1.0, 1.0, boxDist);
 
   float3 cardRgb = float3(0.0);
   float cardA = 0.0;
@@ -314,25 +317,22 @@ half4 main(float2 fragCoord) {
       float3 baseRgb = clamp(float3(src.rgb) / max(float(src.a), 0.01), 0.0, 1.0);
       float activeBurn = smoothstep(0.0, 0.06, progress);
 
-      float scorchT = smoothstep(0.032, 0.145, d);
+      float scorchT = smoothstep(0.036, 0.140, d);
       float3 charRgb = float3(0.055, 0.022, 0.014);
       cardRgb = mix(charRgb, baseRgb, mix(1.0, scorchT, activeBurn));
 
-      float crackNoise = fbm(float2(uv.x * 22.0 + seed, uv.y * 16.0 - time * 0.5));
-      float cracks = smoothstep(0.56, 0.78, crackNoise) * (1.0 - smoothstep(0.018, 0.095, d)) * activeBurn;
-      float rimCrimson = (1.0 - smoothstep(0.014, 0.068, d)) * activeBurn;
-      float rimHot = (1.0 - smoothstep(0.0, 0.026, d)) * activeBurn;
-      cardRgb = mix(cardRgb, float3(0.80, 0.12, 0.02), clamp(rimCrimson * 0.92, 0.0, 1.0));
-      cardRgb = mix(cardRgb, float3(1.0, 0.58, 0.10), clamp(cracks * 0.85, 0.0, 1.0));
-      cardRgb = mix(cardRgb, float3(1.0, 0.88, 0.42), clamp(rimHot * 0.98, 0.0, 1.0));
+      float rimCrimson = (1.0 - smoothstep(0.018, 0.072, d)) * activeBurn;
+      float rimHot = (1.0 - smoothstep(0.0, 0.030, d)) * activeBurn;
+      cardRgb = mix(cardRgb, float3(0.82, 0.14, 0.02), clamp(rimCrimson * 0.90, 0.0, 1.0));
+      cardRgb = mix(cardRgb, float3(1.0, 0.84, 0.36), clamp(rimHot * 0.96, 0.0, 1.0));
 
-      float edgeFade = smoothstep(0.0, 0.012, d);
+      float edgeFade = smoothstep(0.0, 0.024, d);
       cardA = float(src.a) * insideCard * edgeFade;
     }
   }
 
   float flameEnv = smoothstep(0.0, 0.08, progress) * (1.0 - smoothstep(0.86, 0.995, progress));
-  float sideMask = smoothstep(-0.14, 0.05, uv.x) * (1.0 - smoothstep(0.95, 1.14, uv.x));
+  float sideMask = smoothstep(-0.08, 0.06, uv.x) * (1.0 - smoothstep(0.94, 1.08, uv.x));
 
   // Counter-rotate flow direction + lean tips with breeze/wind
   float sRot = sin(flameTiltRad);
@@ -341,17 +341,17 @@ half4 main(float2 fragCoord) {
     (uv.x - 0.5) * cRot - (uv.y - 0.5) * sRot + 0.5,
     (uv.x - 0.5) * sRot + (uv.y - 0.5) * cRot + 0.5
   );
-  advUv.x -= wind * clamp(d, 0.0, 0.7) * 0.42;
+  advUv.x -= wind * clamp(d, 0.0, 0.55) * 0.32;
 
-  float2 flowBase = float2(advUv.x * 5.8 + seed * 0.9, advUv.y * 3.4 + time * 2.4);
+  float2 flowBase = float2(advUv.x * 4.4 + seed * 0.9, advUv.y * 3.0 + time * 2.4);
   float warpX = fbm(flowBase + float2(0.0, 1.7)) - 0.5;
   float warpY = fbm(flowBase + float2(4.3, -time * 1.1)) - 0.5;
-  float2 turbUv = float2(advUv.x * 7.6 + warpX * 1.55, advUv.y * 3.6 + time * 3.7 + warpY * 0.85);
+  float2 turbUv = float2(advUv.x * 5.6 + warpX * 1.25, advUv.y * 3.2 + time * 3.4 + warpY * 0.75);
   float flameNoise = fbm(turbUv + float2(seed * 1.3, 0.0));
-  float lickNoise = fbm(float2(advUv.x * 12.0 - warpX * 1.9, advUv.y * 4.8 + time * 4.8));
+  float lickNoise = fbm(float2(advUv.x * 8.2 - warpX * 1.4, advUv.y * 4.0 + time * 4.2));
 
-  float centerSpike = exp(-centeredX * centeredX * 3.2) * (1.0 - smoothstep(0.45, 0.95, progress)) * 0.24;
-  float flameReach = mix(0.22, 0.64, clamp(flameNoise * 0.84 + lickNoise * 0.36, 0.0, 1.0)) + centerSpike;
+  float centerSpike = exp(-centeredX * centeredX * 3.2) * (1.0 - smoothstep(0.45, 0.95, progress)) * 0.16;
+  float flameReach = mix(0.18, 0.46, clamp(flameNoise * 0.84 + lickNoise * 0.36, 0.0, 1.0)) + centerSpike;
   float verticalShape = smoothstep(-0.075, 0.015, d) * (1.0 - smoothstep(0.012, flameReach, d));
   float densityRaw = verticalShape * (flameNoise * 0.72 + lickNoise * 0.58) * sideMask * flameEnv;
   float flameHeat = clamp((densityRaw - 0.11) * 1.72, 0.0, 1.0);
@@ -562,24 +562,24 @@ fun CardBurnDisintegrationOverlay(
         }
       }
 
-    // 1. Darken obsidian stage cleanly (reaches full 1.0 alpha so zero underlying chrome leaks through)
+    // 1. Darken obsidian stage quickly while centering & shrinking card (~220ms)
     launch {
-      stageBackdrop.animateTo(1f, tween(300, easing = CubicBezierEasing(0.22f, 0.8f, 0.36f, 1f)))
+      stageBackdrop.animateTo(1f, tween(220, easing = CubicBezierEasing(0.22f, 0.8f, 0.36f, 1f)))
     }
     launch {
-      delay(90L)
-      tiltMix.animateTo(1f, tween(3250, easing = CubicBezierEasing(0.20f, 0.05f, 0.45f, 1f)))
+      delay(40L)
+      tiltMix.animateTo(1f, tween(1650, easing = CubicBezierEasing(0.20f, 0.08f, 0.45f, 1f)))
     }
 
-    delay(160L)
+    delay(140L)
     DeckHaptics.playBurnIgnite(context, view)
     val crackleJob =
       launch {
         val crackleRng = Random(card.id.hashCode() xor 0x5A5A)
-        val intervals = longArrayOf(210L, 175L, 260L, 155L, 230L, 190L, 245L, 170L, 220L, 195L, 260L)
+        val intervals = longArrayOf(210L, 185L, 230L, 175L, 215L, 190L)
         for ((idx, waitMs) in intervals.withIndex()) {
           delay(waitMs)
-          val env = 0.28f + 0.48f * sin(((idx + 1) / intervals.size.toFloat()) * PI.toFloat())
+          val env = 0.30f + 0.46f * sin(((idx + 1) / intervals.size.toFloat()) * PI.toFloat())
           DeckHaptics.playBurnCrackle(
             context = context,
             view = view,
@@ -588,18 +588,18 @@ fun CardBurnDisintegrationOverlay(
         }
       }
 
-    // 2. Deliberate, dramatic ~2.85s bottom-up burn sweep
+    // 2. Crisp, punchy ~1.42s 3D rotating burn sweep
     burnProgress.animateTo(
       targetValue = 1f,
-      animationSpec = tween(durationMillis = 2850, easing = CubicBezierEasing(0.22f, 0.04f, 0.52f, 1f)),
+      animationSpec = tween(durationMillis = 1420, easing = CubicBezierEasing(0.22f, 0.04f, 0.52f, 1f)),
     )
     crackleJob.cancel()
     DeckHaptics.playBurnAshRelease(context, view)
 
-    // 3. Let dying sparks fade in darkness, then dissolve cleanly back to fanned deck
-    delay(420L)
+    // 3. Brief ember linger, then dissolve dark veil cleanly back to fanned deck
+    delay(180L)
     onRevealUnderlyingStack()
-    stageBackdrop.animateTo(0f, tween(420, easing = CubicBezierEasing(0.35f, 0f, 0.25f, 1f)))
+    stageBackdrop.animateTo(0f, tween(300, easing = CubicBezierEasing(0.35f, 0f, 0.25f, 1f)))
 
     clockJob.cancel()
     onFinished()
@@ -645,9 +645,9 @@ fun CardBurnDisintegrationOverlay(
         origin + (stackHeightForLayout - deckCardHeightDp)
       }
 
-    val extraSideDp = 36f
-    val extraTopDp = 128f
-    val extraBottomDp = 40f
+    val extraSideDp = 24f
+    val extraTopDp = 72f
+    val extraBottomDp = 24f
     val extraSidePx = with(density) { extraSideDp.dp.toPx() }
     val extraTopPx = with(density) { extraTopDp.dp.toPx() }
     val cardWidthPx = with(density) { deckCardWidthDp.dp.toPx() }
@@ -660,30 +660,30 @@ fun CardBurnDisintegrationOverlay(
     val motionT = tiltMix.value
     val activeWind = (smoothedUserWind + sin(t * 1.15f) * 0.14f).coerceIn(-1f, 1f)
 
-    // Elevate card gracefully toward focal center stage so smoke, fire & falling embers breathe
+    // Center card smoothly and shrink to 0.80f while rotating in 3D so all flames stay well inside the mobile frame
     val originCenterX = startRect?.exactCenterX()?.takeIf { it > 1f } ?: (viewportWPx / 2f)
     val originCenterY =
       startRect?.exactCenterY()?.takeIf { it > 1f }
         ?: with(density) { (fallbackFrontTopDp + deckCardHeightDp / 2f).dp.toPx() }
-    val focusCenterY = viewportHPx * 0.45f
+    val focusCenterY = viewportHPx * 0.48f
     val liftEase = CubicBezierEasing(0.18f, 0.85f, 0.32f, 1f).transform((motionT / 0.28f).coerceIn(0f, 1f))
-    val heatRisePx = with(density) { (motionT * 24f).dp.toPx() }
+    val heatRisePx = with(density) { (motionT * 14f).dp.toPx() }
 
     val centerX = lerp(originCenterX, viewportWPx / 2f, liftEase)
     val centerY = lerp(originCenterY, focusCenterY, liftEase) - heatRisePx
     val topLeftX = centerX - cardWidthPx / 2f
     val topLeftY = centerY - cardHeightPx / 2f
     val flameCenterNormY = burnContourNormalizedY(0.5f, progress, seed).coerceIn(0f, 1f)
-    val activeBurnY = topLeftY + flameCenterNormY * cardHeightPx - with(density) { 8.dp.toPx() }
+    val activeBurnY = topLeftY + flameCenterNormY * cardHeightPx - with(density) { 6.dp.toPx() }
 
-    // Faux-3D perspective tilt & gentle heat-updraft rotation (Z roll + X pitch + Y yaw)
-    val swayZ = sin(t * 2.2f) * 1.35f + sin(t * 4.9f) * 0.45f
-    val rotZ = lerp(0f, -5.6f, motionT) + (swayZ + activeWind * 2.5f) * motionT.coerceIn(0f, 1f)
-    val rotX = lerp(0f, 14.5f, motionT) + sin(t * 2.9f) * 1.4f * motionT.coerceIn(0f, 1f)
-    val rotY = lerp(0f, -10.5f, motionT) + (cos(t * 1.9f) * 1.9f + activeWind * 3.5f) * motionT.coerceIn(0f, 1f)
+    // Continuous 3D tumble/rotation while shrinking & burning (never upscales > 1.0f so zero pixelation!)
+    val swayZ = sin(t * 2.4f) * 1.1f
+    val rotZ = lerp(0f, -13.5f, motionT) + (swayZ + activeWind * 2.2f) * motionT.coerceIn(0f, 1f)
+    val rotX = lerp(0f, 17.5f, motionT) + sin(t * 2.8f) * 1.2f * motionT.coerceIn(0f, 1f)
+    val rotY = lerp(0f, -15.5f, motionT) + (cos(t * 2.0f) * 1.6f + activeWind * 3.0f) * motionT.coerceIn(0f, 1f)
     val cardScale =
-      lerp(1f, 1.07f, (motionT / 0.22f).coerceIn(0f, 1f)) *
-        lerp(1f, 0.91f, ((motionT - 0.35f) / 0.65f).coerceIn(0f, 1f))
+      lerp(1f, 0.82f, liftEase) *
+        lerp(1f, 0.88f, ((motionT - 0.30f) / 0.70f).coerceIn(0f, 1f))
 
     // Seed ember & trail storm for static Compose Preview inspection
     if (previewProgress != null && particles.isEmpty()) {

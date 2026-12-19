@@ -95,6 +95,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -112,6 +113,7 @@ import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.DeckMotion
 import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.FlippableCard
+import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
 import kotlin.math.abs
@@ -299,6 +301,7 @@ private fun CardStackStage(
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
   val context = LocalContext.current
+  val view = LocalView.current
   val isPreview = LocalInspectionMode.current
 
   // Subtle phone-tilt parallax ONLY for the bottom/frontmost card when flipped
@@ -382,6 +385,7 @@ private fun CardStackStage(
     nextTarget: Float,
     initialVelocity: Float = velocity,
     flipOnArrive: Boolean = false,
+    playThudOnSettle: Boolean = false,
   ) {
     if (abs(position - nextTarget) > 0.002f && latestIsFlipped) {
       latestOnClearFlip()
@@ -407,7 +411,7 @@ private fun CardStackStage(
               val rounded = DeckMotion.wrap(position.roundToInt(), cards.size)
               if (rounded != lastHapticIndex) {
                 lastHapticIndex = rounded
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                DeckHaptics.playSwipeDetent(context, view)
               }
 
               if (abs(position - target) < 0.002f && abs(velocity) < 0.025f) {
@@ -415,10 +419,15 @@ private fun CardStackStage(
                 velocity = 0f
                 val selected = cards[DeckMotion.wrap(target.roundToInt(), cards.size)]
                 if (flipOnArrive) {
-                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  DeckHaptics.playSwipeSnapThud(context, view)
                   onSelectCardAndFlip(selected.id)
-                } else if (selected.id != activeCard.id) {
-                  onSelectCard(selected.id)
+                } else {
+                  if (playThudOnSettle) {
+                    DeckHaptics.playSwipeSnapThud(context, view)
+                  }
+                  if (selected.id != activeCard.id) {
+                    onSelectCard(selected.id)
+                  }
                 }
                 true
               } else {
@@ -719,7 +728,7 @@ private fun CardStackStage(
                       val rounded = DeckMotion.wrap(position.roundToInt(), cards.size)
                       if (rounded != lastHapticIndex) {
                         lastHapticIndex = rounded
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        DeckHaptics.playSwipeDetent(context, view)
                       }
                     }
                   }
@@ -770,7 +779,7 @@ private fun CardStackStage(
                       }
                   }
                   val releaseVelocity = DeckMotion.clamp((velY / 1400f) * 0.9f, -4.5f, 4.5f)
-                  animateTo(startPos.roundToInt().toFloat() + steps, releaseVelocity)
+                  animateTo(startPos.roundToInt().toFloat() + steps, releaseVelocity, playThudOnSettle = true)
                 }
               } else {
                 if (!wasSettledOnDown && cards.size >= 2) {
