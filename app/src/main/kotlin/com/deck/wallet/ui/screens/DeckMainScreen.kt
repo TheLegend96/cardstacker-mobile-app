@@ -478,39 +478,39 @@ private fun CardStackStage(
     exitingFlights.clear()
     enteringEntries.clear()
 
-    // Calm, visible horizontal fly-out for cards leaving due to filter criteria
+    // Calm, visible horizontal fly-out behind the active stack for cards leaving due to filter criteria
     leavingCards.forEachIndexed { orderIdx, card ->
-      val pose = lastRenderedPose[card.id] ?: Triple(120f, 0.92f, 600f - orderIdx * 40f)
+      val pose = lastRenderedPose[card.id] ?: Triple(200f, 0.92f, 600f - orderIdx * 40f)
       val flight =
         FilterCardFlight(
           card = card,
           startYDp = pose.first,
           startScale = pose.second,
-          startZ = 950f - orderIdx * 10f,
+          startZ = (520f - (pose.third.let { 800f - it } * 0.25f) - orderIdx * 8f).coerceIn(100f, 520f),
           xFactor = Animatable(0f),
           alpha = Animatable(1f),
           rotZ = Animatable(0f),
         )
       exitingFlights.add(flight)
       launch {
-        delay(orderIdx * 50L)
+        delay(orderIdx.coerceAtMost(6) * 35L)
         launch {
           flight.xFactor.animateTo(
             targetValue = exitDir * 1.28f,
-            animationSpec = tween(520, easing = CubicBezierEasing(0.32f, 0f, 0.28f, 1f)),
+            animationSpec = tween(480, easing = CubicBezierEasing(0.32f, 0f, 0.28f, 1f)),
           )
         }
         launch {
           flight.rotZ.animateTo(
             targetValue = exitDir * 7.5f,
-            animationSpec = tween(520, easing = CubicBezierEasing(0.32f, 0f, 0.28f, 1f)),
+            animationSpec = tween(480, easing = CubicBezierEasing(0.32f, 0f, 0.28f, 1f)),
           )
         }
         launch {
-          delay(240L)
-          flight.alpha.animateTo(0f, tween(280))
+          delay(210L)
+          flight.alpha.animateTo(0f, tween(270))
         }
-        delay(540L)
+        delay(500L)
         exitingFlights.remove(flight)
       }
     }
@@ -525,21 +525,21 @@ private fun CardStackStage(
         )
       enteringEntries[card.id] = entry
       launch {
-        delay(orderIdx * 55L + 95L)
+        delay(orderIdx.coerceAtMost(6) * 45L + 75L)
         launch { entry.alpha.animateTo(1f, tween(220)) }
         launch {
           entry.xFactor.animateTo(
             targetValue = 0f,
-            animationSpec = tween(580, easing = CubicBezierEasing(0.18f, 0.90f, 0.24f, 1f)),
+            animationSpec = tween(540, easing = CubicBezierEasing(0.18f, 0.90f, 0.24f, 1f)),
           )
         }
         launch {
           entry.rotZ.animateTo(
             targetValue = 0f,
-            animationSpec = tween(580, easing = CubicBezierEasing(0.18f, 0.90f, 0.24f, 1f)),
+            animationSpec = tween(540, easing = CubicBezierEasing(0.18f, 0.90f, 0.24f, 1f)),
           )
         }
-        delay(600L)
+        delay(560L)
         enteringEntries.remove(card.id)
       }
     }
@@ -598,6 +598,12 @@ private fun CardStackStage(
     val smallDeckOrigin =
       (frontTopTarget - (stackHeightForLayout - cardHeightDp))
         .coerceAtLeast(logoSafeBottomDp)
+    val animatedSmallDeckOrigin by
+      animateFloatAsState(
+        targetValue = smallDeckOrigin,
+        animationSpec = spring(dampingRatio = 0.86f, stiffness = 340f),
+        label = "deck_origin_glide",
+      )
     val exit = (viewportH - smallDeckOrigin) / ratio + 36f
 
     val smallPoseStops =
@@ -813,15 +819,53 @@ private fun CardStackStage(
           Modifier
             .fillMaxSize()
             .graphicsLayer { alpha = stackVisibilityAlpha },
+        contentAlignment = Alignment.TopCenter,
       ) {
+        val viewportWPx = with(density) { viewportW.dp.toPx() }
+
+        // Exiting cards from previous filter fly smoothly out sideways BEHIND the active stack
+        exitingFlights.forEach { flight ->
+          key("exit_${flight.card.id}") {
+            Box(
+              modifier =
+                Modifier
+                  .width(cardWidthDp.dp)
+                  .aspectRatio(5f / 3f)
+                  .zIndex(flight.startZ)
+                  .graphicsLayer {
+                    translationX = flight.xFactor.value * viewportWPx
+                    translationY = with(density) { flight.startYDp.dp.toPx() }
+                    rotationZ = flight.rotZ.value
+                    scaleX = flight.startScale
+                    scaleY = flight.startScale
+                    alpha = flight.alpha.value
+                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                  }
+                  .shadow(
+                    elevation = 6.dp,
+                    shape = RoundedCornerShape(16.dp),
+                    ambientColor = Color(0x14101620),
+                    spotColor = Color(0x280D1522),
+                  )
+                  .clip(RoundedCornerShape(16.dp)),
+            ) {
+              CardFrontFace(
+                card = flight.card,
+                receded = false,
+                modifier = Modifier.fillMaxSize(),
+              )
+            }
+          }
+        }
+
         Box(
           modifier =
             Modifier
               .fillMaxWidth()
-              .offset(y = smallDeckOrigin.dp),
+              .offset(y = animatedSmallDeckOrigin.dp)
+              .zIndex(600f),
           contentAlignment = Alignment.TopCenter,
         ) {
-          val viewportWPx = with(density) { viewportW.dp.toPx() }
           val frontIndex = DeckMotion.wrap(position.roundToInt(), cards.size)
           val isSmallStack = cards.size in 2..3
           val wrapBias = if (isSmallStack) 0.5f else 0.45f
@@ -835,41 +879,6 @@ private fun CardStackStage(
               else -> 0.74f
             }
           val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
-
-          // Exiting cards from previous filter fly smoothly out sideways from their last exact slot
-          exitingFlights.forEach { flight ->
-            key("exit_${flight.card.id}") {
-              Box(
-                modifier =
-                  Modifier
-                    .width(cardWidthDp.dp)
-                    .aspectRatio(5f / 3f)
-                    .zIndex(flight.startZ)
-                    .graphicsLayer {
-                      translationX = flight.xFactor.value * viewportWPx
-                      translationY = with(density) { flight.startYDp.dp.toPx() }
-                      rotationZ = flight.rotZ.value
-                      scaleX = flight.startScale
-                      scaleY = flight.startScale
-                      alpha = flight.alpha.value
-                      transformOrigin = TransformOrigin(0.5f, 0.5f)
-                    }
-                    .shadow(
-                      elevation = 8.dp,
-                      shape = RoundedCornerShape(16.dp),
-                      ambientColor = Color(0x18101620),
-                      spotColor = Color(0x320D1522),
-                    )
-                    .clip(RoundedCornerShape(16.dp)),
-              ) {
-                CardFrontFace(
-                  card = flight.card,
-                  receded = false,
-                  modifier = Modifier.fillMaxSize(),
-                )
-              }
-            }
-          }
 
           cards.forEachIndexed { index, card ->
             val depth = DeckMotion.wrapFloat(index - position + wrapBias, cards.size) - wrapBias
@@ -913,7 +922,7 @@ private fun CardStackStage(
                 }
               val isFrontmost = index == frontIndex
               val cardZ = 800f - depth * 60f
-              lastRenderedPose[card.id] = Triple(baseYDp, baseScale, cardZ)
+              lastRenderedPose[card.id] = Triple(animatedSmallDeckOrigin + baseYDp, baseScale, cardZ)
 
               // Tuck background cards behind front slot when collapsed for Add/Delete focus, then fan out!
               val yDp =
@@ -1035,7 +1044,7 @@ private fun CardStackStage(
         }
         // Contextual PiP button anchored right below the flipped front card (outside smallDeckOrigin offset)
         val frontCardOffsetTopDp =
-          if (cards.size == 1) smallDeckOrigin
+          if (cards.size == 1) animatedSmallDeckOrigin
           else frontTopTarget
         val pipButtonTopDp = frontCardOffsetTopDp + cardHeightDp * 1.02f + 16f
         Box(
