@@ -115,6 +115,7 @@ import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.FlippableCard
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
+import com.deck.wallet.ui.theme.DeckSoundEffects
 import com.deck.wallet.ui.theme.DeckPalette
 import kotlin.math.abs
 import kotlin.math.max
@@ -412,6 +413,7 @@ private fun CardStackStage(
               if (rounded != lastHapticIndex) {
                 lastHapticIndex = rounded
                 DeckHaptics.playSwipeDetent(context, view)
+                DeckSoundEffects.playScrollTick(context)
               }
 
               if (abs(position - target) < 0.002f && abs(velocity) < 0.025f) {
@@ -420,10 +422,12 @@ private fun CardStackStage(
                 val selected = cards[DeckMotion.wrap(target.roundToInt(), cards.size)]
                 if (flipOnArrive) {
                   DeckHaptics.playSwipeSnapThud(context, view)
+                  DeckSoundEffects.playSnapThud(context)
                   onSelectCardAndFlip(selected.id)
                 } else {
                   if (playThudOnSettle) {
                     DeckHaptics.playSwipeSnapThud(context, view)
+                    DeckSoundEffects.playSnapThud(context)
                   }
                   if (selected.id != activeCard.id) {
                     onSelectCard(selected.id)
@@ -729,6 +733,7 @@ private fun CardStackStage(
                       if (rounded != lastHapticIndex) {
                         lastHapticIndex = rounded
                         DeckHaptics.playSwipeDetent(context, view)
+                        DeckSoundEffects.playScrollTick(context)
                       }
                     }
                   }

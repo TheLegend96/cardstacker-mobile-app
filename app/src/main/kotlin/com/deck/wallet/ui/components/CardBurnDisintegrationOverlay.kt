@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.ui.theme.DeckHaptics
+import com.deck.wallet.ui.theme.DeckSoundEffects
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -573,6 +574,7 @@ fun CardBurnDisintegrationOverlay(
 
     delay(140L)
     DeckHaptics.playBurnIgnite(context, view)
+    val audioJob = DeckSoundEffects.startBurnFireAudio(context, durationMs = 1900L, seed = card.id.hashCode())
     val crackleJob =
       launch {
         val crackleRng = Random(card.id.hashCode() xor 0x5A5A)
@@ -601,6 +603,7 @@ fun CardBurnDisintegrationOverlay(
     onRevealUnderlyingStack()
     stageBackdrop.animateTo(0f, tween(300, easing = CubicBezierEasing(0.35f, 0f, 0.25f, 1f)))
 
+    audioJob?.cancel()
     clockJob.cancel()
     onFinished()
   }

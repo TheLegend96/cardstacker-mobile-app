@@ -2,6 +2,7 @@ package com.deck.wallet.ui.theme
 
 import android.content.Context
 import android.os.Build
+import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -9,8 +10,9 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 
 /**
- * Tactile haptic waveforms for signature card interactions (card addition & burn disintegration),
- * using Android 11+ VibrationEffect compositions where supported and clean waveform/view fallbacks.
+ * Tactile haptic waveforms for card scrolling, card addition, and burn disintegration.
+ * Uses OEM-calibrated predefined effects (EFFECT_TICK / EFFECT_HEAVY_CLICK) on API 29+
+ * with USAGE_TOUCH attributes on API 33+ so haptics feel crisp and distinct across all devices.
  */
 object DeckHaptics {
   private fun getVibrator(context: Context): Vibrator? =
@@ -24,35 +26,57 @@ object DeckHaptics {
       }
     }.getOrNull()?.takeIf { it.hasVibrator() }
 
-  fun playCardAddedLift(context: Context, view: View) {
+  private fun vibrateTouch(vib: Vibrator, effect: VibrationEffect) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      val attrs = VibrationAttributes.Builder()
+        .setUsage(VibrationAttributes.USAGE_TOUCH)
+        .build()
+      vib.vibrate(effect, attrs)
+    } else {
+      vib.vibrate(effect)
+    }
+  }
+
+  fun playSwipeDetent(context: Context, view: View) {
     val vib = getVibrator(context)
-    if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      val supported =
-        runCatching {
-          vib.areAllPrimitivesSupported(
-            VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
-            VibrationEffect.Composition.PRIMITIVE_TICK,
-          )
-        }.getOrDefault(false)
-      if (supported) {
-        runCatching {
-          vib.vibrate(
-            VibrationEffect.startComposition()
-              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.35f)
-              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_TICK, 0.50f, 35)
-              .compose(),
-          )
-          return
-        }
-      }
-    }
     if (vib != null) {
-      runCatching {
-        vib.vibrate(VibrationEffect.createOneShot(14L, 95))
-        return
-      }
+      val played =
+        runCatching {
+          val effect =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+            } else {
+              VibrationEffect.createOneShot(18L, 165)
+            }
+          vibrateTouch(vib, effect)
+          true
+        }.getOrDefault(false)
+      if (played) return
     }
-    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+  }
+
+  fun playSwipeSnapThud(context: Context, view: View) {
+    val vib = getVibrator(context)
+    if (vib != null) {
+      val played =
+        runCatching {
+          val effect =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+              VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+            } else {
+              VibrationEffect.createOneShot(32L, 235)
+            }
+          vibrateTouch(vib, effect)
+          true
+        }.getOrDefault(false)
+      if (played) return
+    }
+    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+  }
+
+  fun playCardAddedLift(context: Context, view: View) {
+    playSwipeDetent(context, view)
   }
 
   fun playCardAddedTouchdown(context: Context, view: View) {
@@ -67,10 +91,11 @@ object DeckHaptics {
         }.getOrDefault(false)
       if (supported) {
         runCatching {
-          vib.vibrate(
+          vibrateTouch(
+            vib,
             VibrationEffect.startComposition()
-              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.85f)
-              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.72f, 55)
+              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.90f)
+              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.78f, 55)
               .compose(),
           )
           return
@@ -79,162 +104,39 @@ object DeckHaptics {
     }
     if (vib != null) {
       runCatching {
-        vib.vibrate(
+        vibrateTouch(
+          vib,
           VibrationEffect.createWaveform(
-            longArrayOf(0L, 26L, 48L, 14L),
-            intArrayOf(0, 175, 0, 130),
+            longArrayOf(0L, 28L, 48L, 18L),
+            intArrayOf(0, 210, 0, 165),
             -1,
           ),
         )
         return
       }
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-    } else {
-      view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-    }
-  }
-
-  fun playBurnIgnite(context: Context, view: View) {
-    val vib = getVibrator(context)
-    if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      val supported =
-        runCatching {
-          vib.areAllPrimitivesSupported(
-            VibrationEffect.Composition.PRIMITIVE_QUICK_RISE,
-            VibrationEffect.Composition.PRIMITIVE_CLICK,
-          )
-        }.getOrDefault(false)
-      if (supported) {
-        runCatching {
-          vib.vibrate(
-            VibrationEffect.startComposition()
-              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_QUICK_RISE, 0.55f)
-              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, 0.72f, 40)
-              .compose(),
-          )
-          return
-        }
-      }
-    }
-    if (vib != null) {
-      runCatching {
-        vib.vibrate(VibrationEffect.createOneShot(22L, 150))
-        return
-      }
-    }
     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
   }
 
+  fun playBurnIgnite(context: Context, view: View) {
+    playSwipeSnapThud(context, view)
+  }
+
   fun playBurnCrackle(context: Context, view: View, intensity: Float) {
-    val clamped = intensity.coerceIn(0.2f, 0.85f)
+    val clamped = intensity.coerceIn(0.25f, 0.9f)
     val vib = getVibrator(context)
-    if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      val supported =
-        runCatching {
-          vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
-        }.getOrDefault(false)
-      if (supported) {
-        runCatching {
-          vib.vibrate(
-            VibrationEffect.startComposition()
-              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, clamped)
-              .compose(),
-          )
-          return
-        }
-      }
-    }
     if (vib != null) {
       runCatching {
-        val ms = (8L + (clamped * 8f).toLong())
-        val amp = (55 + (clamped * 120f).toInt()).coerceIn(30, 220)
-        vib.vibrate(VibrationEffect.createOneShot(ms, amp))
+        val ms = (14L + (clamped * 10f).toLong())
+        val amp = (110 + (clamped * 120f).toInt()).coerceIn(90, 240)
+        vibrateTouch(vib, VibrationEffect.createOneShot(ms, amp))
         return
       }
     }
     view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-  }
-
-  fun playSwipeDetent(context: Context, view: View) {
-    val vib = getVibrator(context)
-    if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      val supported =
-        runCatching {
-          vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
-        }.getOrDefault(false)
-      if (supported) {
-        runCatching {
-          vib.vibrate(
-            VibrationEffect.startComposition()
-              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.42f)
-              .compose(),
-          )
-          return
-        }
-      }
-    }
-    if (vib != null) {
-      runCatching {
-        vib.vibrate(VibrationEffect.createOneShot(9L, 75))
-        return
-      }
-    }
-    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-  }
-
-  fun playSwipeSnapThud(context: Context, view: View) {
-    val vib = getVibrator(context)
-    if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      val supported =
-        runCatching {
-          vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_THUD)
-        }.getOrDefault(false)
-      if (supported) {
-        runCatching {
-          vib.vibrate(
-            VibrationEffect.startComposition()
-              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_THUD, 0.78f)
-              .compose(),
-          )
-          return
-        }
-      }
-    }
-    if (vib != null) {
-      runCatching {
-        vib.vibrate(VibrationEffect.createOneShot(18L, 145))
-        return
-      }
-    }
-    view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
   }
 
   fun playBurnAshRelease(context: Context, view: View) {
-    val vib = getVibrator(context)
-    if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      val supported =
-        runCatching {
-          vib.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_LOW_TICK)
-        }.getOrDefault(false)
-      if (supported) {
-        runCatching {
-          vib.vibrate(
-            VibrationEffect.startComposition()
-              .addPrimitive(VibrationEffect.Composition.PRIMITIVE_LOW_TICK, 0.36f)
-              .compose(),
-          )
-          return
-        }
-      }
-    }
-    if (vib != null) {
-      runCatching {
-        vib.vibrate(VibrationEffect.createOneShot(10L, 65))
-        return
-      }
-    }
-    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    playSwipeDetent(context, view)
   }
 }
