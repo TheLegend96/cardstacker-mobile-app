@@ -1,15 +1,18 @@
 package com.deck.wallet.ui.screens
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -23,9 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -40,19 +41,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.deck.wallet.data.DeckBackupHelper
 import com.deck.wallet.model.AppSettings
 import com.deck.wallet.model.CardItem
+import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,58 +62,18 @@ fun SettingsSheet(
   cards: List<CardItem>,
   biometricAvailable: Boolean,
   onUpdateSettings: (AppSettings) -> Unit,
-  onImportCards: (List<CardItem>) -> Unit,
+  onImportCards: (List<CardItem>) -> Unit = {},
   onReplayOnboarding: () -> Unit,
   onClearAllCards: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
+  val view = LocalView.current
   val scope = rememberCoroutineScope()
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
   var confirmClear by remember { mutableStateOf(false) }
-  var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
-  var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
-  var showExportPrompt by remember { mutableStateOf(false) }
-  var passphraseInput by remember { mutableStateOf("") }
-  var backupMessage by remember { mutableStateOf<String?>(null) }
-  var backupError by remember { mutableStateOf<String?>(null) }
-
-  val exportLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
-      val pass = pendingExportPassphrase
-      pendingExportPassphrase = null
-      if (uri != null && pass != null) {
-        scope.launch {
-          val result =
-            withContext(Dispatchers.IO) {
-              runCatching {
-                val payload = DeckBackupHelper.encryptBackup(cards, pass)
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                  out.write(payload.toByteArray(Charsets.UTF_8))
-                } ?: error("Couldn't write backup file")
-              }
-            }
-          result
-            .onSuccess {
-              backupError = null
-              backupMessage = "Exported ${cards.size} cards to encrypted .deck backup"
-            }
-            .onFailure {
-              backupMessage = null
-              backupError = it.message ?: "Backup export failed"
-            }
-        }
-      }
-    }
-
-  val importLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-      if (uri != null) {
-        passphraseInput = ""
-        pendingImportUri = uri
-      }
-    }
+  val holdProgress = remember { Animatable(0f) }
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -171,13 +132,6 @@ fun SettingsSheet(
         }
       }
 
-      Text(
-        text = "Picture-in-Picture & security",
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        color = Color(0xFF69696E),
-      )
-
       Column(
         modifier =
           Modifier
@@ -186,117 +140,44 @@ fun SettingsSheet(
             .background(Color(0xFFF5F5F7)),
       ) {
         SettingsToggleRow(
-          title = "Auto-clear clipboard (45s)",
-          subtitle = "Wipes copied 16-digit card numbers from Android clipboard after 45 seconds",
+          title = "Auto-clear clipboard",
+          subtitle = "Clears copied card numbers after 45s",
           checked = settings.autoClearClipboard,
           onCheckedChange = { onUpdateSettings(settings.copy(autoClearClipboard = it)) },
         )
         HairlineDivider()
         SettingsToggleRow(
-          title = "Auto-enter PiP on switch",
-          subtitle = "Float into Picture-in-Picture automatically if you leave while card details are open",
+          title = "Float on app switch",
+          subtitle = "Floats card over apps when you leave",
           checked = settings.autoPipOnDetails,
           onCheckedChange = { onUpdateSettings(settings.copy(autoPipOnDetails = it)) },
         )
         HairlineDivider()
         SettingsToggleRow(
-          title = "Require biometric / PIN on open",
+          title = "Lock with fingerprint or PIN",
           subtitle =
-            if (biometricAvailable) "Lock Deck behind fingerprint, face, or device PIN"
-            else "Set a screen lock in Android Settings to enable",
+            if (biometricAvailable) "Requires phone unlock to open"
+            else "Set a phone lock in Settings first",
           checked = settings.requireBiometric,
           enabled = biometricAvailable,
           onCheckedChange = { onUpdateSettings(settings.copy(requireBiometric = it)) },
         )
         HairlineDivider()
         SettingsToggleRow(
-          title = "Block screenshots & recents preview",
-          subtitle = "Enable FLAG_SECURE so screen recorders and app switcher previews stay blank",
+          title = "Hide in screenshots",
+          subtitle = "Keeps card hidden in screen captures",
           checked = settings.blockScreenshots,
           onCheckedChange = { onUpdateSettings(settings.copy(blockScreenshots = it)) },
         )
       }
-
-      Text(
-        text = "Encrypted backup (.deck)",
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        color = Color(0xFF69696E),
-      )
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Box(
-          modifier =
-            Modifier
-              .weight(1f)
-              .height(44.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(Color(0xFFF5F5F7))
-              .border(1.dp, Color(0xFFE5E5E8), RoundedCornerShape(12.dp))
-              .clickable(enabled = cards.isNotEmpty()) {
-                passphraseInput = ""
-                backupError = null
-                backupMessage = null
-                showExportPrompt = true
-              },
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "Export .deck",
-            color = if (cards.isNotEmpty()) Color(0xFF101012) else Color(0xFF9A9AA0),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-          )
-        }
-
-        Box(
-          modifier =
-            Modifier
-              .weight(1f)
-              .height(44.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(Color(0xFFF5F5F7))
-              .border(1.dp, Color(0xFFE5E5E8), RoundedCornerShape(12.dp))
-              .clickable {
-                backupError = null
-                backupMessage = null
-                importLauncher.launch(arrayOf("*/*"))
-              },
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "Import .deck",
-            color = Color(0xFF101012),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-          )
-        }
-      }
-
-      if (backupMessage != null) {
-        Text(text = backupMessage!!, color = Color(0xFF1F6B3A), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-      }
-      if (backupError != null) {
-        Text(text = backupError!!, color = Color(0xFFA42C3C), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-      }
-
-      Text(
-        text = "Vault",
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        color = Color(0xFF69696E),
-      )
 
       if (cards.isEmpty()) {
         Box(
           modifier =
             Modifier
               .fillMaxWidth()
-              .height(44.dp)
-              .clip(RoundedCornerShape(12.dp))
+              .height(48.dp)
+              .clip(RoundedCornerShape(14.dp))
               .background(Color(0xFFF5F5F7))
               .clickable {
                 onReplayOnboarding()
@@ -307,25 +188,71 @@ fun SettingsSheet(
           Text(
             text = "Replay welcome guide",
             color = Color(0xFF101012),
-            fontSize = 13.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
           )
         }
       } else {
+        val fill = holdProgress.value.coerceIn(0f, 1f)
+        val fireBrush =
+          if (fill > 0.58f) {
+            Brush.horizontalGradient(
+              colors = listOf(Color(0xFFB91C1C), Color(0xFFEA380A), Color(0xFFFF7A18), Color(0xFFFFC940)),
+            )
+          } else {
+            Brush.horizontalGradient(
+              colors = listOf(Color(0xFFB91C1C), Color(0xFFDC2626)),
+            )
+          }
         Box(
           modifier =
             Modifier
               .fillMaxWidth()
-              .height(44.dp)
-              .clip(RoundedCornerShape(12.dp))
+              .height(48.dp)
+              .clip(RoundedCornerShape(14.dp))
               .background(Color(0xFFFEF2F2))
-              .clickable { confirmClear = true },
+              .pointerInput(cards.size) {
+                awaitEachGesture {
+                  awaitFirstDown(requireUnconsumed = false)
+                  val fillJob =
+                    scope.launch {
+                      holdProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 1150, easing = LinearEasing),
+                      )
+                      DeckHaptics.playBurnIgnite(context, view)
+                      confirmClear = true
+                    }
+                  waitForUpOrCancellation()
+                  if (holdProgress.value < 0.99f) {
+                    fillJob.cancel()
+                    scope.launch {
+                      holdProgress.animateTo(0f, tween(200))
+                    }
+                  }
+                }
+              },
           contentAlignment = Alignment.Center,
         ) {
+          if (fill > 0.005f) {
+            Box(
+              modifier =
+                Modifier
+                  .align(Alignment.CenterStart)
+                  .fillMaxWidth(fill)
+                  .fillMaxHeight()
+                  .background(fireBrush),
+            )
+          }
           Text(
-            text = "Clear all cards",
-            color = Color(0xFFB91C1C),
-            fontSize = 13.sp,
+            text =
+              when {
+                fill > 0.62f -> "Burning..."
+                fill > 0.04f -> "Keep holding..."
+                else -> "Hold to clear all cards"
+              },
+            color = if (fill > 0.42f) Color.White else Color(0xFFB91C1C),
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
           )
         }
@@ -333,122 +260,85 @@ fun SettingsSheet(
     }
   }
 
-  if (showExportPrompt) {
-    AlertDialog(
-      onDismissRequest = { showExportPrompt = false },
-      containerColor = Color.White,
-      title = { Text("Encrypt backup") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text("Choose a passphrase (min 4 characters) to protect your cards.")
-          OutlinedTextField(
-            value = passphraseInput,
-            onValueChange = { passphraseInput = it },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            placeholder = { Text("Passphrase") },
-          )
-        }
-      },
-      confirmButton = {
-        TextButton(
-          enabled = passphraseInput.length >= 4,
-          onClick = {
-            pendingExportPassphrase = passphraseInput
-            showExportPrompt = false
-            exportLauncher.launch("cardstacker_backup.deck")
-          },
-        ) {
-          Text("Save file", color = Color(0xFF101012))
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = { showExportPrompt = false }) {
-          Text("Cancel", color = Color(0xFF69696E))
-        }
-      },
-    )
-  }
-
-  if (pendingImportUri != null) {
-    AlertDialog(
-      onDismissRequest = { pendingImportUri = null },
-      containerColor = Color.White,
-      title = { Text("Decrypt backup") },
-      text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-          Text("Enter the passphrase used when exporting this .deck file.")
-          OutlinedTextField(
-            value = passphraseInput,
-            onValueChange = { passphraseInput = it },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            placeholder = { Text("Passphrase") },
-          )
-        }
-      },
-      confirmButton = {
-        TextButton(
-          enabled = passphraseInput.isNotEmpty(),
-          onClick = {
-            val uri = pendingImportUri ?: return@TextButton
-            val pass = passphraseInput
-            pendingImportUri = null
-            scope.launch {
-              val res =
-                withContext(Dispatchers.IO) {
-                  runCatching {
-                    val text =
-                      context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
-                        ?: error("Could not read backup file")
-                    DeckBackupHelper.decryptBackup(text, pass).getOrThrow()
-                  }
-                }
-              res
-                .onSuccess { restored ->
-                  onImportCards(restored)
-                  backupError = null
-                  backupMessage = "Restored ${restored.size} cards"
-                }
-                .onFailure {
-                  backupMessage = null
-                  backupError = "Wrong passphrase or invalid .deck backup"
-                }
-            }
-          },
-        ) {
-          Text("Restore", color = Color(0xFF101012))
-        }
-      },
-      dismissButton = {
-        TextButton(onClick = { pendingImportUri = null }) {
-          Text("Cancel", color = Color(0xFF69696E))
-        }
-      },
-    )
-  }
-
   if (confirmClear) {
-    AlertDialog(
-      onDismissRequest = { confirmClear = false },
+    ModalBottomSheet(
+      onDismissRequest = {
+        confirmClear = false
+        scope.launch { holdProgress.snapTo(0f) }
+      },
       containerColor = Color.White,
-      title = { Text("Clear all saved cards?") },
-      text = { Text("This wipes every card from your local encrypted vault.") },
-      confirmButton = {
-        TextButton(onClick = {
-          confirmClear = false
-          onClearAllCards()
-          onDismiss()
-        }) {
-          Text("Clear all", color = Color(0xFFDC2626))
+      contentColor = Color(0xFF101012),
+      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Text(
+          text = "Are you sure?",
+          fontSize = 20.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFF101012),
+        )
+        Text(
+          text = "This will remove all ${cards.size} cards from your phone.",
+          fontSize = 14.sp,
+          color = Color(0xFF69696E),
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .weight(1f)
+                .height(50.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFF1F1F4))
+                .clickable {
+                  confirmClear = false
+                  scope.launch { holdProgress.snapTo(0f) }
+                },
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "Cancel",
+              color = Color(0xFF101012),
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Medium,
+            )
+          }
+          Box(
+            modifier =
+              Modifier
+                .weight(1f)
+                .height(50.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFDC2626))
+                .clickable {
+                  confirmClear = false
+                  scope.launch { holdProgress.snapTo(0f) }
+                  onClearAllCards()
+                  onDismiss()
+                },
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "Clear all",
+              color = Color.White,
+              fontSize = 15.sp,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
         }
-      },
-      dismissButton = {
-        TextButton(onClick = { confirmClear = false }) {
-          Text("Cancel", color = Color(0xFF545455))
-        }
-      },
-    )
+      }
+    }
   }
 }
 
@@ -465,34 +355,36 @@ private fun SettingsToggleRow(
       Modifier
         .fillMaxWidth()
         .clickable(enabled = enabled) { onCheckedChange(!checked) }
-        .padding(horizontal = 16.dp, vertical = 12.dp),
+        .padding(horizontal = 16.dp, vertical = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(
+      modifier = Modifier.weight(1f),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
       Text(
         text = title,
-        color = if (enabled) Color(0xFF101012) else Color(0xFF9A9AA0),
-        fontSize = 14.sp,
+        fontSize = 15.sp,
         fontWeight = FontWeight.Medium,
+        color = if (enabled) Color(0xFF101012) else Color(0xFF9A9AA0),
       )
       Text(
         text = subtitle,
-        color = Color(0xFF69696E),
         fontSize = 12.sp,
+        color = Color(0xFF69696E),
       )
     }
     Switch(
       checked = checked,
-      onCheckedChange = onCheckedChange,
+      onCheckedChange = if (enabled) onCheckedChange else null,
       enabled = enabled,
       colors =
         SwitchDefaults.colors(
           checkedThumbColor = Color.White,
           checkedTrackColor = Color(0xFF101012),
-          uncheckedThumbColor = Color(0xFF69696E),
-          uncheckedTrackColor = Color.White,
-          uncheckedBorderColor = Color(0xFFD6D6DC),
+          uncheckedThumbColor = Color.White,
+          uncheckedTrackColor = Color(0xFFD1D1D6),
         ),
     )
   }
@@ -506,6 +398,6 @@ private fun HairlineDivider() {
         .fillMaxWidth()
         .padding(horizontal = 16.dp)
         .height(1.dp)
-        .background(Color(0xFFE5E5E8)),
+        .background(Color(0xFFE5E5EA)),
   )
 }

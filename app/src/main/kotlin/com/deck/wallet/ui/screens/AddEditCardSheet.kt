@@ -402,6 +402,24 @@ fun AddEditCardContent(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        if (!isScanMode && existingCard != null && onDelete != null) {
+          Box(
+            modifier =
+              Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFFEF2F2))
+                .clickable { confirmDelete = true },
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = DeckIcons.Trash,
+              contentDescription = "Delete card",
+              tint = Color(0xFFB91C1C),
+              modifier = Modifier.size(16.dp),
+            )
+          }
+        }
         if (!isScanMode) {
           Row(
             modifier =
@@ -857,25 +875,6 @@ fun AddEditCardContent(
       horizontalArrangement = Arrangement.spacedBy(12.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      if (existingCard != null && onDelete != null) {
-        Box(
-          modifier =
-            Modifier
-              .size(52.dp)
-              .clip(CircleShape)
-              .background(Color(0xFFFEF2F2))
-              .clickable { confirmDelete = true },
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = DeckIcons.Trash,
-            contentDescription = "Delete card",
-            tint = Color(0xFFB91C1C),
-            modifier = Modifier.size(18.dp),
-          )
-        }
-      }
-
       Button(
         onClick = { attemptSave(allowAutoNickname = false) },
         enabled = isFormValid && !isCommittingAdd,
@@ -965,24 +964,75 @@ fun AddEditCardContent(
   }
 
   if (confirmDelete && existingCard != null && onDelete != null) {
-    AlertDialog(
+    ModalBottomSheet(
       onDismissRequest = { confirmDelete = false },
       containerColor = Color.White,
-      title = { Text("Delete card?") },
-      text = { Text("Remove ${existingCard.nickname} ending in ${existingCard.last4} from your deck?") },
-      confirmButton = {
-        TextButton(onClick = {
-          confirmDelete = false
-          onDelete(existingCard)
-        }) {
-          Text("Delete card", color = Color(0xFFDC2626))
+      contentColor = Color(0xFF101012),
+      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Text(
+          text = "Delete ${existingCard.nickname}?",
+          fontSize = 20.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFF101012),
+        )
+        Text(
+          text = "Card ending in ${existingCard.last4} will be removed from your deck.",
+          fontSize = 14.sp,
+          color = Color(0xFF69696E),
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .weight(1f)
+                .height(50.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFF1F1F4))
+                .clickable { confirmDelete = false },
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "Cancel",
+              color = Color(0xFF101012),
+              fontSize = 15.sp,
+              fontWeight = FontWeight.Medium,
+            )
+          }
+          Box(
+            modifier =
+              Modifier
+                .weight(1f)
+                .height(50.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFDC2626))
+                .clickable {
+                  confirmDelete = false
+                  onDelete(existingCard)
+                },
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = "Delete",
+              color = Color.White,
+              fontSize = 15.sp,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
         }
-      },
-      dismissButton = {
-        TextButton(onClick = { confirmDelete = false }) {
-          Text("Cancel", color = Color(0xFF545455))
-        }
-      },
-    )
+      }
+    }
   }
 }

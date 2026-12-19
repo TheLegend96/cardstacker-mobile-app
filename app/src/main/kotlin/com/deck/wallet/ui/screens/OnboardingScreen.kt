@@ -1878,7 +1878,7 @@ private fun CardNumbersStage(
               contentAlignment = Alignment.Center,
             ) {
               Text(
-                text = if (pinned) "Pinned first" else "Pin first",
+                text = "Favorite",
                 color = if (pinned) Color.White else Color(0xFF5D5752),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,

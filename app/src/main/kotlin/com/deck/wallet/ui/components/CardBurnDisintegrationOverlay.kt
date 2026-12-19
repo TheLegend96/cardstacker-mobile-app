@@ -563,9 +563,9 @@ fun CardBurnDisintegrationOverlay(
         }
       }
 
-    // 1. Darken obsidian stage quickly while centering & shrinking card (~220ms)
+    // 1. Darken stage to 0.78 alpha so the app and cards behind stay subtly visible
     launch {
-      stageBackdrop.animateTo(1f, tween(220, easing = CubicBezierEasing(0.22f, 0.8f, 0.36f, 1f)))
+      stageBackdrop.animateTo(0.78f, tween(220, easing = CubicBezierEasing(0.22f, 0.8f, 0.36f, 1f)))
     }
     launch {
       delay(40L)
