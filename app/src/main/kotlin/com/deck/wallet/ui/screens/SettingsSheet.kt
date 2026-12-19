@@ -169,6 +169,20 @@ fun SettingsSheet(
           checked = settings.blockScreenshots,
           onCheckedChange = { onUpdateSettings(settings.copy(blockScreenshots = it)) },
         )
+        HairlineDivider()
+        SettingsToggleRow(
+          title = "Haptic feedback",
+          subtitle = "Feel subtle vibrations on scroll & actions",
+          checked = settings.enableHaptics,
+          onCheckedChange = { onUpdateSettings(settings.copy(enableHaptics = it)) },
+        )
+        HairlineDivider()
+        SettingsToggleRow(
+          title = "Sound effects",
+          subtitle = "Play subtle audio on scroll & card burn",
+          checked = settings.enableSoundEffects,
+          onCheckedChange = { onUpdateSettings(settings.copy(enableSoundEffects = it)) },
+        )
       }
 
       if (cards.isEmpty()) {

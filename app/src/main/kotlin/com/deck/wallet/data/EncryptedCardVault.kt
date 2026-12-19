@@ -113,6 +113,8 @@ class SettingsStore(context: Context) {
         runCatching {
           ThemePreference.valueOf(prefs.getString(KEY_THEME, ThemePreference.SYSTEM.name)!!)
         }.getOrDefault(ThemePreference.SYSTEM),
+      enableHaptics = prefs.getBoolean(KEY_ENABLE_HAPTICS, true),
+      enableSoundEffects = prefs.getBoolean(KEY_ENABLE_SOUND, false),
     )
 
   fun save(settings: AppSettings) {
@@ -125,6 +127,8 @@ class SettingsStore(context: Context) {
       .putBoolean(KEY_HAS_ONBOARDED, settings.hasCompletedOnboarding)
       .putString(KEY_VIEW_MODE, settings.viewMode.name)
       .putString(KEY_THEME, settings.themePreference.name)
+      .putBoolean(KEY_ENABLE_HAPTICS, settings.enableHaptics)
+      .putBoolean(KEY_ENABLE_SOUND, settings.enableSoundEffects)
       .apply()
   }
 
@@ -136,6 +140,8 @@ class SettingsStore(context: Context) {
     const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
     const val KEY_HAS_ONBOARDED = "has_completed_onboarding"
     const val KEY_VIEW_MODE = "view_mode"
+    const val KEY_ENABLE_HAPTICS = "enable_haptics"
+    const val KEY_ENABLE_SOUND = "enable_sound_effects"
     const val KEY_THEME = "theme_preference"
   }
 }

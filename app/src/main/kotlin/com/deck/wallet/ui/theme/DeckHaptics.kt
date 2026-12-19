@@ -15,6 +15,8 @@ import android.view.View
  * with USAGE_TOUCH attributes on API 33+ so haptics feel crisp and distinct across all devices.
  */
 object DeckHaptics {
+  @Volatile var enabled: Boolean = true
+
   private fun getVibrator(context: Context): Vibrator? =
     runCatching {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -38,6 +40,7 @@ object DeckHaptics {
   }
 
   fun playSwipeDetent(context: Context, view: View) {
+    if (!enabled) return
     val vib = getVibrator(context)
     if (vib != null) {
       val played =
@@ -57,6 +60,7 @@ object DeckHaptics {
   }
 
   fun playSwipeSnapThud(context: Context, view: View) {
+    if (!enabled) return
     val vib = getVibrator(context)
     if (vib != null) {
       val played =
@@ -80,6 +84,7 @@ object DeckHaptics {
   }
 
   fun playCardAddedTouchdown(context: Context, view: View) {
+    if (!enabled) return
     val vib = getVibrator(context)
     if (vib != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
       val supported =
@@ -123,6 +128,7 @@ object DeckHaptics {
   }
 
   fun playBurnCrackle(context: Context, view: View, intensity: Float) {
+    if (!enabled) return
     val clamped = intensity.coerceIn(0.25f, 0.9f)
     val vib = getVibrator(context)
     if (vib != null) {

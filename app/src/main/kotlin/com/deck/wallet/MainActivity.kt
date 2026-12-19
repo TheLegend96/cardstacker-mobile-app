@@ -43,6 +43,8 @@ import com.deck.wallet.ui.screens.DeckMainScreen
 import com.deck.wallet.ui.screens.FullFrameCardScannerScreen
 import com.deck.wallet.ui.screens.PipReadingOverlay
 import com.deck.wallet.ui.screens.SettingsSheet
+import com.deck.wallet.ui.theme.DeckHaptics
+import com.deck.wallet.ui.theme.DeckSoundEffects
 import com.deck.wallet.ui.theme.DeckTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -109,6 +111,11 @@ class MainActivity : FragmentActivity() {
           state.settings.autoPipOnDetails &&
           activeCard != null &&
           (state.isFlipped || state.isNumberRevealed)
+
+      LaunchedEffect(state.settings.enableHaptics, state.settings.enableSoundEffects) {
+        DeckHaptics.enabled = state.settings.enableHaptics
+        DeckSoundEffects.enabled = state.settings.enableSoundEffects
+      }
 
       // Keep FLAG_SECURE & Android 13+ Recents switcher screenshot policy synchronized
       LaunchedEffect(state.settings.blockScreenshots, state.isLocked) {

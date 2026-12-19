@@ -180,6 +180,8 @@ data class AppSettings(
   val hasCompletedOnboarding: Boolean = false,
   val viewMode: DeckViewMode = DeckViewMode.STACK,
   val themePreference: ThemePreference = ThemePreference.SYSTEM,
+  val enableHaptics: Boolean = true,
+  val enableSoundEffects: Boolean = false,
 )
 
 data class ScannedCardDraft(

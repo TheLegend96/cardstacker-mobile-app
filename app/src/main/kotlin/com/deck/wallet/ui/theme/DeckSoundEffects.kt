@@ -23,6 +23,8 @@ import kotlinx.coroutines.launch
  * Automatically stays silent when the device is in Silent or Vibrate mode.
  */
 object DeckSoundEffects {
+  @Volatile var enabled: Boolean = false
+
   private const val SAMPLE_RATE = 44_100
   private val audioScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -61,10 +63,11 @@ object DeckSoundEffects {
   }
 
   private fun isAudioAllowed(context: Context): Boolean =
-    runCatching {
-      val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-      am == null || am.ringerMode == AudioManager.RINGER_MODE_NORMAL
-    }.getOrDefault(true)
+    enabled &&
+      runCatching {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        am == null || am.ringerMode == AudioManager.RINGER_MODE_NORMAL
+      }.getOrDefault(true)
 
   fun playScrollTick(context: Context) {
     if (!isAudioAllowed(context)) return
