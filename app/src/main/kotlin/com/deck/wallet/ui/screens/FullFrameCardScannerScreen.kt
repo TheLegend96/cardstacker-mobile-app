@@ -154,6 +154,9 @@ fun FullFrameCardScannerScreen(
   var panConsensus by remember { mutableStateOf(0) }
   var lastCandidateCvv by remember { mutableStateOf("") }
   var cvvConsensus by remember { mutableStateOf(0) }
+  var steadyDigitFrames by remember { mutableStateOf(0) }
+  var emptyDigitFrames by remember { mutableStateOf(0) }
+  var lastAutoSnapMs by remember { mutableLongStateOf(0L) }
 
   var cameraRef by remember { mutableStateOf<Camera?>(null) }
   var imageCaptureRef by remember { mutableStateOf<ImageCapture?>(null) }
@@ -302,7 +305,7 @@ fun FullFrameCardScannerScreen(
     )
   val statusText =
     when {
-      scanBusy -> "Reading shot"
+      scanBusy -> "Capturing sharp shot"
       allCaptured -> "Card captured"
       hasPan && lockedExpiry.isNotEmpty() -> "Got number & expiry"
       hasPan && lockedCvv.isNotEmpty() -> "Got number & CVV"
@@ -351,6 +354,56 @@ fun FullFrameCardScannerScreen(
             errorHint = null
           } else if (lockedPan.isNotEmpty() && obs.draft.finishId != null && lockedFinishId == null) {
             lockedFinishId = obs.draft.finishId
+          }
+
+          // Auto-snap a sharp full-res ImageCapture frame when digit clusters stay steady (~400ms)
+          val seeingAnyDigits = obs.candidateBoxes.isNotEmpty() || obs.panBoxes.isNotEmpty()
+          if (lockedPan.isEmpty() && !isPlausiblePan) {
+            if (seeingAnyDigits) {
+              steadyDigitFrames += 1
+              emptyDigitFrames = 0
+              val nowMs = System.currentTimeMillis()
+              val capture = imageCaptureRef
+              if (steadyDigitFrames >= 3 && capture != null && nowMs - lastAutoSnapMs > 1500L) {
+                lastAutoSnapMs = nowMs
+                steadyDigitFrames = 0
+                scanBusy = true
+                errorHint = null
+                capture.takePicture(
+                  mainExecutor,
+                  object : ImageCapture.OnImageCapturedCallback() {
+                    override fun onCaptureSuccess(image: ImageProxy) {
+                      scope.launch {
+                        val res = CardOcrHelper.recognizeFromCapturedImage(image)
+                        scanBusy = false
+                        res
+                          .onSuccess { draft ->
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            finishWithCurrentDraft(
+                              draft.copy(
+                                expiry = draft.expiry.ifEmpty { lockedExpiry },
+                                cvv = draft.cvv.ifEmpty { lockedCvv },
+                              ),
+                            )
+                          }
+                          .onFailure {
+                            lastAutoSnapMs = System.currentTimeMillis()
+                          }
+                      }
+                    }
+
+                    override fun onError(exception: ImageCaptureException) {
+                      scanBusy = false
+                    }
+                  },
+                )
+              }
+            } else {
+              emptyDigitFrames += 1
+              if (emptyDigitFrames >= 2) {
+                steadyDigitFrames = 0
+              }
+            }
           }
 
           val candidateExpiry = obs.draft.expiry

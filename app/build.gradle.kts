@@ -11,8 +11,8 @@ android {
     applicationId = "com.deck.wallet"
     minSdk = 28
     targetSdk = 36
-    versionCode = 28
-    versionName = "0.2.20"
+    versionCode = 29
+    versionName = "0.2.21"
   }
 
   buildTypes {
