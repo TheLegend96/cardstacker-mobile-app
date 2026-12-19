@@ -197,28 +197,39 @@ fun FullFrameCardScannerScreen(
     finishedOnce = false
   }
 
-  // Auto-finish timer once a valid card number is locked.
-  // Fast exit (550ms) when all 3 are captured; gentle window otherwise so the user
-  // can flip for CVV or simply wait / tap "Use card" with zero friction.
+  // Auto-finish immediately once a valid card number is locked (brief 280ms green flash
+  // so the user sees the green lock on screen, then puts the digits directly into the sheet).
   val autoFinishProgress = remember { Animatable(0f) }
   val allCaptured = lockedPan.isNotEmpty() && lockedExpiry.isNotEmpty() && lockedCvv.isNotEmpty()
-  LaunchedEffect(lockedPan, lockedExpiry.isNotEmpty(), lockedCvv.isNotEmpty(), scanBusy, finishedOnce) {
+  LaunchedEffect(lockedPan, scanBusy, finishedOnce) {
     if (lockedPan.isEmpty() || scanBusy || finishedOnce) {
       autoFinishProgress.snapTo(0f)
       return@LaunchedEffect
     }
-    val waitMs =
-      when {
-        allCaptured -> 550
-        lockedExpiry.isNotEmpty() -> 3200
-        else -> 3600
-      }
     autoFinishProgress.snapTo(0f)
     autoFinishProgress.animateTo(
       targetValue = 1f,
-      animationSpec = tween(durationMillis = waitMs, easing = LinearEasing),
+      animationSpec = tween(durationMillis = 280, easing = LinearEasing),
     )
     finishWithCurrentDraft()
+  }
+
+  // Periodic macro auto-focus while searching so card digits stay sharp without tapping
+  LaunchedEffect(cameraRef, hasCameraPermission, lockedPan, scanBusy, finishedOnce) {
+    val cam = cameraRef ?: return@LaunchedEffect
+    if (!hasCameraPermission || lockedPan.isNotEmpty() || scanBusy || finishedOnce) return@LaunchedEffect
+    while (lockedPan.isEmpty() && !scanBusy && !finishedOnce) {
+      runCatching {
+        val factory = SurfaceOrientedMeteringPointFactory(1f, 1f)
+        val point = factory.createPoint(0.5f, 0.5f)
+        val action =
+          FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .setAutoCancelDuration(2, TimeUnit.SECONDS)
+            .build()
+        cam.cameraControl.startFocusAndMetering(action)
+      }
+      delay(2200L)
+    }
   }
 
   val cameraPermissionLauncher =
@@ -330,21 +341,14 @@ fun FullFrameCardScannerScreen(
           }
 
           val candidatePan = obs.draft.number
-          if (lockedPan.isEmpty() && candidatePan.length in 13..16 && CardFormatter.isValidLuhn(candidatePan)) {
-            if (candidatePan == lastCandidatePan) {
-              panConsensus += 1
-            } else {
-              lastCandidatePan = candidatePan
-              panConsensus = 1
+          val isPlausiblePan = candidatePan.length in 15..16 && CardFormatter.isValidLuhn(candidatePan)
+          if (lockedPan.isEmpty() && isPlausiblePan) {
+            lockedPan = candidatePan
+            if (obs.draft.finishId != null && lockedFinishId == null) {
+              lockedFinishId = obs.draft.finishId
             }
-            if (panConsensus >= 2) {
-              lockedPan = candidatePan
-              if (obs.draft.finishId != null && lockedFinishId == null) {
-                lockedFinishId = obs.draft.finishId
-              }
-              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-              errorHint = null
-            }
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            errorHint = null
           } else if (lockedPan.isNotEmpty() && obs.draft.finishId != null && lockedFinishId == null) {
             lockedFinishId = obs.draft.finishId
           }
@@ -710,10 +714,10 @@ fun FullFrameCardScannerScreen(
           }
 
           if (hasCameraPermission) {
-            Box(
+            Row(
               modifier =
                 Modifier
-                  .size(48.dp)
+                  .height(48.dp)
                   .clip(CircleShape)
                   .background(Color.White)
                   .clickable(enabled = !scanBusy && imageCaptureRef != null) {
@@ -749,21 +753,29 @@ fun FullFrameCardScannerScreen(
                         }
                       },
                     )
-                  },
-              contentAlignment = Alignment.Center,
+                  }
+                  .padding(horizontal = 18.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
               if (scanBusy) {
                 CircularProgressIndicator(
                   color = Color(0xFF101012),
                   strokeWidth = 2.dp,
-                  modifier = Modifier.size(18.dp),
+                  modifier = Modifier.size(16.dp),
                 )
               } else {
                 Icon(
                   imageVector = DeckIcons.Camera,
                   contentDescription = "Snap full-resolution frame",
                   tint = Color(0xFF101012),
-                  modifier = Modifier.size(20.dp),
+                  modifier = Modifier.size(18.dp),
+                )
+                Text(
+                  text = "Snap",
+                  color = Color(0xFF101012),
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.SemiBold,
                 )
               }
             }
@@ -958,6 +970,7 @@ private fun FullFrameCameraFeed(
     val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
     var boundProvider: ProcessCameraProvider? = null
     var isProcessingFrame = false
+    var frameCounter = 0
 
     val listener =
       Runnable {
@@ -1008,8 +1021,10 @@ private fun FullFrameCameraFeed(
             return@setAnalyzer
           }
           isProcessingFrame = true
+          val idx = frameCounter++
           CardOcrHelper.analyzeLiveFrameFast(
             imageProxy = imageProxy,
+            frameIndex = idx,
             sampleCardFinish = finishSampleState,
             onResult = { obs -> mainExecutor.execute { onObservationState(obs) } },
             onError = {},

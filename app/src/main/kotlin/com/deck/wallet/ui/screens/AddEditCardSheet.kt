@@ -358,13 +358,17 @@ fun AddEditCardContent(
     modifier =
       Modifier
         .fillMaxWidth()
-        .verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp)
-        .padding(bottom = 24.dp)
         .imePadding()
         .navigationBarsPadding(),
-    verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
+    Column(
+      modifier =
+        Modifier
+          .weight(1f, fill = false)
+          .verticalScroll(rememberScrollState()),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
     // Header
     Row(
       modifier =
@@ -808,9 +812,18 @@ fun AddEditCardContent(
         fontWeight = FontWeight.Medium,
       )
     }
+    }
+    }
 
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(top = 12.dp, bottom = 16.dp)
+          .graphicsLayer {
+            alpha = chromeAlpha
+            translationY = (1f - chromeAlpha) * 24f
+          },
       horizontalArrangement = Arrangement.spacedBy(12.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -852,7 +865,6 @@ fun AddEditCardContent(
           fontWeight = FontWeight.SemiBold,
         )
       }
-    }
     }
   }
 

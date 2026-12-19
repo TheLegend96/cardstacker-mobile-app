@@ -304,7 +304,7 @@ class MainActivity : FragmentActivity() {
                 ).show()
               }
             },
-            onOpenAdd = { _ -> scanTarget = ScanTarget.Add },
+            onOpenAdd = { _ -> activeSheet = ActiveSheet.Add(scanFirst = false, initialDraft = null) },
             onOpenEdit = { card -> activeSheet = ActiveSheet.Edit(card) },
             onToggleViewMode = viewModel::toggleViewMode,
             onOpenSettings = { activeSheet = ActiveSheet.Settings },

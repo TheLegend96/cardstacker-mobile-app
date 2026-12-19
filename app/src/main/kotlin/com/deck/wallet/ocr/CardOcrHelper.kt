@@ -128,11 +128,14 @@ object CardOcrHelper {
   @OptIn(ExperimentalGetImage::class)
   fun analyzeLiveFrameFast(
     imageProxy: ImageProxy,
+    frameIndex: Int = 0,
     sampleCardFinish: Boolean,
     onResult: (LiveScanObservation) -> Unit,
     onError: (Throwable) -> Unit,
     onComplete: () -> Unit,
   ) {
+    var upright: Bitmap? = null
+    var contrastBmp: Bitmap? = null
     try {
       val mediaImage = imageProxy.image
       if (mediaImage == null) {
@@ -150,28 +153,78 @@ object CardOcrHelper {
         if (sampleCardFinish) runCatching { sampleFinishFromYuv(imageProxy)?.id }.getOrNull()
         else null
 
-      val inputImage = InputImage.fromMediaImage(mediaImage, rotation)
+      // Every 3rd frame runs a gentle contrast/inverted grayscale pass to help metallic/dark embossed cards;
+      // the remaining 2/3 of frames use zero-copy InputImage.fromMediaImage for maximum frame rate.
+      val mod = frameIndex % 6
+      val inputImage =
+        if (mod == 2 || mod == 5) {
+          val rawBmp = runCatching { imageProxy.toBitmap() }.getOrNull()
+          if (rawBmp != null) {
+            val rotated = rotateBitmapIfNeeded(rawBmp, rotation)
+            if (rotated !== rawBmp) rawBmp.recycle()
+            upright = scaleDownForLiveOcr(rotated, maxLongest = 1280)
+            if (upright !== rotated) rotated.recycle()
+            contrastBmp = enhanceSoftContrastGrayscale(upright, invert = (mod == 5))
+            InputImage.fromBitmap(contrastBmp, 0)
+          } else {
+            InputImage.fromMediaImage(mediaImage, rotation)
+          }
+        } else {
+          InputImage.fromMediaImage(mediaImage, rotation)
+        }
+
+      val effectiveWidth = contrastBmp?.width ?: uprightWidth
+      val effectiveHeight = contrastBmp?.height ?: uprightHeight
+
       recognizer.process(inputImage)
         .addOnSuccessListener { visionText ->
           val observation =
             buildLiveObservation(
               visionText = visionText,
-              imageWidth = uprightWidth,
-              imageHeight = uprightHeight,
+              imageWidth = effectiveWidth,
+              imageHeight = effectiveHeight,
               finishId = sampledFinishId,
             )
           onResult(observation)
         }
         .addOnFailureListener { onError(it) }
         .addOnCompleteListener {
+          contrastBmp?.recycle()
+          upright?.recycle()
           imageProxy.close()
           onComplete()
         }
     } catch (t: Throwable) {
+      contrastBmp?.recycle()
+      upright?.recycle()
       runCatching { imageProxy.close() }
       onError(t)
       onComplete()
     }
+  }
+
+  private fun enhanceSoftContrastGrayscale(src: Bitmap, invert: Boolean): Bitmap {
+    val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(out)
+    val contrast = if (invert) -1.42f else 1.42f
+    val translate =
+      if (invert) 255f + (0.5f * 1.42f - 0.5f) * 255f
+      else (-0.5f * contrast + 0.5f) * 255f
+
+    val gray = ColorMatrix().apply { setSaturation(0f) }
+    val boost =
+      ColorMatrix(
+        floatArrayOf(
+          contrast, 0f, 0f, 0f, translate,
+          0f, contrast, 0f, 0f, translate,
+          0f, 0f, contrast, 0f, translate,
+          0f, 0f, 0f, 1f, 0f,
+        ),
+      )
+    gray.postConcat(boost)
+    val paint = Paint().apply { colorFilter = ColorMatrixColorFilter(gray) }
+    canvas.drawBitmap(src, 0f, 0f, paint)
+    return out
   }
 
   private fun buildLiveObservation(

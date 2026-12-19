@@ -347,13 +347,19 @@ fun OnboardingExperience(
       modifier =
         Modifier
           .fillMaxSize()
-          .verticalScroll(rememberScrollState())
-          .padding(horizontal = 24.dp)
-          .padding(bottom = 24.dp)
           .imePadding(),
-      horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      Spacer(Modifier.height(10.dp))
+      Column(
+        modifier =
+          Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Spacer(Modifier.height(10.dp))
 
       OnboardingTopBar(
         step = currentStep,
@@ -522,6 +528,71 @@ fun OnboardingExperience(
               onSealIntoDeck = { triggerSealAndSave() },
               onInvalidFront = { msg -> stepError = msg },
             )
+        }
+      }
+      }
+
+      if (currentStep == OnboardingStep.CARD_IDENTITY || currentStep == OnboardingStep.CARD_NUMBERS) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 24.dp)
+              .padding(top = 8.dp, bottom = 16.dp),
+        ) {
+          if (currentStep == OnboardingStep.CARD_IDENTITY) {
+            Button(
+              onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                stepError = null
+                currentStep = OnboardingStep.CARD_NUMBERS
+              },
+              shape = CircleShape,
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = Color(0xFF171718),
+                  contentColor = Color.White,
+                ),
+              modifier = Modifier.fillMaxWidth().height(54.dp),
+            ) {
+              Text("Continue", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+              Spacer(Modifier.width(8.dp))
+              Icon(DeckIcons.ArrowRight, contentDescription = null, modifier = Modifier.size(17.dp))
+            }
+          } else {
+            Button(
+              onClick = {
+                if (!cardFlipped) {
+                  if (rawDigits.length == 4 || rawDigits.length in 13..16) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    cardFlipped = true
+                    stepError = null
+                  } else {
+                    stepError = "Enter 4 or 13–16 digits."
+                  }
+                } else {
+                  triggerSealAndSave()
+                }
+              },
+              shape = CircleShape,
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = Color(0xFF171718),
+                  contentColor = Color.White,
+                ),
+              modifier = Modifier.fillMaxWidth().height(54.dp),
+            ) {
+              if (cardFlipped) {
+                Icon(DeckIcons.ShieldCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Save card", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+              } else {
+                Text("Continue", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Icon(DeckIcons.ArrowRight, contentDescription = null, modifier = Modifier.size(17.dp))
+              }
+            }
+          }
         }
       }
     }
@@ -1244,19 +1315,19 @@ private fun CaptureMethodStage(
           Spacer(Modifier.height(6.dp))
 
           CaptureMethodTile(
-            icon = DeckIcons.Camera,
-            title = "Scan card",
-            badgeText = "Fastest",
-            primaryHighlight = true,
-            onClick = { onSelectSubMode(CaptureSubMode.SCAN) },
-          )
-
-          CaptureMethodTile(
             icon = DeckIcons.Edit,
             title = "Enter manually",
             badgeText = null,
-            primaryHighlight = false,
+            primaryHighlight = true,
             onClick = onSelectManual,
+          )
+
+          CaptureMethodTile(
+            icon = DeckIcons.Camera,
+            title = "Scan card",
+            badgeText = null,
+            primaryHighlight = false,
+            onClick = { onSelectSubMode(CaptureSubMode.SCAN) },
           )
 
           Spacer(Modifier.height(8.dp))
@@ -1543,21 +1614,6 @@ private fun CardIdentityStage(
         fontWeight = FontWeight.Medium,
         modifier = Modifier.fillMaxWidth(),
       )
-    }
-
-    Button(
-      onClick = onContinue,
-      shape = CircleShape,
-      colors =
-        ButtonDefaults.buttonColors(
-          containerColor = Color(0xFF171718),
-          contentColor = Color.White,
-        ),
-      modifier = Modifier.fillMaxWidth().height(54.dp),
-    ) {
-      Text("Continue", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-      Spacer(Modifier.width(8.dp))
-      Icon(DeckIcons.ArrowRight, contentDescription = null, modifier = Modifier.size(17.dp))
     }
   }
 }
@@ -1850,37 +1906,6 @@ private fun CardNumbersStage(
         fontWeight = FontWeight.Medium,
         modifier = Modifier.fillMaxWidth(),
       )
-    }
-
-    Button(
-      onClick = {
-        if (!cardFlipped) {
-          if (rawDigits.length == 4 || rawDigits.length in 13..16) {
-            onToggleCardFlip()
-          } else {
-            onInvalidFront("Enter 4 or 13–16 digits.")
-          }
-        } else {
-          onSealIntoDeck()
-        }
-      },
-      shape = CircleShape,
-      colors =
-        ButtonDefaults.buttonColors(
-          containerColor = Color(0xFF171718),
-          contentColor = Color.White,
-        ),
-      modifier = Modifier.fillMaxWidth().height(54.dp),
-    ) {
-      if (cardFlipped) {
-        Icon(DeckIcons.ShieldCheck, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Save card", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-      } else {
-        Text("Continue", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.width(8.dp))
-        Icon(DeckIcons.ArrowRight, contentDescription = null, modifier = Modifier.size(17.dp))
-      }
     }
   }
 }

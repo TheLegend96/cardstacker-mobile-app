@@ -481,7 +481,7 @@ object CardFormatter {
     val fallbackCandidates = mutableListOf<String>()
 
     // 1. Direct per-line 13-16 digit runs (clean digits first, then normalized embossed confusions)
-    val panRegex = Regex("""(?<!\d)(?:\d[ \t\-]*){13,16}(?!\d)""")
+    val panRegex = Regex("""(?<!\d)(?:\d[ \t\-.]*){13,16}(?!\d)""")
     for (line in lines) {
       panRegex.findAll(line).forEach { match ->
         val cleaned = match.value.filter(Char::isDigit)
@@ -492,7 +492,7 @@ object CardFormatter {
     }
 
     // 2. Normalized per-line token runs for metallic/glare digit confusions (strict Luhn check)
-    val ocrDigitRunRegex = Regex("""(?<!\w)[0-9OoDdQqIlL|!SBsZGgT]{3,}(?:[\s\-]*[0-9OoDdQqIlL|!SBsZGgT]{3,})*(?!\w)""")
+    val ocrDigitRunRegex = Regex("""(?<!\w)[0-9OoDdQqIlL|!SBsZGgT]{3,}(?:[\s\-.]*[0-9OoDdQqIlL|!SBsZGgT]{3,})*(?!\w)""")
     for (line in lines) {
       ocrDigitRunRegex.findAll(line).forEach { match ->
         val norm = normalizeOcrDigits(match.value)
@@ -560,7 +560,7 @@ object CardFormatter {
       val digitHeavyJoined =
         lines
           .filter { line ->
-            line.length in 3..24 &&
+            line.length in 3..32 &&
               !line.contains("/") &&
               line.count { it.isLetter() } <= line.count { it.isDigit() }
           }
