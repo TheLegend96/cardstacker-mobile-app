@@ -133,6 +133,7 @@ fun AddEditCardSheet(
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AddEditCardContent(
   existingCard: CardItem?,
@@ -208,6 +209,7 @@ fun AddEditCardContent(
   var chosenNetwork by remember { mutableStateOf(initialDetectedNetwork) }
   var networkManuallyChosen by remember { mutableStateOf(existingCard != null && existingCard.network != CardNetwork.OTHER) }
 
+  var showCarrierPicker by remember { mutableStateOf(false) }
   var validationError by remember { mutableStateOf<String?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
 
@@ -290,8 +292,12 @@ fun AddEditCardContent(
     )
 
   val expiryToSaveCheck = if (expiryDigits.isEmpty()) "" else formattedExpiry
+  val targetNumberLen = if (activeNetwork == CardNetwork.AMEX) 15 else 16
+  val hasValidNumberForSave =
+    if (existingCard != null) (rawDigits.length == 4 || rawDigits.length >= targetNumberLen)
+    else rawDigits.length >= targetNumberLen
   val isFormValid =
-    (rawDigits.length == 4 || rawDigits.length in 13..16) &&
+    hasValidNumberForSave &&
       nickname.trim().isNotEmpty() &&
       CardFormatter.isValidExpiry(expiryToSaveCheck) &&
       (cvv.isEmpty() || cvv.length in 3..4)
@@ -304,10 +310,10 @@ fun AddEditCardContent(
     val expiryToSave = if (expiryDigits.isEmpty()) "" else formattedExpiry
 
     when {
-      rawDigits.length != 4 && rawDigits.length !in 13..16 -> {
+      !hasValidNumberForSave -> {
         isPostScanReview = false
         cardFlipped = false
-        validationError = "Enter 4 or 13–16 digits for the card number."
+        validationError = "Enter the full $targetNumberLen-digit card number."
       }
       cleanName.isEmpty() -> {
         isPostScanReview = false
@@ -594,37 +600,61 @@ fun AddEditCardContent(
         }
       }
 
-      Box(
-        modifier =
-          Modifier
-            .height(34.dp)
-            .clip(CircleShape)
-            .background(if (pinned) Color(0xFF101012) else Color(0xFFF1F1F4))
-            .clickable {
-              pinned = !pinned
-              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Text(
-          text = if (pinned) "Pinned first" else "Pin first",
-          color = if (pinned) Color.White else Color(0xFF656569),
-          fontSize = 12.sp,
-          fontWeight = FontWeight.Medium,
-        )
+        Row(
+          modifier =
+            Modifier
+              .height(34.dp)
+              .clip(CircleShape)
+              .background(Color(0xFFF1F1F4))
+              .clickable {
+                focusManager.clearFocus(force = true)
+                keyboardController?.hide()
+                showCarrierPicker = true
+              }
+              .padding(horizontal = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = activeNetwork.label,
+            color = Color(0xFF101012),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+          )
+          Icon(
+            imageVector = DeckIcons.ChevronDown,
+            contentDescription = "Choose card network",
+            tint = Color(0xFF545458),
+            modifier = Modifier.size(13.dp),
+          )
+        }
+
+        Box(
+          modifier =
+            Modifier
+              .height(34.dp)
+              .clip(CircleShape)
+              .background(if (pinned) Color(0xFF101012) else Color(0xFFF1F1F4))
+              .clickable {
+                pinned = !pinned
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              }
+              .padding(horizontal = 12.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "Favorite",
+            color = if (pinned) Color.White else Color(0xFF656569),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+          )
+        }
       }
     }
-
-    // Explicit Carrier Selector: Visa, Mastercard, RuPay, AMEX
-    CarrierSelectorRow(
-      selected = activeNetwork,
-      onSelect = { net ->
-        chosenNetwork = net
-        networkManuallyChosen = true
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-      },
-    )
 
     // Grouped Form Container synchronized with Card Front vs Card Back (auto-flips at 16 digits)
     AnimatedContent(
@@ -864,6 +894,72 @@ fun AddEditCardContent(
           fontSize = 15.sp,
           fontWeight = FontWeight.SemiBold,
         )
+      }
+    }
+  }
+
+  if (showCarrierPicker) {
+    ModalBottomSheet(
+      onDismissRequest = { showCarrierPicker = false },
+      containerColor = Color.White,
+      contentColor = Color(0xFF101012),
+      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text(
+          text = "Card network",
+          fontSize = 18.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFF101012),
+          modifier = Modifier.padding(bottom = 6.dp),
+        )
+        listOf(
+          CardNetwork.VISA,
+          CardNetwork.MASTERCARD,
+          CardNetwork.RUPAY,
+          CardNetwork.AMEX,
+        ).forEach { net ->
+          val isSelected = activeNetwork == net
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (isSelected) Color(0xFF101012) else Color(0xFFF5F5F7))
+                .clickable {
+                  chosenNetwork = net
+                  networkManuallyChosen = true
+                  showCarrierPicker = false
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = net.label,
+              color = if (isSelected) Color.White else Color(0xFF101012),
+              fontSize = 15.sp,
+              fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            )
+            if (isSelected) {
+              Icon(
+                imageVector = DeckIcons.Check,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+              )
+            }
+          }
+        }
       }
     }
   }
