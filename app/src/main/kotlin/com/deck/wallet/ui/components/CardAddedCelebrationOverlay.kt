@@ -24,13 +24,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.deck.wallet.model.CardItem
+import com.deck.wallet.ui.theme.DeckHaptics
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -53,15 +54,16 @@ fun CardAddedCelebrationOverlay(
   onFinished: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
   val density = LocalDensity.current
-  val haptics = LocalHapticFeedback.current
+  val view = LocalView.current
 
   val liftProgress = remember(card.id) { Animatable(0f) }
   val landProgress = remember(card.id) { Animatable(0f) }
   val sheenPhase = remember(card.id) { Animatable(-0.35f) }
 
   LaunchedEffect(card.id) {
-    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    DeckHaptics.playCardAddedLift(context, view)
     liftProgress.animateTo(
       targetValue = 1f,
       animationSpec = spring(dampingRatio = 0.80f, stiffness = 280f),
@@ -76,7 +78,7 @@ fun CardAddedCelebrationOverlay(
       targetValue = 1f,
       animationSpec = tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
     )
-    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    DeckHaptics.playCardAddedTouchdown(context, view)
     onTouchdownReveal()
     delay(50L)
     onFinished()

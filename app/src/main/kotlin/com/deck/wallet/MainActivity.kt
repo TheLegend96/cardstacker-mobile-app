@@ -404,6 +404,10 @@ class MainActivity : FragmentActivity() {
               card = transition.card,
               startRect = transition.startRect,
               totalCardsCount = (state.visibleCards.size + 1).coerceAtLeast(1),
+              onRevealUnderlyingStack = {
+                stackHidden = false
+                stackCollapsed = false
+              },
               onFinished = {
                 burningCard = null
                 stackHidden = false
