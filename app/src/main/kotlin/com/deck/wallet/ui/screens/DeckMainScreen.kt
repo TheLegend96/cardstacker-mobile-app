@@ -1340,13 +1340,13 @@ private fun LockScreen(
     verticalArrangement = Arrangement.Center,
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Icon(
-      imageVector = DeckIcons.Lock,
+    Image(
+      painter = painterResource(id = R.drawable.deck_lock_mascot),
       contentDescription = null,
-      tint = colors.textPrimary,
-      modifier = Modifier.size(28.dp),
+      contentScale = ContentScale.Fit,
+      modifier = Modifier.size(188.dp),
     )
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(14.dp))
     Text(
       text = "Deck is locked",
       style = MaterialTheme.typography.headlineMedium,
