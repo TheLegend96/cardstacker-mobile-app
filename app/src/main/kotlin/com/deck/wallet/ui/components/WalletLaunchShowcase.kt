@@ -76,14 +76,14 @@ internal data class WalletMotionFrame(
 
 internal object WalletHardwareMetrics {
   // Exact dimensions of deck_wallet_back.webp / deck_wallet_front.webp (880 x 519).
-  // Outer dark side borders occupy the outermost ~1.8% per edge; 0.955f trims cleanly past both
-  // side bezels so the titanium shelf runs edge-to-end without over-stretching the U-notch.
+  // Trims just the outermost ~0.6% transparent edge per side (DOCK_VISIBLE_SPAN = 0.988f) so the
+  // outer metallic bezel meets left and right edges cleanly with zero zoom or stretch distortion.
   const val WALLET_ASPECT = 880f / 519f
-  private const val DOCK_VISIBLE_SPAN = 0.955f
+  private const val DOCK_VISIBLE_SPAN = 0.988f
   // Inside the centered U-notch, dark pocket interior spans y = 1.0%..32.2% of wallet height.
-  const val PLUS_CENTER_RATIO = 0.165f
-  const val PLUS_SIZE_DP = 46f
-  const val FILTER_TOP_RATIO = 0.368f
+  const val PLUS_CENTER_RATIO = 0.163f
+  const val PLUS_SIZE_DP = 44f
+  const val FILTER_TOP_RATIO = 0.363f
 
   fun compute(
     viewportW: Float,
@@ -101,7 +101,7 @@ internal object WalletHardwareMetrics {
     // Settled docked wallet meets left/right screen edges flush without magnifying center contours
     val dockWalletWidthDp = viewportW / DOCK_VISIBLE_SPAN
     val dockWalletHeightDp = dockWalletWidthDp / WALLET_ASPECT
-    val dockVisibleAboveNavDp = if (viewportH <= 540f) 134f else 152f
+    val dockVisibleAboveNavDp = if (viewportH <= 540f) 124f else 138f
     val dockWalletTopDp = viewportH - navBarBottomDp - dockVisibleAboveNavDp
 
     // Starting centered wallet hugs hero-sized cards tightly with balanced 17dp titanium side rims
@@ -452,7 +452,7 @@ fun WalletLaunchShowcase(
       // 7. Frosted high-contrast 'All / Credit / Debit' pill centered on the brushed silver shelf
       val filterTopDp =
         (frame.walletTopDp + frame.walletHeightDp * frame.filterTopOffsetRatio)
-          .coerceAtMost(viewportH - navBarBottomDp - 58f)
+          .coerceAtMost(viewportH - navBarBottomDp - 52f)
       Box(
         modifier =
           Modifier
@@ -474,7 +474,7 @@ fun WalletLaunchShowcase(
               .clip(CircleShape)
               .background(Color(0xFFF6F6F8).copy(alpha = 0.94f))
               .border(1.dp, Color(0x22FFFFFF), CircleShape)
-              .padding(4.dp),
+              .padding(3.5.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
           listOf(DeckFilter.ALL to cards.size, DeckFilter.CREDIT to null, DeckFilter.DEBIT to null).forEach { (tab, badge) ->
@@ -482,7 +482,7 @@ fun WalletLaunchShowcase(
             Row(
               modifier =
                 Modifier
-                  .height(42.dp)
+                  .height(38.dp)
                   .clip(CircleShape)
                   .background(if (selected) Color(0xFF171718) else Color.Transparent)
                   .padding(horizontal = 20.dp),

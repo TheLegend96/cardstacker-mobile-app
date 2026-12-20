@@ -1317,7 +1317,7 @@ private fun MetallicWalletDockControls(
   if (showFilters) {
     val filterTopDp =
       (walletTopDp + walletHeightDp * WalletHardwareMetrics.FILTER_TOP_RATIO)
-        .coerceAtMost(viewportHeightDp - navBarBottomDp - 58f)
+        .coerceAtMost(viewportHeightDp - navBarBottomDp - 52f)
     Box(
       modifier =
         Modifier
@@ -1329,7 +1329,7 @@ private fun MetallicWalletDockControls(
       val segments = DeckFilter.entries
       val selectedIdx = segments.indexOf(selectedFilter).coerceAtLeast(0)
       val segmentWidthDp = 70.dp
-      val pillPadding = 4.dp
+      val pillPadding = 3.5.dp
       var isScrubbing by remember { mutableStateOf(false) }
       var scrubIndex by remember { mutableIntStateOf(selectedIdx) }
       val activeSegmentIdx = if (isScrubbing) scrubIndex else selectedIdx
@@ -1395,7 +1395,7 @@ private fun MetallicWalletDockControls(
             Modifier
               .offset(x = indicatorOffset)
               .width(segmentWidthDp)
-              .height(44.dp)
+              .height(38.dp)
               .graphicsLayer {
                 scaleX = indicatorScale
                 scaleY = indicatorScale
@@ -1425,7 +1425,7 @@ private fun MetallicWalletDockControls(
               modifier =
                 Modifier
                   .width(segmentWidthDp)
-                  .height(44.dp)
+                  .height(38.dp)
                   .clip(CircleShape)
                   .clickable(
                     enabled = enabled,
