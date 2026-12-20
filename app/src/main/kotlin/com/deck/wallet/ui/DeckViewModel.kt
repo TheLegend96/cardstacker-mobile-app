@@ -1,6 +1,7 @@
 package com.deck.wallet.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.deck.wallet.data.EncryptedCardVault
@@ -10,6 +11,7 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
+import com.deck.wallet.model.DemoSampleDeck
 import com.deck.wallet.shortcuts.DeckShortcutsHelper
 import com.deck.wallet.widget.DeckPipWidgetProvider
 import kotlinx.coroutines.Job
@@ -48,6 +50,7 @@ data class DeckUiState(
 class DeckViewModel(application: Application) : AndroidViewModel(application) {
   private val vault = EncryptedCardVault(application)
   private val settingsStore = SettingsStore(application)
+  private val demoPrefs = application.getSharedPreferences("deck_demo_state", Context.MODE_PRIVATE)
 
   private val _uiState = MutableStateFlow(DeckUiState())
   val uiState: StateFlow<DeckUiState> = _uiState.asStateFlow()
@@ -65,7 +68,16 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
       )
     }
     viewModelScope.launch {
-      val savedCards = vault.loadCards().sortedWith(compareByDescending { it.pinned })
+      val storedCards = vault.loadCards().sortedWith(compareByDescending { it.pinned })
+      val savedCards =
+        if (storedCards.isEmpty() && !demoPrefs.getBoolean("demo_seeded", false)) {
+          val sample = DemoSampleDeck.cards()
+          demoPrefs.edit().putBoolean("demo_seeded", true).apply()
+          vault.saveCards(sample)
+          sample
+        } else {
+          storedCards
+        }
       val upgradedSettings =
         if (savedCards.isNotEmpty() && !initialSettings.hasCompletedOnboarding) {
           initialSettings.copy(hasCompletedOnboarding = true).also { settingsStore.save(it) }

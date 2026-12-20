@@ -8,11 +8,11 @@ android {
   namespace = "com.deck.wallet"
   compileSdk = 36
   defaultConfig {
-    applicationId = "com.deck.wallet"
+    applicationId = "com.deck.wallet.demo"
     minSdk = 28
     targetSdk = 36
-    versionCode = 30
-    versionName = "0.2.22"
+    versionCode = 31
+    versionName = "0.2.23-demo.1"
   }
 
   buildTypes {

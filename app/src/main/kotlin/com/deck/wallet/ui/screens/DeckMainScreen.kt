@@ -10,6 +10,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -78,6 +81,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
@@ -117,12 +121,14 @@ import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckSoundEffects
 import com.deck.wallet.ui.theme.DeckPalette
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sign
+import kotlin.math.sin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -214,45 +220,34 @@ fun DeckMainScreen(
         )
       }
     } else if (activeCard != null) {
-      Box(modifier = Modifier.fillMaxSize()) {
-        CardStackStage(
-          allCards = cards,
-          cards = visibleCards,
-          filter = filter,
-          activeCard = activeCard,
-          isFlipped = isFlipped,
-          isNumberRevealed = isNumberRevealed,
-          copiedField = copiedField,
-          onSelectCard = onSelectCard,
-          onSelectCardAndFlip = onSelectCardAndFlip,
-          onToggleFlip = onToggleFlip,
-          onClearFlip = onClearFlip,
-          onToggleReveal = onToggleReveal,
-          onCopyNumber = { onCopyNumber(activeCard) },
-          onEdit = { onOpenEdit(activeCard) },
-          onOpenSettings = onOpenSettings,
-          onFloatPip = { onFloatPip(activeCard) },
-          hiddenCardId = hiddenCardId,
-          stackCollapsed = stackCollapsed,
-          stackHidden = stackHidden,
-          onActiveCardBoundsChanged = onActiveCardBoundsChanged,
-          modifier = Modifier.fillMaxSize(),
-        )
-
-        Box(
-          modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-          OriginalBottomDock(
-            allCount = cards.size,
-            creditCount = creditCount,
-            debitCount = cards.size - creditCount,
-            showFilters = showFilters,
-            selectedFilter = filter,
-            onSelectFilter = onSelectFilter,
-            onAddCard = { onOpenAdd(false) },
-          )
-        }
-      }
+      CardStackStage(
+        allCards = cards,
+        cards = visibleCards,
+        filter = filter,
+        showFilters = showFilters,
+        creditCount = creditCount,
+        debitCount = cards.size - creditCount,
+        activeCard = activeCard,
+        isFlipped = isFlipped,
+        isNumberRevealed = isNumberRevealed,
+        copiedField = copiedField,
+        onSelectFilter = onSelectFilter,
+        onAddCard = { onOpenAdd(false) },
+        onSelectCard = onSelectCard,
+        onSelectCardAndFlip = onSelectCardAndFlip,
+        onToggleFlip = onToggleFlip,
+        onClearFlip = onClearFlip,
+        onToggleReveal = onToggleReveal,
+        onCopyNumber = { onCopyNumber(activeCard) },
+        onEdit = { onOpenEdit(activeCard) },
+        onOpenSettings = onOpenSettings,
+        onFloatPip = { onFloatPip(activeCard) },
+        hiddenCardId = hiddenCardId,
+        stackCollapsed = stackCollapsed,
+        stackHidden = stackHidden,
+        onActiveCardBoundsChanged = onActiveCardBoundsChanged,
+        modifier = Modifier.fillMaxSize(),
+      )
     }
   }
 }
@@ -279,10 +274,15 @@ private fun CardStackStage(
   allCards: List<CardItem>,
   cards: List<CardItem>,
   filter: DeckFilter,
+  showFilters: Boolean,
+  creditCount: Int,
+  debitCount: Int,
   activeCard: CardItem,
   isFlipped: Boolean,
   isNumberRevealed: Boolean,
   copiedField: String?,
+  onSelectFilter: (DeckFilter) -> Unit,
+  onAddCard: () -> Unit,
   onSelectCard: (String) -> Unit,
   onSelectCardAndFlip: (String) -> Unit,
   onToggleFlip: () -> Unit,
@@ -499,7 +499,7 @@ private fun CardStackStage(
           card = card,
           startYDp = pose.first,
           startScale = pose.second,
-          startZ = (520f - (pose.third.let { 800f - it } * 0.25f) - orderIdx * 8f).coerceIn(100f, 520f),
+          startZ = (275f - orderIdx * 6f).coerceIn(210f, 285f),
           xFactor = Animatable(0f),
           alpha = Animatable(1f),
           rotZ = Animatable(0f),
@@ -574,6 +574,38 @@ private fun CardStackStage(
     }
   }
 
+  // Animated metallic Titanium Cardholder launch & fan-out reveal (hold 340ms -> smooth unsheathe & fan)
+  val launchAnim = remember { Animatable(if (isPreview) 1f else 0f) }
+  var launchReplayNonce by remember { mutableIntStateOf(0) }
+  LaunchedEffect(launchReplayNonce) {
+    if (isPreview) {
+      launchAnim.snapTo(1f)
+      return@LaunchedEffect
+    }
+    if (launchReplayNonce > 0) {
+      if (latestIsFlipped) latestOnClearFlip()
+      stopSpring()
+      launchAnim.animateTo(
+        targetValue = 0f,
+        animationSpec = tween(320, easing = FastOutSlowInEasing),
+      )
+    } else {
+      launchAnim.snapTo(0f)
+    }
+    delay(340L)
+    launchAnim.animateTo(
+      targetValue = 1f,
+      animationSpec = tween(720, easing = LinearEasing),
+    )
+    DeckHaptics.playSwipeSnapThud(context, view)
+  }
+
+  val p = launchAnim.value.coerceIn(0f, 1f)
+  val dropT = CubicBezierEasing(0.38f, 0.0f, 0.22f, 1f).transform(((p - 0.10f) / 0.68f).coerceIn(0f, 1f))
+  val fanT = CubicBezierEasing(0.22f, 0.85f, 0.30f, 1f).transform(((p - 0.20f) / 0.74f).coerceIn(0f, 1f))
+  val sheathFollowDp = 24f * sin(PI * dropT).toFloat()
+  val dockUiT = LinearOutSlowInEasing.transform(((p - 0.64f) / 0.32f).coerceIn(0f, 1f))
+
   BoxWithConstraints(modifier = modifier.fillMaxSize()) {
     val viewportW = maxWidth.value
     val viewportH = maxHeight.value
@@ -582,9 +614,27 @@ private fun CardStackStage(
     val logoHeightDp = if (viewportH <= 560f) 56f else 72f
     val logoTopBaseDp = if (viewportH <= 560f) 10f else 22f
     val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 16f
-    // Lower the stack toward comfortable thumb reach across all three filter tabs
-    // while leaving clean breathing room below the flipped card for the PiP button
-    val bottomDockReserve = if (viewportH <= 480f) 108f else 132f
+
+    // Brushed titanium cardholder sizing (fits full rims neatly inside mobile viewport)
+    val walletAspect = 1.692f
+    val centerWalletWidthDp = min(334f, viewportW * 0.855f)
+    val centerWalletHeightDp = centerWalletWidthDp / walletAspect
+    val dockWalletWidthDp = min(382f, viewportW * 0.975f)
+    val dockWalletHeightDp = dockWalletWidthDp / walletAspect
+    val dockVisibleHeightDp = if (viewportH <= 520f) 122f else 148f
+    val centerWalletTopDp = (viewportH - centerWalletHeightDp) * 0.46f
+    val dockWalletTopDp = viewportH - dockVisibleHeightDp
+    val currentWalletTopDp = lerp(centerWalletTopDp, dockWalletTopDp, dropT)
+    val currentWalletWidthDp = lerp(centerWalletWidthDp, dockWalletWidthDp, dropT)
+    val currentWalletHeightDp = currentWalletWidthDp / walletAspect
+    val walletPitchX = lerp(4.0f, 0f, dropT)
+    val walletLipCenterOffsetDp = currentWalletHeightDp * 0.255f
+
+    val plusSizeDp = 50f
+    val plusTopSettledDp = dockWalletTopDp + dockWalletHeightDp * 0.255f - plusSizeDp / 2f
+    val bottomDockReserve =
+      if (viewportH <= 480f) 108f
+      else (viewportH - plusTopSettledDp) + 26f
     val available = max(160f, viewportH - logoSafeBottomDp - bottomDockReserve)
     val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
     val cardHeightDp = cardWidthDp * 3f / 5f
@@ -647,6 +697,7 @@ private fun CardStackStage(
     val velocityTracker = remember { VelocityTracker() }
 
     fun canAcceptCardTap(): Boolean {
+      if (launchAnim.value < 0.99f) return false
       if (!lastDownWasStationaryTap.value) return false
       if (android.os.SystemClock.uptimeMillis() < ignoreTapsUntilMs.longValue) return false
       if (abs(position - target) > 0.08f) return false
@@ -661,6 +712,7 @@ private fun CardStackStage(
           .pointerInput(cards.size, dragDistancePx) {
             awaitEachGesture {
               val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+              if (launchAnim.value < 0.99f) return@awaitEachGesture
               val downPos = down.position
               val downUptime = down.uptimeMillis
               val wasSettledOnDown =
@@ -801,24 +853,32 @@ private fun CardStackStage(
           },
     ) {
       // Bold Deck flame mark pinned cleanly in its sacred top zone above the card stack
+      // Tap replays the titanium wallet launch choreography; long-press opens Settings
       Box(
         modifier =
           Modifier
             .fillMaxWidth()
-            .padding(top = logoTopBaseDp.dp),
+            .padding(top = logoTopBaseDp.dp)
+            .zIndex(20f),
         contentAlignment = Alignment.Center,
       ) {
         Image(
           painter = painterResource(id = R.drawable.deck_flame),
-          contentDescription = "Deck (long-press for settings)",
+          contentDescription = "Deck (tap to replay wallet reveal, long-press for settings)",
           contentScale = ContentScale.Fit,
           modifier =
             Modifier
               .height(logoHeightDp.dp)
+              .alpha(lerp(0.75f, 1f, dockUiT))
               .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = {},
+                onClick = {
+                  if (launchAnim.value >= 0.99f && !latestIsFlipped) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    launchReplayNonce++
+                  }
+                },
                 onLongClick = {
                   haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                   onOpenSettings()
@@ -827,11 +887,36 @@ private fun CardStackStage(
         )
       }
 
+      // Metallic Wallet BACK SHELL (zIndex = 200f): sits BEHIND tucked cards & filter flights
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .offset(y = currentWalletTopDp.dp)
+            .zIndex(200f),
+        contentAlignment = Alignment.TopCenter,
+      ) {
+        Image(
+          painter = painterResource(id = R.drawable.deck_wallet_back),
+          contentDescription = null,
+          contentScale = ContentScale.FillBounds,
+          modifier =
+            Modifier
+              .width(currentWalletWidthDp.dp)
+              .height(currentWalletHeightDp.dp)
+              .graphicsLayer {
+                rotationX = walletPitchX
+                cameraDistance = 12f * density.density
+              },
+        )
+      }
+
       // Card stack origin container with per-card horizontal filter flights & collapse/fan-out
       Box(
         modifier =
           Modifier
             .fillMaxSize()
+            .zIndex(300f)
             .graphicsLayer { alpha = stackVisibilityAlpha },
         contentAlignment = Alignment.TopCenter,
       ) {
@@ -872,249 +957,306 @@ private fun CardStackStage(
           }
         }
 
-        Box(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .offset(y = animatedSmallDeckOrigin.dp)
-              .zIndex(600f),
-          contentAlignment = Alignment.TopCenter,
-        ) {
-          val frontIndex = DeckMotion.wrap(position.roundToInt(), cards.size)
-          val isSmallStack = cards.size in 2..3
-          val wrapBias = if (isSmallStack) 0.5f else 0.45f
-          val frontBaseY = (frontTopTarget - smallDeckOrigin) / ratio
-          val collapsedYDp = frontBaseY * ratio
-          val maxBackDepth = (cards.size - 1).toFloat().coerceAtLeast(1f)
-          val perspectiveDecay =
+        val frontIndex = DeckMotion.wrap(position.roundToInt(), cards.size)
+        val isSmallStack = cards.size in 2..3
+        val wrapBias = if (isSmallStack) 0.5f else 0.45f
+        val frontBaseY = (frontTopTarget - smallDeckOrigin) / ratio
+        val collapsedYDp = frontBaseY * ratio
+        val maxBackDepth = (cards.size - 1).toFloat().coerceAtLeast(1f)
+        val perspectiveDecay =
+          when {
+            cards.size <= 6 -> 0.77f
+            cards.size <= 10 -> 0.76f
+            else -> 0.74f
+          }
+        val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
+
+        val packedWidthDp = centerWalletWidthDp * 0.74f
+        val packedScale = packedWidthDp / cardWidthDp
+        val packedOriginDp = centerWalletTopDp + centerWalletHeightDp * 0.14f
+
+        cards.forEachIndexed { index, card ->
+          val depth = DeckMotion.wrapFloat(index - position + wrapBias, cards.size) - wrapBias
+          val opacity =
             when {
-              cards.size <= 6 -> 0.77f
-              cards.size <= 10 -> 0.76f
-              else -> 0.74f
-            }
-          val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
-
-          cards.forEachIndexed { index, card ->
-            val depth = DeckMotion.wrapFloat(index - position + wrapBias, cards.size) - wrapBias
-            val opacity =
-              when {
-                cards.size == 1 -> 1f
-                isSmallStack -> {
-                  val exitAlpha = DeckMotion.clamp((depth + 0.5f) * 2.4f, 0f, 1f)
-                  val backAlpha = DeckMotion.clamp((cards.size - 0.5f - depth) * 2.4f, 0f, 1f)
-                  exitAlpha * backAlpha
-                }
-                else -> {
-                  val exitAlpha = DeckMotion.clamp((depth + 0.45f) * 2.4f, 0f, 1f)
-                  val backAlpha = DeckMotion.clamp((cards.size - 0.45f - depth) * 2.4f, 0f, 1f)
-                  exitAlpha * backAlpha
-                }
+              cards.size == 1 -> 1f
+              isSmallStack -> {
+                val exitAlpha = DeckMotion.clamp((depth + 0.5f) * 2.4f, 0f, 1f)
+                val backAlpha = DeckMotion.clamp((cards.size - 0.5f - depth) * 2.4f, 0f, 1f)
+                exitAlpha * backAlpha
               }
+              else -> {
+                val exitAlpha = DeckMotion.clamp((depth + 0.45f) * 2.4f, 0f, 1f)
+                val backAlpha = DeckMotion.clamp((cards.size - 0.45f - depth) * 2.4f, 0f, 1f)
+                exitAlpha * backAlpha
+              }
+            }
 
-            if (opacity > 0.005f) {
-              val baseYDp =
-                when {
-                  cards.size == 1 -> 0f
-                  isSmallStack -> DeckMotion.curve(smallPoseStops, depth) * ratio
-                  depth < 0f -> {
-                    val t = (-depth).coerceIn(0f, 1f)
-                    val eased = t * (1.25f - 0.25f * t)
-                    (frontBaseY + (exit - frontBaseY) * eased) * ratio
-                  }
-                  depth <= maxBackDepth -> {
-                    val norm = (1f - perspectiveDecay.pow(depth)) / decayDenom
-                    frontBaseY * (1f - norm) * ratio
-                  }
-                  else -> -12f * (depth - maxBackDepth).coerceIn(0f, 1f) * ratio
+          if (opacity > 0.005f) {
+            val baseYDp =
+              when {
+                cards.size == 1 -> 0f
+                isSmallStack -> DeckMotion.curve(smallPoseStops, depth) * ratio
+                depth < 0f -> {
+                  val t = (-depth).coerceIn(0f, 1f)
+                  val eased = t * (1.25f - 0.25f * t)
+                  (frontBaseY + (exit - frontBaseY) * eased) * ratio
                 }
-              val baseScale =
-                when {
-                  cards.size == 1 -> 1f - abs(singleCardDragY.floatValue) * 0.0005f
-                  isSmallStack -> DeckMotion.curve(SMALL_DECK_SCALES, depth)
-                  depth < 0f -> 1f + 0.08f * (-depth).coerceIn(0f, 1f)
-                  else -> 0.52f + 0.48f * 0.86f.pow(depth)
+                depth <= maxBackDepth -> {
+                  val norm = (1f - perspectiveDecay.pow(depth)) / decayDenom
+                  frontBaseY * (1f - norm) * ratio
                 }
-              val isFrontmost = index == frontIndex
-              val cardZ = 800f - depth * 60f
-              lastRenderedPose[card.id] = Triple(animatedSmallDeckOrigin + baseYDp, baseScale, cardZ)
+                else -> -12f * (depth - maxBackDepth).coerceIn(0f, 1f) * ratio
+              }
+            val baseScale =
+              when {
+                cards.size == 1 -> 1f - abs(singleCardDragY.floatValue) * 0.0005f
+                isSmallStack -> DeckMotion.curve(SMALL_DECK_SCALES, depth)
+                depth < 0f -> 1f + 0.08f * (-depth).coerceIn(0f, 1f)
+                else -> 0.52f + 0.48f * 0.86f.pow(depth)
+              }
+            val isFrontmost = index == frontIndex
+            val cardZ = (820f - depth * 35f).coerceIn(300f, 880f)
+            lastRenderedPose[card.id] = Triple(animatedSmallDeckOrigin + baseYDp, baseScale, cardZ)
 
-              // Tuck background cards behind front slot when collapsed for Add/Delete focus, then fan out!
-              val yDp =
-                if (isFrontmost || cards.size == 1) baseYDp
-                else lerp(baseYDp, collapsedYDp, collapseProgress)
-              val scale =
-                if (isFrontmost || cards.size == 1) baseScale
-                else lerp(baseScale, 0.92f, collapseProgress)
-              val entry = enteringEntries[card.id]
-              val entryShiftXPx = (entry?.xFactor?.value ?: 0f) * viewportWPx
-              val entryRotZ = entry?.rotZ?.value ?: 0f
-              val entryAlpha = entry?.alpha?.value ?: 1f
-              val effectiveOpacity =
-                opacity * entryAlpha * (if (isFrontmost) 1f else (1f - collapseProgress).coerceIn(0f, 1f))
+            val yDp =
+              if (isFrontmost || cards.size == 1) baseYDp
+              else lerp(baseYDp, collapsedYDp, collapseProgress)
+            val scale =
+              if (isFrontmost || cards.size == 1) baseScale
+              else lerp(baseScale, 0.92f, collapseProgress)
 
-              // Flat, undistorted cards when unflipped — subtle centered parallax only once flipped open
-              val tiltX =
-                if (cards.size == 1 && !isFlipped) {
-                  (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 5f
-                } else {
-                  parallaxY * 1.6f * parallaxFactor
-                }
-              val activeParallaxShiftXPx = with(density) { (parallaxX * 2.6f * parallaxFactor).dp.toPx() }
-              val activeParallaxShiftYPx = with(density) { (parallaxY * 2.0f * parallaxFactor).dp.toPx() }
-              val rearShadowDp = (8f - depth.coerceAtLeast(0f) * 1.1f).coerceIn(1.5f, 8f).dp
+            val settledAbsYDp = animatedSmallDeckOrigin + yDp
+            val packedDepth = depth.coerceIn(0f, 7f)
+            val packedAbsYDp = packedOriginDp + (16f - packedDepth * 3.6f)
+            val packedCardScale = (packedScale - packedDepth * 0.008f).coerceAtLeast(0.45f)
+            val renderAbsYDp =
+              if (fanT >= 0.999f) settledAbsYDp
+              else lerp(packedAbsYDp, settledAbsYDp, fanT) + sheathFollowDp * (1f - packedDepth * 0.09f).coerceAtLeast(0.25f)
+            val renderScale =
+              if (fanT >= 0.999f) scale
+              else lerp(packedCardScale, scale, fanT)
 
-              if (isFrontmost) {
-                key(card.id) {
-                  FlippableCard(
-                    card = card,
-                    isFlipped = isFlipped && card.id == activeCard.id,
-                    numberRevealed = isNumberRevealed,
-                    copiedField = copiedField,
-                    onToggleFlip = {
-                      if (canAcceptCardTap()) {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onToggleFlip()
+            val entry = enteringEntries[card.id]
+            val entryShiftXPx = (entry?.xFactor?.value ?: 0f) * viewportWPx
+            val entryRotZ = entry?.rotZ?.value ?: 0f
+            val entryAlpha = entry?.alpha?.value ?: 1f
+            val packVisibility = if (depth > 7.2f) fanT else 1f
+            val effectiveOpacity =
+              opacity * entryAlpha * packVisibility * (if (isFrontmost) 1f else (1f - collapseProgress).coerceIn(0f, 1f))
+
+            val tiltX =
+              if (cards.size == 1 && !isFlipped) {
+                (-singleCardDragY.floatValue / with(density) { 42.dp.toPx() }) * 5f
+              } else {
+                parallaxY * 1.6f * parallaxFactor
+              }
+            val activeParallaxShiftXPx = with(density) { (parallaxX * 2.6f * parallaxFactor).dp.toPx() }
+            val activeParallaxShiftYPx = with(density) { (parallaxY * 2.0f * parallaxFactor).dp.toPx() }
+            val rearShadowValue = (8f - depth.coerceAtLeast(0f) * 1.1f).coerceIn(1.5f, 8f)
+            val rearShadowDp = lerp(1.5f, rearShadowValue, fanT).dp
+
+            if (isFrontmost) {
+              key(card.id) {
+                FlippableCard(
+                  card = card,
+                  isFlipped = isFlipped && card.id == activeCard.id,
+                  numberRevealed = isNumberRevealed,
+                  copiedField = copiedField,
+                  onToggleFlip = {
+                    if (canAcceptCardTap()) {
+                      haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                      onToggleFlip()
+                    }
+                  },
+                  onToggleReveal = onToggleReveal,
+                  onCopyNumber = onCopyNumber,
+                  onEdit = onEdit,
+                  modifier =
+                    Modifier
+                      .width(cardWidthDp.dp)
+                      .zIndex(cardZ)
+                      .graphicsLayer {
+                        translationX = activeParallaxShiftXPx + entryShiftXPx
+                        translationY =
+                          with(density) { renderAbsYDp.dp.toPx() } +
+                            (if (cards.size == 1) singleCardDragY.floatValue * fanT else 0f) +
+                            activeParallaxShiftYPx
+                        rotationX = tiltX
+                        rotationY = parallaxX * 1.6f * parallaxFactor
+                        rotationZ = entryRotZ
+                        scaleX = renderScale
+                        scaleY = renderScale
+                        alpha = if (card.id == hiddenCardId) 0f else effectiveOpacity
+                        transformOrigin =
+                          if (isFlipped || (cards.size == 1 && fanT > 0.98f)) TransformOrigin(0.5f, 0.5f)
+                          else TransformOrigin(0.5f, 0f)
                       }
-                    },
-                    onToggleReveal = onToggleReveal,
-                    onCopyNumber = onCopyNumber,
-                    onEdit = onEdit,
-                    modifier =
-                      Modifier
-                        .width(cardWidthDp.dp)
-                        .zIndex(cardZ)
-                        .graphicsLayer {
-                          translationX = activeParallaxShiftXPx + entryShiftXPx
-                          translationY =
-                            (if (cards.size == 1) singleCardDragY.floatValue
-                            else with(density) { yDp.dp.toPx() }) + activeParallaxShiftYPx
-                          rotationX = tiltX
-                          rotationY = parallaxX * 1.6f * parallaxFactor
-                          rotationZ = entryRotZ
-                          scaleX = scale
-                          scaleY = scale
-                          alpha = if (card.id == hiddenCardId) 0f else effectiveOpacity
-                          transformOrigin =
-                            if (isFlipped || cards.size == 1) TransformOrigin(0.5f, 0.5f)
-                            else TransformOrigin(0.5f, 0f)
+                      .onGloballyPositioned { coords ->
+                        val bounds: Rect = coords.boundsInWindow()
+                        onActiveCardBoundsChanged(
+                          android.graphics.Rect(
+                            bounds.left.roundToInt(),
+                            bounds.top.roundToInt(),
+                            bounds.right.roundToInt(),
+                            bounds.bottom.roundToInt(),
+                          ),
+                        )
+                      },
+                )
+              }
+            } else {
+              key(card.id) {
+                Box(
+                  modifier =
+                    Modifier
+                      .width(cardWidthDp.dp)
+                      .aspectRatio(5f / 3f)
+                      .zIndex(cardZ)
+                      .graphicsLayer {
+                        translationX = entryShiftXPx
+                        translationY = with(density) { renderAbsYDp.dp.toPx() }
+                        rotationZ = entryRotZ
+                        scaleX = renderScale
+                        scaleY = renderScale
+                        alpha = effectiveOpacity
+                        transformOrigin = TransformOrigin(0.5f, 0f)
+                      }
+                      .shadow(
+                        elevation = rearShadowDp,
+                        shape = RoundedCornerShape(16.dp),
+                        ambientColor = Color(0x18101620),
+                        spotColor = Color(0x320D1522),
+                      )
+                      .clip(RoundedCornerShape(16.dp))
+                      .clickable(
+                        enabled = p >= 0.99f && effectiveOpacity > 0.02f && depth > -0.45f && !stackCollapsed && !stackHidden,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                      ) {
+                        if (canAcceptCardTap()) {
+                          animateTo((position + depth).roundToInt().toFloat(), 0f, flipOnArrive = true)
                         }
-                        .onGloballyPositioned { coords ->
-                          val bounds: Rect = coords.boundsInWindow()
-                          onActiveCardBoundsChanged(
-                            android.graphics.Rect(
-                              bounds.left.roundToInt(),
-                              bounds.top.roundToInt(),
-                              bounds.right.roundToInt(),
-                              bounds.bottom.roundToInt(),
-                            ),
-                          )
-                        },
+                      },
+                ) {
+                  CardFrontFace(
+                    card = card,
+                    receded = isFlipped,
+                    modifier = Modifier.fillMaxSize(),
                   )
                 }
-              } else {
-                key(card.id) {
-                  Box(
-                    modifier =
-                      Modifier
-                        .width(cardWidthDp.dp)
-                        .aspectRatio(5f / 3f)
-                        .zIndex(cardZ)
-                        .graphicsLayer {
-                          translationX = entryShiftXPx
-                          translationY = with(density) { yDp.dp.toPx() }
-                          rotationZ = entryRotZ
-                          scaleX = scale
-                          scaleY = scale
-                          alpha = effectiveOpacity
-                          transformOrigin = TransformOrigin(0.5f, 0f)
-                        }
-                        .shadow(
-                          elevation = rearShadowDp,
-                          shape = RoundedCornerShape(16.dp),
-                          ambientColor = Color(0x18101620),
-                          spotColor = Color(0x320D1522),
-                        )
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable(
-                          enabled = effectiveOpacity > 0.02f && depth > -0.45f && !stackCollapsed && !stackHidden,
-                          interactionSource = remember { MutableInteractionSource() },
-                          indication = null,
-                        ) {
-                          if (canAcceptCardTap()) {
-                            animateTo((position + depth).roundToInt().toFloat(), 0f, flipOnArrive = true)
-                          }
-                        },
-                  ) {
-                    CardFrontFace(
-                      card = card,
-                      receded = isFlipped,
-                      modifier = Modifier.fillMaxSize(),
-                    )
-                  }
-                }
               }
             }
           }
         }
-        // Contextual PiP button anchored right below the flipped front card (outside smallDeckOrigin offset)
-        val frontCardOffsetTopDp =
-          if (cards.size == 1) animatedSmallDeckOrigin
-          else frontTopTarget
-        val pipButtonTopDp = frontCardOffsetTopDp + cardHeightDp * 1.02f + 16f
-        Box(
+      }
+
+      // Metallic Wallet FRONT CURVED POCKET PLATE (zIndex = 900f):
+      // Masks cards during Hold & Eject so they slide physically up out of the brushed-silver lip,
+      // then docks cleanly at the bottom edge with notch controls layered above.
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .offset(y = currentWalletTopDp.dp)
+            .zIndex(900f),
+        contentAlignment = Alignment.TopCenter,
+      ) {
+        Image(
+          painter = painterResource(id = R.drawable.deck_wallet_front),
+          contentDescription = null,
+          contentScale = ContentScale.FillBounds,
           modifier =
             Modifier
-              .fillMaxWidth()
-              .offset(y = pipButtonTopDp.dp)
-              .zIndex(950f),
-          contentAlignment = Alignment.TopCenter,
+              .width(currentWalletWidthDp.dp)
+              .height(currentWalletHeightDp.dp)
+              .graphicsLayer {
+                rotationX = walletPitchX
+                cameraDistance = 12f * density.density
+              },
+        )
+      }
+
+      // Contextual PiP button hovering cleanly between the flipped card and the '+' clasp notch
+      val frontCardOffsetTopDp =
+        if (cards.size == 1) animatedSmallDeckOrigin
+        else frontTopTarget
+      val pipButtonTopDp =
+        (frontCardOffsetTopDp + cardHeightDp + 14f).coerceAtMost(plusTopSettledDp - 48f)
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .offset(y = pipButtonTopDp.dp)
+            .zIndex(950f),
+        contentAlignment = Alignment.TopCenter,
+      ) {
+        AnimatedVisibility(
+          visible = isFlipped && !stackCollapsed && !stackHidden && p > 0.88f,
+          enter =
+            fadeIn(tween(200)) +
+              scaleIn(initialScale = 0.86f, animationSpec = spring(dampingRatio = 0.75f, stiffness = 440f)),
+          exit =
+            fadeOut(tween(140)) +
+              scaleOut(targetScale = 0.86f),
         ) {
-          AnimatedVisibility(
-            visible = isFlipped && !stackCollapsed && !stackHidden,
-            enter =
-              fadeIn(tween(200)) +
-                scaleIn(initialScale = 0.86f, animationSpec = spring(dampingRatio = 0.75f, stiffness = 440f)),
-            exit =
-              fadeOut(tween(140)) +
-                scaleOut(targetScale = 0.86f),
+          Row(
+            modifier =
+              Modifier
+                .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x24000000))
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.96f))
+                .border(1.dp, Color(0x12000000), CircleShape)
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  onFloatPip()
+                }
+                .padding(horizontal = 18.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Row(
-              modifier =
-                Modifier
-                  .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x24000000))
-                  .clip(CircleShape)
-                  .background(Color.White.copy(alpha = 0.96f))
-                  .border(1.dp, Color(0x12000000), CircleShape)
-                  .clickable {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onFloatPip()
-                  }
-                  .padding(horizontal = 18.dp, vertical = 11.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Icon(
-                imageVector = DeckIcons.PipWindow,
-                contentDescription = "Minimize card to float over other apps",
-                tint = Color(0xFF171718),
-                modifier = Modifier.size(17.dp),
-              )
-              Text(
-                text = "Float over apps",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF171718),
-              )
-            }
+            Icon(
+              imageVector = DeckIcons.PipWindow,
+              contentDescription = "Minimize card to float over other apps",
+              tint = Color(0xFF171718),
+              modifier = Modifier.size(17.dp),
+            )
+            Text(
+              text = "Float over apps",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = Color(0xFF171718),
+            )
           }
         }
+      }
+
+      // Docked wallet interactive hardware controls: white '+' clasp in U-notch + sliding frosted pill
+      if (dockUiT > 0.01f) {
+        MetallicWalletDockControls(
+          walletTopDp = currentWalletTopDp,
+          walletLipCenterOffsetDp = walletLipCenterOffsetDp,
+          viewportHeightDp = viewportH,
+          dockUiT = dockUiT,
+          allCount = allCards.size,
+          creditCount = creditCount,
+          debitCount = debitCount,
+          showFilters = showFilters,
+          selectedFilter = filter,
+          onSelectFilter = onSelectFilter,
+          onAddCard = onAddCard,
+        )
       }
     }
   }
 }
 
 @Composable
-private fun OriginalBottomDock(
+private fun MetallicWalletDockControls(
+  walletTopDp: Float,
+  walletLipCenterOffsetDp: Float,
+  viewportHeightDp: Float,
+  dockUiT: Float,
   allCount: Int,
   creditCount: Int,
   debitCount: Int,
@@ -1131,17 +1273,63 @@ private fun OriginalBottomDock(
       DeckFilter.DEBIT to debitCount,
     )
 
-  Row(
+  val plusSizeDp = 50f
+  val plusTopDp = walletTopDp + walletLipCenterOffsetDp - plusSizeDp / 2f
+
+  // White circular '+' clasp nested cleanly inside the curved metallic U-notch
+  Box(
     modifier =
       Modifier
         .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 22.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        .offset(y = plusTopDp.dp)
+        .zIndex(960f),
+    contentAlignment = Alignment.TopCenter,
   ) {
+    Box(
+      modifier =
+        Modifier
+          .size(plusSizeDp.dp)
+          .graphicsLayer {
+            val s = lerp(0.68f, 1f, dockUiT)
+            scaleX = s
+            scaleY = s
+            alpha = dockUiT
+          }
+          .shadow(
+            elevation = 10.dp,
+            shape = CircleShape,
+            ambientColor = Color(0x26000000),
+            spotColor = Color(0x42000000),
+          )
+          .clip(CircleShape)
+          .background(Color.White)
+          .border(1.dp, Color(0x1A000000), CircleShape)
+          .clickable(enabled = dockUiT > 0.85f) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onAddCard()
+          },
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = DeckIcons.Plus,
+        contentDescription = "Add card",
+        tint = Color(0xFF171718),
+        modifier = Modifier.size(20.dp),
+      )
+    }
+  }
 
-    // Apple-style sliding pill segmented control (tap OR slide finger left/right)
-    if (showFilters) {
+  // Frosted high-contrast sliding pill ('All / Credit / Debit') seated in the lower brushed titanium plate
+  if (showFilters) {
+    val filterTopDp = (walletTopDp + walletLipCenterOffsetDp + 38f).coerceAtMost(viewportHeightDp - 58f)
+    Box(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .offset(y = filterTopDp.dp)
+          .zIndex(960f),
+      contentAlignment = Alignment.TopCenter,
+    ) {
       val segments = DeckFilter.entries
       val selectedIdx = segments.indexOf(selectedFilter).coerceAtLeast(0)
       val segmentWidthDp = 70.dp
@@ -1173,10 +1361,11 @@ private fun OriginalBottomDock(
       Box(
         modifier =
           Modifier
-            .shadow(4.dp, CircleShape, ambientColor = Color(0x18000000), spotColor = Color(0x18000000))
+            .graphicsLayer { alpha = dockUiT }
+            .shadow(8.dp, CircleShape, ambientColor = Color(0x18000000), spotColor = Color(0x2C000000))
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.95f))
-            .border(1.dp, Color(0x0D000000), CircleShape)
+            .background(Color(0xFFF6F6F8).copy(alpha = 0.94f))
+            .border(1.dp, Color(0x22FFFFFF), CircleShape)
             .padding(pillPadding)
             .pointerInput(segments, counts) {
               detectHorizontalDragGestures(
@@ -1273,52 +1462,6 @@ private fun OriginalBottomDock(
             }
           }
         }
-      }
-    }
-
-    if (showFilters) {
-      Box(
-        modifier =
-          Modifier
-            .size(50.dp)
-            .shadow(4.dp, CircleShape, ambientColor = Color(0x18000000), spotColor = Color(0x18000000))
-            .clip(CircleShape)
-            .background(Color(0xFF171718))
-            .clickable(onClick = onAddCard),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = DeckIcons.Plus,
-          contentDescription = "Add card",
-          tint = Color.White,
-          modifier = Modifier.size(19.dp),
-        )
-      }
-    } else {
-      Row(
-        modifier =
-          Modifier
-            .height(54.dp)
-            .shadow(4.dp, CircleShape, ambientColor = Color(0x18000000), spotColor = Color(0x18000000))
-            .clip(CircleShape)
-            .background(Color(0xFF171718))
-            .clickable(onClick = onAddCard)
-            .padding(horizontal = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Icon(
-          imageVector = DeckIcons.Plus,
-          contentDescription = null,
-          tint = Color.White,
-          modifier = Modifier.size(18.dp),
-        )
-        Text(
-          text = "Add card",
-          color = Color.White,
-          fontSize = 15.sp,
-          fontWeight = FontWeight.Medium,
-        )
       }
     }
   }

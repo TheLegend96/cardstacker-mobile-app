@@ -22,112 +22,7 @@ import com.deck.wallet.model.ThemePreference
 import com.deck.wallet.ui.theme.DeckTheme
 
 internal object DeckPreviewFixtures {
-  fun sampleDeck(): List<CardItem> =
-    listOf(
-      CardItem(
-        id = "preview-infinia",
-        nickname = "HDFC Infinia",
-        issuer = "HDFC Bank",
-        kind = CardKind.CREDIT,
-        network = CardNetwork.VISA,
-        number = "4532891044216995",
-        holderName = "Pruthviraj Mane",
-        expiry = "08/29",
-        cvv = "418",
-        finishId = CardFinish.NAVY_PRISM.id,
-        note = "Travel & lounges",
-      ),
-      CardItem(
-        id = "preview-swiggy",
-        nickname = "Swiggy HDFC",
-        issuer = "HDFC Bank",
-        kind = CardKind.CREDIT,
-        network = CardNetwork.MASTERCARD,
-        number = "5412780422190832",
-        holderName = "Pruthviraj Mane",
-        expiry = "11/28",
-        cvv = "762",
-        finishId = CardFinish.COPPER.id,
-        note = "Food & online",
-      ),
-      CardItem(
-        id = "preview-hsbc",
-        nickname = "HSBC Premier",
-        issuer = "HSBC",
-        kind = CardKind.CREDIT,
-        network = CardNetwork.MASTERCARD,
-        number = "5291340081144216",
-        holderName = "Pruthviraj Mane",
-        expiry = "04/30",
-        cvv = "905",
-        finishId = CardFinish.SLATE.id,
-        note = "Zero forex",
-      ),
-      CardItem(
-        id = "preview-idfc",
-        nickname = "IDFC FIRST",
-        issuer = "IDFC FIRST Bank",
-        kind = CardKind.DEBIT,
-        network = CardNetwork.VISA,
-        number = "4147209188307024",
-        holderName = "Pruthviraj Mane",
-        expiry = "06/29",
-        cvv = "234",
-        finishId = CardFinish.BURGUNDY.id,
-        note = "Salary account",
-      ),
-      CardItem(
-        id = "preview-emeralde",
-        nickname = "ICICI Emeralde",
-        issuer = "ICICI Bank",
-        kind = CardKind.CREDIT,
-        network = CardNetwork.VISA,
-        number = "4386510299471560",
-        holderName = "Pruthviraj Mane",
-        expiry = "09/29",
-        cvv = "641",
-        finishId = CardFinish.EMERALD.id,
-        note = "Primary bills",
-      ),
-      CardItem(
-        id = "preview-cashback",
-        nickname = "SBI Cashback",
-        issuer = "State Bank of India",
-        kind = CardKind.CREDIT,
-        network = CardNetwork.VISA,
-        number = "4716902311584281",
-        holderName = "Pruthviraj Mane",
-        expiry = "02/28",
-        cvv = "519",
-        finishId = CardFinish.VIOLET_INK.id,
-        note = "Online 5% back",
-      ),
-      CardItem(
-        id = "preview-yes",
-        nickname = "YES Bank Select",
-        issuer = "YES Bank",
-        kind = CardKind.DEBIT,
-        network = CardNetwork.MASTERCARD,
-        number = "5521940072319802",
-        holderName = "Pruthviraj Mane",
-        expiry = "12/28",
-        cvv = "387",
-        finishId = CardFinish.COBALT.id,
-      ),
-      CardItem(
-        id = "preview-federal",
-        nickname = "Federal Titanium",
-        issuer = "Federal Bank",
-        kind = CardKind.DEBIT,
-        network = CardNetwork.RUPAY,
-        number = "6070941288036148",
-        holderName = "Pruthviraj Mane",
-        expiry = "05/29",
-        cvv = "814",
-        finishId = CardFinish.SANDSTONE.id,
-        note = "UPI & ATM",
-      ),
-    )
+  fun sampleDeck(): List<CardItem> = com.deck.wallet.model.DemoSampleDeck.cards()
 }
 
 private val previewCards = DeckPreviewFixtures.sampleDeck()
@@ -515,5 +410,50 @@ fun CardBurnMidPreview() {
         previewProgress = 0.50f,
       )
     }
+  }
+}
+
+@Preview(name = "10. Wallet 0-350ms Hold", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun WalletLaunchHoldPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    com.deck.wallet.ui.components.WalletLaunchShowcase(
+      cards = previewCards,
+      launchProgress = 0.0f,
+    )
+  }
+}
+
+@Preview(name = "11. Wallet Drop & Eject", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun WalletLaunchEjectPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    com.deck.wallet.ui.components.WalletLaunchShowcase(
+      cards = previewCards,
+      launchProgress = 0.38f,
+    )
+  }
+}
+
+@Preview(name = "12. Wallet Settled Fan", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun WalletLaunchSettledPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    com.deck.wallet.ui.components.WalletLaunchShowcase(
+      cards = previewCards,
+      launchProgress = 1.0f,
+    )
+  }
+}
+
+@Preview(name = "13. Wallet Card Flipped", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun WalletLaunchFlippedPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    com.deck.wallet.ui.components.WalletLaunchShowcase(
+      cards = previewCards,
+      launchProgress = 1.0f,
+      isFlipped = true,
+    )
   }
 }
