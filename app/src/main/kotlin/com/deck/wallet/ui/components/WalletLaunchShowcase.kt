@@ -75,14 +75,15 @@ internal data class WalletMotionFrame(
 )
 
 internal object WalletHardwareMetrics {
-  // Exact dimensions of deck_wallet_back.webp / deck_wallet_front.webp (880 x 519):
-  // Across the central 84% of the image (x = 8%..92%), both the top rim and silver shoulders run horizontal.
+  // Exact dimensions of deck_wallet_back.webp / deck_wallet_front.webp (880 x 519).
+  // Outer dark side borders occupy the outermost ~1.8% per edge; 0.955f trims cleanly past both
+  // side bezels so the titanium shelf runs edge-to-end without over-stretching the U-notch.
   const val WALLET_ASPECT = 880f / 519f
-  private const val CENTER_FLAT_SPAN = 0.84f
+  private const val DOCK_VISIBLE_SPAN = 0.955f
   // Inside the centered U-notch, dark pocket interior spans y = 1.0%..32.2% of wallet height.
-  const val PLUS_CENTER_RATIO = 0.162f
+  const val PLUS_CENTER_RATIO = 0.165f
   const val PLUS_SIZE_DP = 46f
-  const val FILTER_TOP_RATIO = 0.365f
+  const val FILTER_TOP_RATIO = 0.368f
 
   fun compute(
     viewportW: Float,
@@ -91,16 +92,16 @@ internal object WalletHardwareMetrics {
     launchProgress: Float,
   ): WalletMotionFrame {
     val p = launchProgress.coerceIn(0f, 1f)
-    // Smooth architectural transition: hold cleanly at start, then glide wallet down & stretch edge-to-end
+    // Smooth architectural transition: hold cleanly at start, then glide wallet down & meet edges cleanly
     // while hero-proportioned cards rise smoothly out of the pocket in one fluid curve.
     val dropT = CubicBezierEasing(0.32f, 0.05f, 0.22f, 1.0f).transform(((p - 0.08f) / 0.72f).coerceIn(0f, 1f))
     val fanT = CubicBezierEasing(0.22f, 0.82f, 0.28f, 1.0f).transform(((p - 0.14f) / 0.78f).coerceIn(0f, 1f))
     val dockUiT = LinearOutSlowInEasing.transform(((p - 0.62f) / 0.34f).coerceIn(0f, 1f))
 
-    // Settled docked wallet stretches strictly end-to-end across 100% of screen width (cropping 8% side corner caps)
-    val dockWalletWidthDp = viewportW / CENTER_FLAT_SPAN
+    // Settled docked wallet meets left/right screen edges flush without magnifying center contours
+    val dockWalletWidthDp = viewportW / DOCK_VISIBLE_SPAN
     val dockWalletHeightDp = dockWalletWidthDp / WALLET_ASPECT
-    val dockVisibleAboveNavDp = if (viewportH <= 540f) 142f else 164f
+    val dockVisibleAboveNavDp = if (viewportH <= 540f) 134f else 152f
     val dockWalletTopDp = viewportH - navBarBottomDp - dockVisibleAboveNavDp
 
     // Starting centered wallet hugs hero-sized cards tightly with balanced 17dp titanium side rims
