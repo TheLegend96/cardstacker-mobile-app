@@ -44,13 +44,18 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -83,6 +88,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -117,18 +123,17 @@ import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.DeckMotion
 import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.FlippableCard
+import com.deck.wallet.ui.components.WalletHardwareMetrics
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckSoundEffects
 import com.deck.wallet.ui.theme.DeckPalette
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sign
-import kotlin.math.sin
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -206,18 +211,19 @@ fun DeckMainScreen(
             colors = listOf(Color(0xFFEAEAEC), Color(0xFFE2E2E5), Color(0xFFDADADE)),
           ),
         )
-        .statusBarsPadding()
-        .navigationBarsPadding(),
+        .statusBarsPadding(),
   ) {
     if (cards.isEmpty()) {
       if (!suppressEmptyOnboarding) {
-        OnboardingExperience(
-          hasCompletedOnboardingBefore = settings.hasCompletedOnboarding,
-          onSaveFirstCard = onSaveFirstCard,
-          onImportBackupCards = onImportBackupCards,
-          onOpenSettings = onOpenSettings,
-          onLaunchFullScreenScanner = onLaunchOnboardingScanner,
-        )
+        Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
+          OnboardingExperience(
+            hasCompletedOnboardingBefore = settings.hasCompletedOnboarding,
+            onSaveFirstCard = onSaveFirstCard,
+            onImportBackupCards = onImportBackupCards,
+            onOpenSettings = onOpenSettings,
+            onLaunchFullScreenScanner = onLaunchOnboardingScanner,
+          )
+        }
       }
     } else if (activeCard != null) {
       CardStackStage(
@@ -601,12 +607,9 @@ private fun CardStackStage(
   }
 
   val p = launchAnim.value.coerceIn(0f, 1f)
-  val dropT = CubicBezierEasing(0.38f, 0.0f, 0.22f, 1f).transform(((p - 0.10f) / 0.68f).coerceIn(0f, 1f))
-  val fanT = CubicBezierEasing(0.22f, 0.85f, 0.30f, 1f).transform(((p - 0.20f) / 0.74f).coerceIn(0f, 1f))
-  val sheathFollowDp = 24f * sin(PI * dropT).toFloat()
-  val dockUiT = LinearOutSlowInEasing.transform(((p - 0.64f) / 0.32f).coerceIn(0f, 1f))
+  val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
 
-  BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+  BoxWithConstraints(modifier = modifier.fillMaxSize().clipToBounds()) {
     val viewportW = maxWidth.value
     val viewportH = maxHeight.value
 
@@ -615,27 +618,17 @@ private fun CardStackStage(
     val logoTopBaseDp = if (viewportH <= 560f) 10f else 22f
     val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 16f
 
-    // Brushed titanium cardholder sizing (fits full rims neatly inside mobile viewport)
-    val walletAspect = 1.692f
-    val centerWalletWidthDp = min(334f, viewportW * 0.855f)
-    val centerWalletHeightDp = centerWalletWidthDp / walletAspect
-    val dockWalletWidthDp = min(382f, viewportW * 0.975f)
-    val dockWalletHeightDp = dockWalletWidthDp / walletAspect
-    val dockVisibleHeightDp = if (viewportH <= 520f) 122f else 148f
-    val centerWalletTopDp = (viewportH - centerWalletHeightDp) * 0.46f
-    val dockWalletTopDp = viewportH - dockVisibleHeightDp
-    val currentWalletTopDp = lerp(centerWalletTopDp, dockWalletTopDp, dropT)
-    val currentWalletWidthDp = lerp(centerWalletWidthDp, dockWalletWidthDp, dropT)
-    val currentWalletHeightDp = currentWalletWidthDp / walletAspect
-    val walletPitchX = lerp(4.0f, 0f, dropT)
-    val walletLipCenterOffsetDp = currentWalletHeightDp * 0.255f
+    val frame =
+      WalletHardwareMetrics.compute(
+        viewportW = viewportW,
+        viewportH = viewportH,
+        navBarBottomDp = navBarBottomDp,
+        launchProgress = p,
+      )
+    val fanT = frame.fanT
+    val dockUiT = frame.dockUiT
 
-    val plusSizeDp = 50f
-    val plusTopSettledDp = dockWalletTopDp + dockWalletHeightDp * 0.255f - plusSizeDp / 2f
-    val bottomDockReserve =
-      if (viewportH <= 480f) 108f
-      else (viewportH - plusTopSettledDp) + 26f
-    val available = max(160f, viewportH - logoSafeBottomDp - bottomDockReserve)
+    val available = max(160f, viewportH - logoSafeBottomDp - frame.bottomDockReserveDp)
     val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
     val cardHeightDp = cardWidthDp * 3f / 5f
 
@@ -892,7 +885,7 @@ private fun CardStackStage(
         modifier =
           Modifier
             .fillMaxWidth()
-            .offset(y = currentWalletTopDp.dp)
+            .offset(y = frame.walletTopDp.dp)
             .zIndex(200f),
         contentAlignment = Alignment.TopCenter,
       ) {
@@ -902,10 +895,10 @@ private fun CardStackStage(
           contentScale = ContentScale.FillBounds,
           modifier =
             Modifier
-              .width(currentWalletWidthDp.dp)
-              .height(currentWalletHeightDp.dp)
+              .requiredWidth(frame.walletWidthDp.dp)
+              .requiredHeight(frame.walletHeightDp.dp)
               .graphicsLayer {
-                rotationX = walletPitchX
+                rotationX = frame.walletPitchX
                 cameraDistance = 12f * density.density
               },
         )
@@ -971,9 +964,8 @@ private fun CardStackStage(
           }
         val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
 
-        val packedWidthDp = centerWalletWidthDp * 0.74f
-        val packedScale = packedWidthDp / cardWidthDp
-        val packedOriginDp = centerWalletTopDp + centerWalletHeightDp * 0.14f
+        val packedScaleBase = 0.90f
+        val packedFrontTopDp = frame.centerWalletTopDp + 4f
 
         cards.forEachIndexed { index, card ->
           val depth = DeckMotion.wrapFloat(index - position + wrapBias, cards.size) - wrapBias
@@ -1028,11 +1020,11 @@ private fun CardStackStage(
 
             val settledAbsYDp = animatedSmallDeckOrigin + yDp
             val packedDepth = depth.coerceIn(0f, 7f)
-            val packedAbsYDp = packedOriginDp + (16f - packedDepth * 3.6f)
-            val packedCardScale = (packedScale - packedDepth * 0.008f).coerceAtLeast(0.45f)
+            val packedAbsYDp = packedFrontTopDp - packedDepth * 5.2f
+            val packedCardScale = (packedScaleBase - packedDepth * 0.012f).coerceAtLeast(0.65f)
             val renderAbsYDp =
               if (fanT >= 0.999f) settledAbsYDp
-              else lerp(packedAbsYDp, settledAbsYDp, fanT) + sheathFollowDp * (1f - packedDepth * 0.09f).coerceAtLeast(0.25f)
+              else lerp(packedAbsYDp, settledAbsYDp, fanT)
             val renderScale =
               if (fanT >= 0.999f) scale
               else lerp(packedCardScale, scale, fanT)
@@ -1153,12 +1145,12 @@ private fun CardStackStage(
 
       // Metallic Wallet FRONT CURVED POCKET PLATE (zIndex = 900f):
       // Masks cards during Hold & Eject so they slide physically up out of the brushed-silver lip,
-      // then docks cleanly at the bottom edge with notch controls layered above.
+      // then stretches full-bleed edge-to-end as the lower hardware shelf.
       Box(
         modifier =
           Modifier
             .fillMaxWidth()
-            .offset(y = currentWalletTopDp.dp)
+            .offset(y = frame.walletTopDp.dp)
             .zIndex(900f),
         contentAlignment = Alignment.TopCenter,
       ) {
@@ -1168,21 +1160,21 @@ private fun CardStackStage(
           contentScale = ContentScale.FillBounds,
           modifier =
             Modifier
-              .width(currentWalletWidthDp.dp)
-              .height(currentWalletHeightDp.dp)
+              .requiredWidth(frame.walletWidthDp.dp)
+              .requiredHeight(frame.walletHeightDp.dp)
               .graphicsLayer {
-                rotationX = walletPitchX
+                rotationX = frame.walletPitchX
                 cameraDistance = 12f * density.density
               },
         )
       }
 
-      // Contextual PiP button hovering cleanly between the flipped card and the '+' clasp notch
+      // Contextual PiP button hovering cleanly between the flipped card and the docked titanium shelf
       val frontCardOffsetTopDp =
         if (cards.size == 1) animatedSmallDeckOrigin
         else frontTopTarget
       val pipButtonTopDp =
-        (frontCardOffsetTopDp + cardHeightDp + 14f).coerceAtMost(plusTopSettledDp - 48f)
+        (frontCardOffsetTopDp + cardHeightDp + 10f).coerceAtMost(frame.dockWalletTopDp - 44f)
       Box(
         modifier =
           Modifier
@@ -1231,12 +1223,13 @@ private fun CardStackStage(
         }
       }
 
-      // Docked wallet interactive hardware controls: white '+' clasp in U-notch + sliding frosted pill
+      // Docked wallet interactive hardware controls: white '+' clasp inside dark pocket + sliding frosted pill
       if (dockUiT > 0.01f) {
         MetallicWalletDockControls(
-          walletTopDp = currentWalletTopDp,
-          walletLipCenterOffsetDp = walletLipCenterOffsetDp,
+          walletTopDp = frame.walletTopDp,
+          walletHeightDp = frame.walletHeightDp,
           viewportHeightDp = viewportH,
+          navBarBottomDp = navBarBottomDp,
           dockUiT = dockUiT,
           allCount = allCards.size,
           creditCount = creditCount,
@@ -1254,8 +1247,9 @@ private fun CardStackStage(
 @Composable
 private fun MetallicWalletDockControls(
   walletTopDp: Float,
-  walletLipCenterOffsetDp: Float,
+  walletHeightDp: Float,
   viewportHeightDp: Float,
+  navBarBottomDp: Float,
   dockUiT: Float,
   allCount: Int,
   creditCount: Int,
@@ -1273,10 +1267,10 @@ private fun MetallicWalletDockControls(
       DeckFilter.DEBIT to debitCount,
     )
 
-  val plusSizeDp = 50f
-  val plusTopDp = walletTopDp + walletLipCenterOffsetDp - plusSizeDp / 2f
+  val plusSizeDp = WalletHardwareMetrics.PLUS_SIZE_DP
+  val plusTopDp = walletTopDp + walletHeightDp * WalletHardwareMetrics.PLUS_CENTER_RATIO - plusSizeDp / 2f
 
-  // White circular '+' clasp nested cleanly inside the curved metallic U-notch
+  // White circular '+' button nested 100% INSIDE the dark pocket cavity above the curved silver lip
   Box(
     modifier =
       Modifier
@@ -1296,14 +1290,14 @@ private fun MetallicWalletDockControls(
             alpha = dockUiT
           }
           .shadow(
-            elevation = 10.dp,
+            elevation = 8.dp,
             shape = CircleShape,
-            ambientColor = Color(0x26000000),
-            spotColor = Color(0x42000000),
+            ambientColor = Color(0x2A000000),
+            spotColor = Color(0x44000000),
           )
           .clip(CircleShape)
           .background(Color.White)
-          .border(1.dp, Color(0x1A000000), CircleShape)
+          .border(1.dp, Color(0x18FFFFFF), CircleShape)
           .clickable(enabled = dockUiT > 0.85f) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             onAddCard()
@@ -1314,14 +1308,16 @@ private fun MetallicWalletDockControls(
         imageVector = DeckIcons.Plus,
         contentDescription = "Add card",
         tint = Color(0xFF171718),
-        modifier = Modifier.size(20.dp),
+        modifier = Modifier.size(19.dp),
       )
     }
   }
 
   // Frosted high-contrast sliding pill ('All / Credit / Debit') seated in the lower brushed titanium plate
   if (showFilters) {
-    val filterTopDp = (walletTopDp + walletLipCenterOffsetDp + 38f).coerceAtMost(viewportHeightDp - 58f)
+    val filterTopDp =
+      (walletTopDp + walletHeightDp * WalletHardwareMetrics.FILTER_TOP_RATIO)
+        .coerceAtMost(viewportHeightDp - navBarBottomDp - 58f)
     Box(
       modifier =
         Modifier
@@ -1479,6 +1475,7 @@ private fun LockScreen(
       modifier
         .fillMaxSize()
         .background(colors.background)
+        .navigationBarsPadding()
         .padding(24.dp),
     verticalArrangement = Arrangement.Center,
     horizontalAlignment = Alignment.CenterHorizontally,

@@ -9,13 +9,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -28,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -44,24 +49,109 @@ import com.deck.wallet.R
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.ui.theme.DeckIcons
-import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
-import kotlin.math.sin
+
+internal data class WalletMotionFrame(
+  val dropT: Float,
+  val fanT: Float,
+  val dockUiT: Float,
+  val walletTopDp: Float,
+  val walletWidthDp: Float,
+  val walletHeightDp: Float,
+  val walletPitchX: Float,
+  val centerWalletTopDp: Float,
+  val centerWalletWidthDp: Float,
+  val centerWalletHeightDp: Float,
+  val dockWalletTopDp: Float,
+  val dockWalletWidthDp: Float,
+  val dockWalletHeightDp: Float,
+  val plusSizeDp: Float,
+  val plusCenterOffsetRatio: Float,
+  val filterTopOffsetRatio: Float,
+  val plusTopSettledDp: Float,
+  val bottomDockReserveDp: Float,
+)
+
+internal object WalletHardwareMetrics {
+  // Exact dimensions of deck_wallet_back.webp / deck_wallet_front.webp (880 x 519):
+  // Across the central 84% of the image (x = 8%..92%), both the top rim and silver shoulders run horizontal.
+  const val WALLET_ASPECT = 880f / 519f
+  private const val CENTER_FLAT_SPAN = 0.84f
+  // Inside the centered U-notch, dark pocket interior spans y = 1.0%..32.2% of wallet height.
+  const val PLUS_CENTER_RATIO = 0.162f
+  const val PLUS_SIZE_DP = 46f
+  const val FILTER_TOP_RATIO = 0.365f
+
+  fun compute(
+    viewportW: Float,
+    viewportH: Float,
+    navBarBottomDp: Float,
+    launchProgress: Float,
+  ): WalletMotionFrame {
+    val p = launchProgress.coerceIn(0f, 1f)
+    // Smooth architectural transition: hold cleanly at start, then glide wallet down & stretch edge-to-end
+    // while hero-proportioned cards rise smoothly out of the pocket in one fluid curve.
+    val dropT = CubicBezierEasing(0.32f, 0.05f, 0.22f, 1.0f).transform(((p - 0.08f) / 0.72f).coerceIn(0f, 1f))
+    val fanT = CubicBezierEasing(0.22f, 0.82f, 0.28f, 1.0f).transform(((p - 0.14f) / 0.78f).coerceIn(0f, 1f))
+    val dockUiT = LinearOutSlowInEasing.transform(((p - 0.62f) / 0.34f).coerceIn(0f, 1f))
+
+    // Settled docked wallet stretches strictly end-to-end across 100% of screen width (cropping 8% side corner caps)
+    val dockWalletWidthDp = viewportW / CENTER_FLAT_SPAN
+    val dockWalletHeightDp = dockWalletWidthDp / WALLET_ASPECT
+    val dockVisibleAboveNavDp = if (viewportH <= 540f) 142f else 164f
+    val dockWalletTopDp = viewportH - navBarBottomDp - dockVisibleAboveNavDp
+
+    // Starting centered wallet hugs hero-sized cards tightly with balanced 17dp titanium side rims
+    val tentativeCardWidthDp = min(440f, viewportW * 0.87f)
+    val centerWalletWidthDp = min(viewportW - 18f, tentativeCardWidthDp + 24f)
+    val centerWalletHeightDp = centerWalletWidthDp / WALLET_ASPECT
+    val centerWalletTopDp = (viewportH - navBarBottomDp - centerWalletHeightDp) * 0.50f
+
+    val walletWidthDp = lerp(centerWalletWidthDp, dockWalletWidthDp, dropT)
+    val walletHeightDp = walletWidthDp / WALLET_ASPECT
+    val walletTopDp = lerp(centerWalletTopDp, dockWalletTopDp, dropT)
+    val walletPitchX = lerp(3.5f, 0f, dropT)
+
+    val plusTopSettledDp = dockWalletTopDp + dockWalletHeightDp * PLUS_CENTER_RATIO - PLUS_SIZE_DP / 2f
+    val bottomDockReserveDp =
+      if (viewportH <= 480f) navBarBottomDp + 120f
+      else (viewportH - dockWalletTopDp) + 18f
+
+    return WalletMotionFrame(
+      dropT = dropT,
+      fanT = fanT,
+      dockUiT = dockUiT,
+      walletTopDp = walletTopDp,
+      walletWidthDp = walletWidthDp,
+      walletHeightDp = walletHeightDp,
+      walletPitchX = walletPitchX,
+      centerWalletTopDp = centerWalletTopDp,
+      centerWalletWidthDp = centerWalletWidthDp,
+      centerWalletHeightDp = centerWalletHeightDp,
+      dockWalletTopDp = dockWalletTopDp,
+      dockWalletWidthDp = dockWalletWidthDp,
+      dockWalletHeightDp = dockWalletHeightDp,
+      plusSizeDp = PLUS_SIZE_DP,
+      plusCenterOffsetRatio = PLUS_CENTER_RATIO,
+      filterTopOffsetRatio = FILTER_TOP_RATIO,
+      plusTopSettledDp = plusTopSettledDp,
+      bottomDockReserveDp = bottomDockReserveDp,
+    )
+  }
+}
 
 /**
  * Interactive / previewable metallic Titanium Cardholder launch & fan-out choreography:
  *
- * - launchProgress = 0.0f  -> Stage 1 (0–350ms hold): Metallic holder sits in center with
- *                             compressed cards tucked cleanly inside its dark pocket cavity
- *                             (zero protrusion out the bottom).
- * - launchProgress = 0.42f -> Stage 2 (350–650ms descend & eject): Wallet glides downward while
- *                             cards slide UPWARD right out of the curved silver lip and begin
- *                             peeling apart into their 3D stack.
- * - launchProgress = 1.0f  -> Stage 3 (Settled): Cards fanned in asymmetric 3D perspective;
- *                             titanium sleeve docked at bottom with crisp '+' clasp button
- *                             seated in the top U-notch and 'All / Credit / Debit' inside.
+ * - launchProgress = 0.0f  -> Stage 1 (Hold): Hero-sized 90%-width cards sit snugly inside the sleek
+ *                             titanium holder with HDFC Infinia readable inside the U-notch.
+ * - launchProgress = 0.42f -> Stage 2 (Eject & Stretch): Wallet glides downward and expands full-bleed
+ *                             edge-to-end while cards peel smoothly upward out of the pocket.
+ * - launchProgress = 1.0f  -> Stage 3 (Docked Shelf): Wallet spans end-to-end along the screen bottom,
+ *                             '+' white clasp sits 100% inside the dark upper pocket interior, and
+ *                             the frosted 'All / Credit / Debit' pill rests on the brushed silver shelf.
  */
 @Composable
 fun WalletLaunchShowcase(
@@ -73,16 +163,7 @@ fun WalletLaunchShowcase(
 ) {
   val density = LocalDensity.current
   val p = launchProgress.coerceIn(0f, 1f)
-
-  // Normalized timing curves:
-  // Beat A: Wallet glides from center -> bottom dock smoothly across (0.10 -> 0.78)
-  val dropT = CubicBezierEasing(0.38f, 0.0f, 0.22f, 1f).transform(((p - 0.10f) / 0.68f).coerceIn(0f, 1f))
-  // Beat B: Cards emerge directly from the unsheathing sleeve and fan into full 3D perspective (0.20 -> 0.94)
-  val fanT = CubicBezierEasing(0.22f, 0.85f, 0.30f, 1f).transform(((p - 0.20f) / 0.74f).coerceIn(0f, 1f))
-  // Beat C: Subtle physical follow-through while the sleeve unsheathes off the deck (returns to 0 at start & end)
-  val sheathFollowDp = 24f * sin(PI * dropT).toFloat()
-  // Beat D: Dock controls (+ clasp button & All/Credit/Debit pills) appear once wallet locks into dock
-  val dockUiT = LinearOutSlowInEasing.transform(((p - 0.64f) / 0.32f).coerceIn(0f, 1f))
+  val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
 
   BoxWithConstraints(
     modifier =
@@ -90,42 +171,32 @@ fun WalletLaunchShowcase(
         .fillMaxSize()
         .background(Color(0xFFEAEAEC))
         .statusBarsPadding()
-        .navigationBarsPadding(),
+        .clipToBounds(),
   ) {
     val viewportW = maxWidth.value
     val viewportH = maxHeight.value
 
     val logoHeightDp = 72f
-    val logoTopBaseDp = 20f
-    val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 14f
+    val logoTopBaseDp = 22f
+    val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 16f
 
-    // Sculpted titanium sleeve sizing: fits cleanly inside 390dp edges in BOTH center & docked states
-    val walletAspect = 1.692f
-    val centerWalletWidthDp = min(334f, viewportW * 0.855f)
-    val dockWalletWidthDp = min(382f, viewportW * 0.975f)
-    val walletWidthDp = lerp(centerWalletWidthDp, dockWalletWidthDp, dropT)
-    val walletHeightDp = walletWidthDp / walletAspect
+    val frame =
+      WalletHardwareMetrics.compute(
+        viewportW = viewportW,
+        viewportH = viewportH,
+        navBarBottomDp = navBarBottomDp,
+        launchProgress = p,
+      )
 
-    val centerWalletTopDp = (viewportH - walletHeightDp) * 0.46f
-    // Show top ~146dp of the docked metallic wallet so U-notch '+' and segmented pill sit cleanly
-    val dockWalletTopDp = viewportH - 148f
-    val currentWalletTopDp = lerp(centerWalletTopDp, dockWalletTopDp, dropT)
-
-    val walletPitchX = lerp(4.0f, 0f, dropT)
-    val walletLipCenterOffsetDp = walletHeightDp * 0.255f
-
-    // Card stack geometry above the docked wallet
-    val plusTopSettledDp = dockWalletTopDp + (dockWalletWidthDp / walletAspect) * 0.255f - 25f
-    val bottomStackClearance = (viewportH - plusTopSettledDp) + 26f
-    val available = max(160f, viewportH - logoSafeBottomDp - bottomStackClearance)
+    val available = max(160f, viewportH - logoSafeBottomDp - frame.bottomDockReserveDp)
     val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
     val cardHeightDp = cardWidthDp * 3f / 5f
     val ratio = cardWidthDp / 440f
     val maxSpreadDp = max(86f, available - cardHeightDp - 4f)
-    val stackHeightForLayout = cardHeightDp + min(maxSpreadDp, max(136f, cardHeightDp * 1.18f))
+    val stackHeightForLayout = cardHeightDp + min(maxSpreadDp, max(124f, cardHeightDp * 1.14f))
 
     val settledOriginDp =
-      (logoSafeBottomDp + (available - stackHeightForLayout) * 0.44f)
+      (logoSafeBottomDp + (available - stackHeightForLayout) * 0.48f)
         .coerceAtLeast(logoSafeBottomDp)
     val frontTopTargetDp = settledOriginDp + (stackHeightForLayout - cardHeightDp)
     val frontBaseYDp = (frontTopTargetDp - settledOriginDp) / ratio
@@ -146,17 +217,17 @@ fun WalletLaunchShowcase(
         modifier =
           Modifier
             .height(logoHeightDp.dp)
-            .alpha(lerp(0.75f, 1f, dockUiT)),
+            .alpha(lerp(0.82f, 1f, frame.dockUiT)),
       )
     }
 
-    // 2. Metallic Wallet BACK SHELL (zIndex = 100): dark brushed upper cavity sits BEHIND tucked cards
+    // 2. Metallic Wallet BACK SHELL (zIndex = 200): dark brushed upper cavity sits BEHIND tucked cards
     Box(
       modifier =
         Modifier
           .fillMaxWidth()
-          .offset(y = currentWalletTopDp.dp)
-          .zIndex(100f),
+          .offset(y = frame.walletTopDp.dp)
+          .zIndex(200f),
       contentAlignment = Alignment.TopCenter,
     ) {
       Image(
@@ -165,34 +236,32 @@ fun WalletLaunchShowcase(
         contentScale = ContentScale.FillBounds,
         modifier =
           Modifier
-            .width(walletWidthDp.dp)
-            .height(walletHeightDp.dp)
+            .requiredWidth(frame.walletWidthDp.dp)
+            .requiredHeight(frame.walletHeightDp.dp)
             .graphicsLayer {
-              rotationX = walletPitchX
+              rotationX = frame.walletPitchX
               cameraDistance = 12f * density.density
             },
       )
     }
 
-    // 3. Card Stack emerging from inside the wallet slot (zIndex = 200..320)
-    // Order: cards[0] (HDFC Infinia) is FRONT-MOST; rear cards fan behind it upward.
-    val ordered = cards.take(8).reversed() // reversed so back cards render first, cards[0] renders last (on top)
+    // 3. Card Stack emerging from inside the wallet slot (zIndex = 300..880)
+    val ordered = cards.take(8).reversed()
     val perspectiveDecay = 0.76f
     val maxBackDepth = (ordered.size - 1).toFloat().coerceAtLeast(1f)
     val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
 
-    // Packed inside center wallet: card height (~144dp) stays strictly above the wallet's bottom rim (197dp)
-    val packedWidthDp = centerWalletWidthDp * 0.74f
-    val packedScale = packedWidthDp / cardWidthDp
-    val centerWalletHeightDp = centerWalletWidthDp / walletAspect
-    // Anchor packed origin to Stage 1 center wallet so cards interpolate monotonically without upward overshoot
-    val packedOriginDp = centerWalletTopDp + centerWalletHeightDp * 0.14f
+    // Hero-sized 90% card width at start so cards never look miniature or oversized later
+    val packedScaleBase = 0.90f
+    // Front card sits at +4dp inside the top slot so 'HDFC Infinia •••• 6995' sits crisply inside U-notch
+    // while its bottom stays safely above the bottom wallet rim (zero bottom bleed)
+    val packedFrontTopDp = frame.centerWalletTopDp + 4f
 
     Box(
       modifier =
         Modifier
-          .fillMaxWidth()
-          .zIndex(200f),
+          .fillMaxSize()
+          .zIndex(300f),
       contentAlignment = Alignment.TopCenter,
     ) {
       ordered.forEachIndexed { idxFromBack, card ->
@@ -201,16 +270,14 @@ fun WalletLaunchShowcase(
         val settledAbsYDp = settledOriginDp + frontBaseYDp * (1f - norm) * ratio
         val settledScale = 0.52f + 0.48f * 0.86f.pow(depth)
 
-        // When inside wallet (fanT = 0): front card sits lowest inside pocket (+16dp),
-        // behind cards peek cleanly upward in tight 3.6dp metallic strips inside the dark pocket slot!
-        val packedAbsYDp = packedOriginDp + (16f - depth * 3.6f)
-        val packedCardScale = packedScale - depth * 0.008f
-        val yDp = lerp(packedAbsYDp, settledAbsYDp, fanT) + sheathFollowDp * (1f - depth * 0.09f).coerceAtLeast(0.25f)
-        val scale = lerp(packedCardScale, settledScale, fanT)
-        val cardZ = 200f + idxFromBack * 8f
+        val packedAbsYDp = packedFrontTopDp - depth * 5.2f
+        val packedCardScale = (packedScaleBase - depth * 0.012f).coerceAtLeast(0.65f)
+        val yDp = lerp(packedAbsYDp, settledAbsYDp, frame.fanT)
+        val scale = lerp(packedCardScale, settledScale, frame.fanT)
+        val cardZ = (820f - depth * 35f).coerceIn(300f, 880f)
 
         val isFront = idxFromBack == ordered.lastIndex
-        val elev = if (p < 0.25f) 1.5.dp else (8f - depth * 0.9f).coerceIn(1.5f, 8f).dp
+        val elev = lerp(2.0f, (8f - depth * 0.9f).coerceIn(1.5f, 8f), frame.fanT).dp
 
         if (isFront) {
           FlippableCard(
@@ -227,7 +294,7 @@ fun WalletLaunchShowcase(
                 .width(cardWidthDp.dp)
                 .zIndex(cardZ)
                 .graphicsLayer {
-                  translationY = with(density) { (yDp - if (isFlipped) 12f else 0f).dp.toPx() }
+                  translationY = with(density) { (yDp - if (isFlipped) 8f else 0f).dp.toPx() }
                   scaleX = scale
                   scaleY = scale
                   transformOrigin = TransformOrigin(0.5f, 0f)
@@ -270,15 +337,13 @@ fun WalletLaunchShowcase(
       }
     }
 
-    // 4. Metallic Wallet FRONT CURVED POCKET PLATE (zIndex = 400):
-    // Overlaps the front of the lower stack while emerging (stages 1 & 2) so cards genuinely slide
-    // UP out of the curved silver slot, then settles smoothly as the lower hardware dock.
+    // 4. Metallic Wallet FRONT CURVED POCKET PLATE (zIndex = 900): stretches edge-to-end as bottom dock
     Box(
       modifier =
         Modifier
           .fillMaxWidth()
-          .offset(y = currentWalletTopDp.dp)
-          .zIndex(400f),
+          .offset(y = frame.walletTopDp.dp)
+          .zIndex(900f),
       contentAlignment = Alignment.TopCenter,
     ) {
       Image(
@@ -287,25 +352,25 @@ fun WalletLaunchShowcase(
         contentScale = ContentScale.FillBounds,
         modifier =
           Modifier
-            .width(walletWidthDp.dp)
-            .height(walletHeightDp.dp)
+            .requiredWidth(frame.walletWidthDp.dp)
+            .requiredHeight(frame.walletHeightDp.dp)
             .graphicsLayer {
-              rotationX = walletPitchX
+              rotationX = frame.walletPitchX
               cameraDistance = 12f * density.density
             },
       )
     }
 
-    // 5. Contextual 'Float over apps' pill anchored cleanly above '+' when front card is flipped
+    // 5. Contextual 'Float over apps' pill cleanly above the docked titanium shelf
     if (isFlipped && p > 0.85f) {
       val floatPillY =
-        (plusTopSettledDp - 48f).coerceAtLeast(settledOriginDp + frontBaseYDp * ratio + cardHeightDp - 4f)
+        (frontTopTargetDp + cardHeightDp + 10f).coerceAtMost(frame.dockWalletTopDp - 44f)
       Box(
         modifier =
           Modifier
             .fillMaxWidth()
             .offset(y = floatPillY.dp)
-            .zIndex(520f),
+            .zIndex(950f),
         contentAlignment = Alignment.TopCenter,
       ) {
         Row(
@@ -341,62 +406,64 @@ fun WalletLaunchShowcase(
       }
     }
 
-    // 6. Tactile '+' release button nested right inside the curved titanium U-notch (zIndex = 600)
-    if (dockUiT > 0.01f) {
-      val plusSizeDp = 50f
-      val plusTopDp = currentWalletTopDp + walletLipCenterOffsetDp - plusSizeDp / 2f
+    // 6. White circular '+' clasp nested 100% INSIDE the dark pocket cavity above the silver U-lip
+    if (frame.dockUiT > 0.01f) {
+      val plusTopDp =
+        frame.walletTopDp + frame.walletHeightDp * frame.plusCenterOffsetRatio - frame.plusSizeDp / 2f
       Box(
         modifier =
           Modifier
             .fillMaxWidth()
             .offset(y = plusTopDp.dp)
-            .zIndex(600f),
+            .zIndex(960f),
         contentAlignment = Alignment.TopCenter,
       ) {
         Box(
           modifier =
             Modifier
-              .size(plusSizeDp.dp)
+              .size(frame.plusSizeDp.dp)
               .graphicsLayer {
-                val s = lerp(0.68f, 1f, dockUiT)
+                val s = lerp(0.68f, 1f, frame.dockUiT)
                 scaleX = s
                 scaleY = s
-                alpha = dockUiT
+                alpha = frame.dockUiT
               }
               .shadow(
-                elevation = 10.dp,
+                elevation = 8.dp,
                 shape = CircleShape,
-                ambientColor = Color(0x26000000),
-                spotColor = Color(0x42000000),
+                ambientColor = Color(0x2A000000),
+                spotColor = Color(0x44000000),
               )
               .clip(CircleShape)
               .background(Color.White)
-              .border(1.dp, Color(0x1A000000), CircleShape),
+              .border(1.dp, Color(0x18FFFFFF), CircleShape),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = DeckIcons.Plus,
             contentDescription = "Add card",
             tint = Color(0xFF171718),
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(19.dp),
           )
         }
       }
 
-      // 7. Frosted high-contrast 'All / Credit / Debit' segmented filter seated inside lower brushed face
-      val filterTopDp = (currentWalletTopDp + walletLipCenterOffsetDp + 38f).coerceAtMost(viewportH - 58f)
+      // 7. Frosted high-contrast 'All / Credit / Debit' pill centered on the brushed silver shelf
+      val filterTopDp =
+        (frame.walletTopDp + frame.walletHeightDp * frame.filterTopOffsetRatio)
+          .coerceAtMost(viewportH - navBarBottomDp - 58f)
       Box(
         modifier =
           Modifier
             .fillMaxWidth()
             .offset(y = filterTopDp.dp)
-            .zIndex(600f),
+            .zIndex(960f),
         contentAlignment = Alignment.TopCenter,
       ) {
         Row(
           modifier =
             Modifier
-              .graphicsLayer { alpha = dockUiT }
+              .graphicsLayer { alpha = frame.dockUiT }
               .shadow(
                 elevation = 8.dp,
                 shape = CircleShape,
