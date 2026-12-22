@@ -11,7 +11,7 @@ import com.deck.wallet.model.CardItem
 
 object DeckIntents {
   const val ACTION_OPEN_PIP = "com.deck.wallet.demo.ACTION_OPEN_PIP"
-  const val ACTION_OPEN_SCAN = "com.deck.wallet.demo.ACTION_OPEN_SCAN"
+  const val ACTION_OPEN_ADD = "com.deck.wallet.demo.ACTION_OPEN_ADD"
   const val EXTRA_CARD_ID = "extra_card_id"
 }
 
@@ -20,13 +20,13 @@ object DeckShortcutsHelper {
     val shortcutManager = context.getSystemService(ShortcutManager::class.java) ?: return
     val shortcuts = buildList {
       add(
-        ShortcutInfo.Builder(context, "shortcut_scan_card")
-          .setShortLabel("Scan card")
-          .setLongLabel("Scan a new card")
-          .setIcon(Icon.createWithResource(context, R.drawable.ic_shortcut_scan))
+        ShortcutInfo.Builder(context, "shortcut_add_card")
+          .setShortLabel("Add card")
+          .setLongLabel("Add a new card")
+          .setIcon(Icon.createWithResource(context, R.drawable.ic_shortcut_add))
           .setIntent(
             Intent(context, MainActivity::class.java).apply {
-              action = DeckIntents.ACTION_OPEN_SCAN
+              action = DeckIntents.ACTION_OPEN_ADD
             },
           )
           .build(),

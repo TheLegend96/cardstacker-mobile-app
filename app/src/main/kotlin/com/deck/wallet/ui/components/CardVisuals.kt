@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +50,8 @@ import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardNetwork
+import com.deck.wallet.model.CardPattern
+import com.deck.wallet.model.defaultPattern
 import com.deck.wallet.ui.theme.DeckIcons
 
 private val FlipEasing = CubicBezierEasing(0.45f, 0f, 0.18f, 1f)
@@ -65,6 +68,7 @@ fun FlippableCard(
   onEdit: () -> Unit,
   modifier: Modifier = Modifier,
   showCardActions: Boolean = true,
+  onOpenBankAccount: () -> Unit = {},
 ) {
   val rotation by
     animateFloatAsState(
@@ -122,6 +126,7 @@ fun FlippableCard(
         onEdit = onEdit,
         showCardActions = showCardActions,
         onFlipFront = onToggleFlip,
+        onOpenBankAccount = onOpenBankAccount,
         modifier =
           Modifier.fillMaxSize().graphicsLayer {
             rotationY = 180f
@@ -131,10 +136,448 @@ fun FlippableCard(
   }
 }
 
+private fun DrawScope.drawFinishBaseGradient(finish: CardFinish) {
+  val colors =
+    when (finish) {
+      CardFinish.COPPER -> listOf(Color(0xFFE35A26), Color(0xFFBC3F4E), Color(0xFF283593))
+      CardFinish.NAVY_PRISM -> listOf(Color(0xFF061224), Color(0xFF132F57), Color(0xFF061428))
+      CardFinish.SLATE -> listOf(Color(0xFF1C1D20), Color(0xFF32353B), Color(0xFF16171A))
+      CardFinish.GOLD -> listOf(Color(0xFFF0DAA0), Color(0xFFCDA75D), Color(0xFFA07A33))
+      CardFinish.EMERALD -> listOf(finish.secondaryColor, finish.baseColor, Color(0xFF051D16))
+      CardFinish.COBALT -> listOf(Color(0xFF1D5EC0), Color(0xFF0D3170), Color(0xFF061940))
+      CardFinish.BURGUNDY -> listOf(Color(0xFF7D1E3A), Color(0xFF4F0E22), Color(0xFF2B0611))
+      CardFinish.CRIMSON -> listOf(Color(0xFFCA2D4C), Color(0xFF87142D), Color(0xFF480917))
+      CardFinish.OBSIDIAN -> listOf(Color(0xFF2C2927), Color(0xFF161515), Color(0xFF0A0A0B))
+      CardFinish.SANDSTONE -> listOf(Color(0xFFF3EEE7), Color(0xFFE0D8CB), Color(0xFFC9BFB0))
+      CardFinish.ROSE_QUARTZ -> listOf(Color(0xFFF0CFC7), Color(0xFFD1A095), Color(0xFFA86F65))
+      CardFinish.ARCTIC_ICE -> listOf(Color(0xFFECF3FA), Color(0xFFCADAE9), Color(0xFFA5B9CE))
+      CardFinish.MIDNIGHT_CARBON -> listOf(Color(0xFF1D1B1A), Color(0xFF111215), Color(0xFF07080A))
+      CardFinish.FOREST_BRONZE -> listOf(Color(0xFF264334), Color(0xFF14271E), Color(0xFF0B1610))
+      else -> listOf(finish.secondaryColor, finish.baseColor)
+    }
+  drawRect(
+    brush =
+      Brush.linearGradient(
+        colors = colors,
+        start = Offset(0f, 0f),
+        end = Offset(size.width, size.height),
+      ),
+  )
+}
+
+private fun DrawScope.drawCardPatternOverlay(finish: CardFinish, pattern: CardPattern) {
+  val lineTint = if (finish.darkInkOnCard) Color(0xFF140C08) else Color.White
+  val accentTint = finish.accentColor
+
+  when (pattern) {
+    CardPattern.SMOOTH -> {
+      val glowColor =
+        when (finish) {
+          CardFinish.GOLD -> Color(0xFFFFF4D1).copy(alpha = 0.36f)
+          CardFinish.SANDSTONE, CardFinish.ARCTIC_ICE -> Color.White.copy(alpha = 0.40f)
+          CardFinish.ROSE_QUARTZ -> Color(0xFFFFECE8).copy(alpha = 0.36f)
+          else -> accentTint.copy(alpha = 0.28f)
+        }
+      // Diagonal satin undertone gradient + upper-right studio bloom
+      drawRect(
+        brush =
+          Brush.linearGradient(
+            0.0f to lineTint.copy(alpha = if (finish.darkInkOnCard) 0.045f else 0.055f),
+            0.48f to Color.Transparent,
+            1.0f to finish.secondaryColor.copy(alpha = 0.24f),
+            start = Offset(0f, 0f),
+            end = Offset(size.width, size.height),
+          ),
+      )
+      drawRect(
+        brush =
+          Brush.radialGradient(
+            colors = listOf(glowColor, glowColor.copy(alpha = 0.08f), Color.Transparent),
+            center = Offset(size.width * 0.84f, size.height * 0.14f),
+            radius = size.maxDimension * 0.76f,
+          ),
+      )
+    }
+
+    CardPattern.PRISM -> {
+      val prismAlpha = if (finish.darkInkOnCard) 0.24f else 0.26f
+      val facet1 =
+        Path().apply {
+          moveTo(size.width * 0.34f, 0f)
+          lineTo(size.width, size.height * 0.10f)
+          lineTo(size.width * 0.64f, size.height)
+          close()
+        }
+      drawPath(
+        path = facet1,
+        brush =
+          Brush.linearGradient(
+            colors = listOf(accentTint.copy(alpha = prismAlpha), accentTint.copy(alpha = 0.07f), Color.Transparent),
+            start = Offset(size.width, 0f),
+            end = Offset(size.width * 0.34f, size.height),
+          ),
+      )
+      val facet2 =
+        Path().apply {
+          moveTo(size.width * 0.08f, size.height)
+          lineTo(size.width * 0.56f, size.height * 0.24f)
+          lineTo(size.width * 0.98f, size.height)
+          close()
+        }
+      drawPath(
+        path = facet2,
+        brush =
+          Brush.linearGradient(
+            colors = listOf(lineTint.copy(alpha = if (finish.darkInkOnCard) 0.14f else 0.16f), Color.Transparent),
+            start = Offset(size.width * 0.56f, size.height * 0.24f),
+            end = Offset(size.width * 0.45f, size.height),
+          ),
+      )
+      val facet3 =
+        Path().apply {
+          moveTo(size.width * 0.62f, 0f)
+          lineTo(size.width, 0f)
+          lineTo(size.width, size.height * 0.56f)
+          close()
+        }
+      drawPath(
+        path = facet3,
+        brush =
+          Brush.linearGradient(
+            colors = listOf(accentTint.copy(alpha = prismAlpha * 0.9f), lineTint.copy(alpha = 0.06f), Color.Transparent),
+            start = Offset(size.width, 0f),
+            end = Offset(size.width * 0.62f, size.height * 0.56f),
+          ),
+      )
+      drawLine(
+        brush =
+          Brush.linearGradient(
+            colors = listOf(lineTint.copy(alpha = 0.24f), accentTint.copy(alpha = 0.16f), Color.Transparent),
+            start = Offset(size.width * 0.34f, 0f),
+            end = Offset(size.width * 0.64f, size.height),
+          ),
+        start = Offset(size.width * 0.34f, 0f),
+        end = Offset(size.width * 0.64f, size.height),
+        strokeWidth = 1.4f,
+      )
+    }
+
+    CardPattern.DIAGONAL -> {
+      // Subtle angled tonal sweep so brushed hairlines catch studio light
+      drawRect(
+        brush =
+          Brush.linearGradient(
+            0.0f to Color.Transparent,
+            0.42f to lineTint.copy(alpha = if (finish.darkInkOnCard) 0.045f else 0.055f),
+            0.68f to accentTint.copy(alpha = 0.11f),
+            1.0f to Color.Transparent,
+            start = Offset(0f, 0f),
+            end = Offset(size.width, size.height),
+          ),
+      )
+      val step = size.width / 14f
+      val lightAlpha = if (finish.darkInkOnCard) 0.10f else 0.085f
+      val shadowAlpha = if (finish.darkInkOnCard) 0.045f else 0.10f
+      val highlightBrush =
+        Brush.linearGradient(
+          0.0f to lineTint.copy(alpha = lightAlpha * 0.35f),
+          0.52f to lineTint.copy(alpha = lightAlpha * 1.25f),
+          0.78f to accentTint.copy(alpha = 0.11f),
+          1.0f to lineTint.copy(alpha = lightAlpha * 0.30f),
+          start = Offset(0f, 0f),
+          end = Offset(size.width, size.height),
+        )
+      val grooveBrush =
+        Brush.linearGradient(
+          0.0f to Color.Black.copy(alpha = shadowAlpha * 0.4f),
+          0.55f to Color.Black.copy(alpha = shadowAlpha),
+          1.0f to Color.Black.copy(alpha = shadowAlpha * 0.35f),
+          start = Offset(0f, 0f),
+          end = Offset(size.width, size.height),
+        )
+      for (i in -6..22) {
+        val x = i * step
+        drawLine(
+          brush = highlightBrush,
+          start = Offset(x, 0f),
+          end = Offset(x + size.height * 0.72f, size.height),
+          strokeWidth = 1.6f,
+        )
+        drawLine(
+          brush = grooveBrush,
+          start = Offset(x + 2.2f, 0f),
+          end = Offset(x + 2.2f + size.height * 0.72f, size.height),
+          strokeWidth = 1.0f,
+        )
+      }
+    }
+
+    CardPattern.PINSTRIPE -> {
+      // Soft vertical & horizontal anodized sheen peeking through milled ribs
+      drawRect(
+        brush =
+          Brush.horizontalGradient(
+            0.0f to Color.Transparent,
+            0.38f to lineTint.copy(alpha = 0.04f),
+            0.74f to accentTint.copy(alpha = 0.12f),
+            1.0f to Color.Transparent,
+          ),
+      )
+      val step = size.width / 22f
+      val ribLight = if (finish.darkInkOnCard) 0.10f else 0.09f
+      val ribShadow = if (finish.darkInkOnCard) 0.05f else 0.11f
+      val ribHighlightBrush =
+        Brush.verticalGradient(
+          0.0f to lineTint.copy(alpha = ribLight * 0.2f),
+          0.35f to lineTint.copy(alpha = ribLight * 1.15f),
+          0.65f to accentTint.copy(alpha = 0.12f),
+          1.0f to lineTint.copy(alpha = ribLight * 0.2f),
+        )
+      val ribShadowBrush =
+        Brush.verticalGradient(
+          0.0f to Color.Black.copy(alpha = ribShadow * 0.2f),
+          0.5f to Color.Black.copy(alpha = ribShadow),
+          1.0f to Color.Black.copy(alpha = ribShadow * 0.2f),
+        )
+      for (i in 0..22) {
+        val x = i * step
+        drawLine(
+          brush = ribHighlightBrush,
+          start = Offset(x, 0f),
+          end = Offset(x, size.height),
+          strokeWidth = 1.25f,
+        )
+        drawLine(
+          brush = ribShadowBrush,
+          start = Offset(x + 1.8f, 0f),
+          end = Offset(x + 1.8f, size.height),
+          strokeWidth = 0.9f,
+        )
+      }
+    }
+
+    CardPattern.WAVES -> {
+      // Soft atmospheric gradient wash behind sculpted contour ribbons
+      drawRect(
+        brush =
+          Brush.radialGradient(
+            colors = listOf(accentTint.copy(alpha = 0.18f), finish.secondaryColor.copy(alpha = 0.08f), Color.Transparent),
+            center = Offset(size.width * 0.72f, size.height * 0.44f),
+            radius = size.maxDimension * 0.72f,
+          ),
+      )
+      val waveStrokeAlpha = if (finish.darkInkOnCard) 0.22f else 0.26f
+      for (i in 0..6) {
+        val yShift = i * (size.height * 0.11f)
+        val crestAlpha = (waveStrokeAlpha - i * 0.022f).coerceAtLeast(0.08f)
+        val wave =
+          Path().apply {
+            moveTo(-size.width * 0.05f, size.height * 0.85f - yShift * 0.35f)
+            cubicTo(
+              size.width * 0.28f,
+              size.height * 0.35f + yShift * 0.45f,
+              size.width * 0.62f,
+              size.height * 0.98f - yShift * 0.55f,
+              size.width * 1.05f,
+              size.height * 0.18f + yShift * 0.35f,
+            )
+          }
+        drawPath(
+          path = wave,
+          brush =
+            Brush.linearGradient(
+              0.0f to lineTint.copy(alpha = 0.04f),
+              0.38f to accentTint.copy(alpha = crestAlpha),
+              0.76f to lineTint.copy(alpha = crestAlpha * 0.85f),
+              1.0f to Color.Transparent,
+              start = Offset(0f, size.height * 0.8f),
+              end = Offset(size.width, size.height * 0.2f),
+            ),
+          style = Stroke(width = 1.8f),
+        )
+      }
+    }
+
+    CardPattern.ORBIT -> {
+      val center = Offset(size.width * 0.86f, size.height * 0.16f)
+      drawRect(
+        brush =
+          Brush.radialGradient(
+            colors = listOf(accentTint.copy(alpha = 0.22f), finish.secondaryColor.copy(alpha = 0.10f), Color.Transparent),
+            center = center,
+            radius = size.maxDimension * 0.78f,
+          ),
+      )
+      val arcAlpha = if (finish.darkInkOnCard) 0.22f else 0.28f
+      val ringBrushBase =
+        Brush.linearGradient(
+          0.0f to accentTint.copy(alpha = arcAlpha),
+          0.52f to lineTint.copy(alpha = arcAlpha * 0.62f),
+          1.0f to Color.Transparent,
+          start = Offset(size.width, 0f),
+          end = Offset(size.width * 0.15f, size.height),
+        )
+      for (i in 1..6) {
+        val factor = (1f - i * 0.11f).coerceAtLeast(0.32f)
+        drawCircle(
+          brush =
+            if (i <= 3) ringBrushBase
+            else
+              Brush.linearGradient(
+                0.0f to accentTint.copy(alpha = arcAlpha * factor),
+                0.65f to lineTint.copy(alpha = arcAlpha * factor * 0.45f),
+                1.0f to Color.Transparent,
+                start = Offset(size.width, 0f),
+                end = Offset(size.width * 0.2f, size.height),
+              ),
+          radius = size.maxDimension * (0.14f + i * 0.11f),
+          center = center,
+          style = Stroke(width = if (i == 2 || i == 4) 1.8f else 1.1f),
+        )
+      }
+    }
+
+    CardPattern.CARBON -> {
+      // Deep corner vignette + subtle specular top-right catchlight across weave
+      drawRect(
+        brush =
+          Brush.linearGradient(
+            0.0f to Color.Black.copy(alpha = if (finish.darkInkOnCard) 0.04f else 0.14f),
+            0.55f to Color.Transparent,
+            1.0f to accentTint.copy(alpha = 0.14f),
+            start = Offset(0f, size.height),
+            end = Offset(size.width, 0f),
+          ),
+      )
+      val cell = size.width / 15f
+      val baseAlpha = if (finish.darkInkOnCard) 0.085f else 0.075f
+      val weaveBrush =
+        Brush.linearGradient(
+          0.0f to lineTint.copy(alpha = baseAlpha * 0.4f),
+          0.55f to lineTint.copy(alpha = baseAlpha * 1.2f),
+          1.0f to accentTint.copy(alpha = 0.12f),
+          start = Offset(0f, size.height),
+          end = Offset(size.width, 0f),
+        )
+      for (i in -8..20) {
+        val x = i * cell
+        drawLine(weaveBrush, Offset(x, 0f), Offset(x + size.height * 0.65f, size.height), strokeWidth = 1.1f)
+        drawLine(weaveBrush, Offset(x + size.height * 0.65f, 0f), Offset(x, size.height), strokeWidth = 1.1f)
+      }
+      // Subtle fading micro-glints along upper-right weave intersections
+      for (gx in 1..4) {
+        for (gy in 1..2) {
+          val dotAlpha = ((gx / 4f) * (if (gy == 1) 1f else 0.65f)) * 0.22f
+          drawCircle(
+            color = accentTint.copy(alpha = dotAlpha),
+            radius = 1.7f,
+            center = Offset(size.width * (0.58f + gx * 0.09f), size.height * (0.18f + gy * 0.22f)),
+          )
+        }
+      }
+    }
+
+    CardPattern.SLASH -> {
+      val slashTint =
+        if (finish == CardFinish.OBSIDIAN) Color(0xFFD7A86E)
+        else accentTint
+      // Soft atmospheric under-bloom trailing beneath the diagonal horizon
+      val underBloom =
+        Path().apply {
+          moveTo(0f, size.height * 0.88f)
+          lineTo(size.width, size.height * 0.56f)
+          lineTo(size.width, size.height)
+          lineTo(0f, size.height)
+          close()
+        }
+      drawPath(
+        path = underBloom,
+        brush =
+          Brush.linearGradient(
+            0.0f to slashTint.copy(alpha = 0.16f),
+            0.55f to finish.secondaryColor.copy(alpha = 0.12f),
+            1.0f to Color.Transparent,
+            start = Offset(size.width * 0.65f, size.height * 0.65f),
+            end = Offset(size.width * 0.25f, size.height),
+          ),
+      )
+      val ribbon =
+        Path().apply {
+          moveTo(0f, size.height * 0.88f)
+          lineTo(size.width, size.height * 0.56f)
+          lineTo(size.width, size.height * 0.66f)
+          lineTo(0f, size.height * 0.97f)
+          close()
+        }
+      drawPath(
+        path = ribbon,
+        brush =
+          Brush.linearGradient(
+            0.0f to Color.Transparent,
+            0.35f to slashTint.copy(alpha = if (finish.darkInkOnCard) 0.18f else 0.20f),
+            0.78f to lineTint.copy(alpha = if (finish.darkInkOnCard) 0.14f else 0.16f),
+            1.0f to slashTint.copy(alpha = if (finish.darkInkOnCard) 0.28f else 0.30f),
+            start = Offset(0f, size.height * 0.92f),
+            end = Offset(size.width, size.height * 0.58f),
+          ),
+      )
+      drawLine(
+        brush =
+          Brush.linearGradient(
+            0.0f to Color.Transparent,
+            0.32f to slashTint.copy(alpha = if (finish.darkInkOnCard) 0.44f else 0.38f),
+            1.0f to lineTint.copy(alpha = 0.34f),
+            start = Offset(0f, size.height * 0.88f),
+            end = Offset(size.width, size.height * 0.56f),
+          ),
+        start = Offset(0f, size.height * 0.88f),
+        end = Offset(size.width, size.height * 0.56f),
+        strokeWidth = 2.0f,
+      )
+      drawLine(
+        brush =
+          Brush.linearGradient(
+            0.0f to Color.Transparent,
+            0.45f to lineTint.copy(alpha = 0.18f),
+            1.0f to slashTint.copy(alpha = 0.20f),
+            start = Offset(0f, size.height * 0.97f),
+            end = Offset(size.width, size.height * 0.66f),
+          ),
+        start = Offset(0f, size.height * 0.97f),
+        end = Offset(size.width, size.height * 0.66f),
+        strokeWidth = 1.1f,
+      )
+    }
+  }
+}
+
+@Composable
+fun CardPatternThumbnail(
+  finish: CardFinish,
+  pattern: CardPattern,
+  modifier: Modifier = Modifier,
+) {
+  val shape = RoundedCornerShape(5.dp)
+  Box(
+    modifier =
+      modifier
+        .size(width = 28.dp, height = 18.dp)
+        .clip(shape)
+        .background(finish.baseColor)
+        .border(0.75.dp, Color.White.copy(alpha = 0.25f), shape),
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      drawFinishBaseGradient(finish)
+      drawCardPatternOverlay(finish, pattern)
+    }
+  }
+}
+
 @Composable
 fun CardFrontSurfaceCanvas(
   finish: CardFinish,
   modifier: Modifier = Modifier,
+  pattern: CardPattern = finish.defaultPattern,
   cornerRadius: Dp = 16.dp,
   receded: Boolean = false,
 ) {
@@ -146,206 +589,8 @@ fun CardFrontSurfaceCanvas(
         .background(finish.baseColor),
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
-      when (finish) {
-        CardFinish.COPPER -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFFE05724), Color(0xFFB83E4C), Color(0xFF283593)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-        }
-        CardFinish.NAVY_PRISM -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFF061224), Color(0xFF122C52), Color(0xFF07162C)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-          val facet1 =
-            Path().apply {
-              moveTo(size.width * 0.42f, 0f)
-              lineTo(size.width, size.height * 0.15f)
-              lineTo(size.width * 0.68f, size.height)
-              close()
-            }
-          drawPath(facet1, Color(0xFF4F89C9).copy(alpha = 0.12f))
-          val facet2 =
-            Path().apply {
-              moveTo(size.width * 0.12f, size.height)
-              lineTo(size.width * 0.58f, size.height * 0.28f)
-              lineTo(size.width * 0.96f, size.height)
-              close()
-            }
-          drawPath(facet2, Color(0xFF8AB9F1).copy(alpha = 0.08f))
-        }
-        CardFinish.SLATE -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFF1C1C1E), Color(0xFF2E3035), Color(0xFF18191B)),
-              ),
-          )
-          val step = size.width / 18f
-          for (i in -6..22) {
-            val x = i * step
-            drawLine(
-              color = Color.White.copy(alpha = 0.035f),
-              start = Offset(x, 0f),
-              end = Offset(x + size.height * 0.7f, size.height),
-              strokeWidth = 1.5f,
-            )
-          }
-        }
-        CardFinish.GOLD -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFFEBD395), Color(0xFFC8A156), Color(0xFF9E7730)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-          drawCircle(
-            brush =
-              Brush.radialGradient(
-                colors = listOf(Color(0xFFFFF1C7).copy(alpha = 0.28f), Color.Transparent),
-                center = Offset(size.width * 0.85f, size.height * 0.14f),
-                radius = size.maxDimension * 0.60f,
-              ),
-          )
-        }
-        CardFinish.EMERALD -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(finish.secondaryColor, finish.baseColor, Color(0xFF062119)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-          drawCircle(
-            brush =
-              Brush.radialGradient(
-                colors = listOf(finish.accentColor.copy(alpha = 0.20f), Color.Transparent),
-                center = Offset(size.width * 0.88f, size.height * 0.14f),
-                radius = size.maxDimension * 0.60f,
-              ),
-          )
-        }
-        CardFinish.COBALT -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFF1A58B2), Color(0xFF0C2E6B), Color(0xFF061B44)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-          drawCircle(
-            brush =
-              Brush.radialGradient(
-                colors = listOf(Color(0xFF76B4FF).copy(alpha = 0.24f), Color.Transparent),
-                center = Offset(size.width * 0.82f, size.height * 0.18f),
-                radius = size.maxDimension * 0.55f,
-              ),
-          )
-        }
-        CardFinish.BURGUNDY -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFF7A1D38), Color(0xFF4C0D20), Color(0xFF2B0611)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-          drawCircle(
-            brush =
-              Brush.radialGradient(
-                colors = listOf(Color(0xFFE07A96).copy(alpha = 0.18f), Color.Transparent),
-                center = Offset(size.width * 0.90f, size.height * 0.12f),
-                radius = size.maxDimension * 0.58f,
-              ),
-          )
-        }
-        CardFinish.CRIMSON -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFFC52B4A), Color(0xFF83132B), Color(0xFF480917)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-          drawCircle(
-            brush =
-              Brush.radialGradient(
-                colors = listOf(Color(0xFFFF8AA0).copy(alpha = 0.22f), Color.Transparent),
-                center = Offset(size.width * 0.86f, size.height * 0.16f),
-                radius = size.maxDimension * 0.58f,
-              ),
-          )
-        }
-        CardFinish.OBSIDIAN -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFF2B2826), Color(0xFF161515), Color(0xFF0C0C0D)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-          drawLine(
-            color = Color(0xFFD4A46A).copy(alpha = 0.22f),
-            start = Offset(0f, size.height * 0.86f),
-            end = Offset(size.width, size.height * 0.62f),
-            strokeWidth = 1.4f,
-          )
-        }
-        CardFinish.SANDSTONE -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFFF0EBE3), Color(0xFFDDD5C8), Color(0xFFC9BFAE)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-          val step = size.width / 26f
-          for (i in 0..26) {
-            val x = i * step
-            drawLine(
-              color = Color(0xFF5D5346).copy(alpha = 0.04f),
-              start = Offset(x, 0f),
-              end = Offset(x, size.height),
-              strokeWidth = 1f,
-            )
-          }
-        }
-        else -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(finish.secondaryColor, finish.baseColor),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-          drawCircle(
-            brush =
-              Brush.radialGradient(
-                colors = listOf(finish.accentColor.copy(alpha = 0.22f), Color.Transparent),
-                center = Offset(size.width * 0.90f, size.height * 0.14f),
-                radius = size.maxDimension * 0.62f,
-              ),
-          )
-        }
-      }
+      drawFinishBaseGradient(finish)
+      drawCardPatternOverlay(finish, pattern)
 
       // Specular metallic light sweep across card surface (.card-front::after)
       drawRect(
@@ -367,12 +612,24 @@ fun CardFrontSurfaceCanvas(
       }
     }
 
-    // Crisp 1dp metallic inner edge rim
+    // Machined top-left specular bevel fading softly into dark bottom-right edge
     Box(
       modifier =
         Modifier
           .fillMaxSize()
-          .border(1.dp, Color.White.copy(alpha = 0.16f), cardShape),
+          .border(
+            width = 1.dp,
+            brush =
+              Brush.linearGradient(
+                colors =
+                  listOf(
+                    Color.White.copy(alpha = if (finish.darkInkOnCard) 0.42f else 0.28f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color.Black.copy(alpha = 0.16f),
+                  ),
+              ),
+            shape = cardShape,
+          ),
     )
   }
 }
@@ -394,6 +651,7 @@ fun CardFrontFace(
   ) {
     CardFrontSurfaceCanvas(
       finish = finish,
+      pattern = card.pattern,
       cornerRadius = cornerRadius,
       receded = receded,
       modifier = Modifier.fillMaxSize(),
@@ -503,37 +761,17 @@ fun CardBrushedMetalSurface(
 
   Box(modifier = modifier.background(finish.baseColor)) {
     Canvas(modifier = Modifier.fillMaxSize()) {
-      when {
-        isSwiggyWarm -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFFFFB655), Color(0xFFF17732), Color(0xFFFF9859)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-        }
-        finish == CardFinish.NAVY_PRISM -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(Color(0xFF061224), Color(0xFF122C52), Color(0xFF07162C)),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-        }
-        else -> {
-          drawRect(
-            brush =
-              Brush.linearGradient(
-                colors = listOf(finish.secondaryColor, finish.baseColor),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-              ),
-          )
-        }
+      if (isSwiggyWarm) {
+        drawRect(
+          brush =
+            Brush.linearGradient(
+              colors = listOf(Color(0xFFFFB655), Color(0xFFF17732), Color(0xFFFF9859)),
+              start = Offset(0f, 0f),
+              end = Offset(size.width, size.height),
+            ),
+        )
+      } else {
+        drawFinishBaseGradient(finish)
       }
 
       when (backStyle) {
@@ -628,6 +866,7 @@ fun CardBackFace(
   modifier: Modifier = Modifier,
   backStyle: CardBackStyle = CardBackStyle.BRUSHED_METAL,
   showCardActions: Boolean = true,
+  onOpenBankAccount: () -> Unit = {},
 ) {
   val finish = card.finish
   val isSwiggyWarm = finish == CardFinish.COPPER
@@ -721,20 +960,51 @@ fun CardBackFace(
           )
 
           if (showCardActions) {
-            Box(
-              modifier =
-                Modifier
-                  .clip(RoundedCornerShape(8.dp))
-                  .clickable(onClick = onEdit)
-                  .padding(horizontal = 8.dp, vertical = 6.dp),
-              contentAlignment = Alignment.Center,
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Text(
-                text = "Edit",
-                color = ink.copy(alpha = 0.85f),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-              )
+              if (card.hasBankDetails) {
+                Row(
+                  modifier =
+                    Modifier
+                      .clip(CircleShape)
+                      .background(chipBg)
+                      .border(0.75.dp, chipBorder, CircleShape)
+                      .clickable(onClick = onOpenBankAccount)
+                      .padding(horizontal = 10.dp, vertical = 5.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                  Icon(
+                    imageVector = DeckIcons.Lock,
+                    contentDescription = "Unlock bank account details",
+                    tint = ink.copy(alpha = 0.88f),
+                    modifier = Modifier.size(11.dp),
+                  )
+                  Text(
+                    text = "Account",
+                    color = ink.copy(alpha = 0.92f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                  )
+                }
+              }
+              Box(
+                modifier =
+                  Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onEdit)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = "Edit",
+                  color = ink.copy(alpha = 0.85f),
+                  fontSize = 13.sp,
+                  fontWeight = FontWeight.Medium,
+                )
+              }
             }
           }
         }

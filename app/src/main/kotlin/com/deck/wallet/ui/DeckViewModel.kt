@@ -72,9 +72,28 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
       val savedCards =
         if (storedCards.isEmpty() && !demoPrefs.getBoolean("demo_seeded", false)) {
           val sample = DemoSampleDeck.cards()
-          demoPrefs.edit().putBoolean("demo_seeded", true).apply()
+          demoPrefs.edit()
+            .putBoolean("demo_seeded", true)
+            .putBoolean("demo_v5_bank_patterns_seeded", true)
+            .apply()
           vault.saveCards(sample)
           sample
+        } else if (!demoPrefs.getBoolean("demo_v5_bank_patterns_seeded", false) && storedCards.isNotEmpty()) {
+          val samplesById = DemoSampleDeck.cards().associateBy { it.id }
+          val enriched =
+            storedCards.map { card ->
+              val sample = samplesById[card.id] ?: return@map card
+              card.copy(
+                patternId = card.patternId ?: sample.patternId,
+                accountNumber = card.accountNumber.ifEmpty { sample.accountNumber },
+                ifscCode = card.ifscCode.ifEmpty { sample.ifscCode },
+              )
+            }
+          demoPrefs.edit().putBoolean("demo_v5_bank_patterns_seeded", true).apply()
+          if (enriched != storedCards) {
+            vault.saveCards(enriched)
+          }
+          enriched
         } else {
           storedCards
         }

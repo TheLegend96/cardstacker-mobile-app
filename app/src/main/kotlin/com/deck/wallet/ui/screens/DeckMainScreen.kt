@@ -163,14 +163,14 @@ fun DeckMainScreen(
   onCopyExpiry: (CardItem) -> Unit,
   onCopyCvv: (CardItem) -> Unit,
   onFloatPip: (CardItem) -> Unit,
-  onOpenAdd: (scanFirst: Boolean) -> Unit,
+  onOpenAdd: () -> Unit,
   onOpenEdit: (CardItem) -> Unit,
+  onOpenBankAccount: (CardItem) -> Unit = {},
   onToggleViewMode: () -> Unit,
   onOpenSettings: () -> Unit,
   onSaveFirstCard: (CardItem) -> Unit = {},
   onImportBackupCards: (List<CardItem>) -> Unit = {},
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
-  onLaunchOnboardingScanner: (((com.deck.wallet.model.ScannedCardDraft) -> Unit, () -> Unit) -> Unit)? = null,
   hiddenCardId: String? = null,
   stackCollapsed: Boolean = false,
   stackHidden: Boolean = false,
@@ -221,7 +221,6 @@ fun DeckMainScreen(
             onSaveFirstCard = onSaveFirstCard,
             onImportBackupCards = onImportBackupCards,
             onOpenSettings = onOpenSettings,
-            onLaunchFullScreenScanner = onLaunchOnboardingScanner,
           )
         }
       }
@@ -238,7 +237,7 @@ fun DeckMainScreen(
         isNumberRevealed = isNumberRevealed,
         copiedField = copiedField,
         onSelectFilter = onSelectFilter,
-        onAddCard = { onOpenAdd(false) },
+        onAddCard = { onOpenAdd() },
         onSelectCard = onSelectCard,
         onSelectCardAndFlip = onSelectCardAndFlip,
         onToggleFlip = onToggleFlip,
@@ -246,6 +245,7 @@ fun DeckMainScreen(
         onToggleReveal = onToggleReveal,
         onCopyNumber = { onCopyNumber(activeCard) },
         onEdit = { onOpenEdit(activeCard) },
+        onOpenBankAccount = { onOpenBankAccount(activeCard) },
         onOpenSettings = onOpenSettings,
         onFloatPip = { onFloatPip(activeCard) },
         hiddenCardId = hiddenCardId,
@@ -296,6 +296,7 @@ private fun CardStackStage(
   onToggleReveal: () -> Unit,
   onCopyNumber: () -> Unit,
   onEdit: () -> Unit,
+  onOpenBankAccount: () -> Unit = {},
   onOpenSettings: () -> Unit,
   onFloatPip: () -> Unit,
   hiddenCardId: String? = null,
@@ -1064,6 +1065,7 @@ private fun CardStackStage(
                   onToggleReveal = onToggleReveal,
                   onCopyNumber = onCopyNumber,
                   onEdit = onEdit,
+                  onOpenBankAccount = onOpenBankAccount,
                   modifier =
                     Modifier
                       .width(cardWidthDp.dp)

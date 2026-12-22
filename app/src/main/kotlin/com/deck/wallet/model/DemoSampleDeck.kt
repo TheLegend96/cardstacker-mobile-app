@@ -53,7 +53,10 @@ object DemoSampleDeck {
         expiry = "06/29",
         cvv = "234",
         finishId = CardFinish.BURGUNDY.id,
+        patternId = CardPattern.WAVES.id,
         note = "Salary account",
+        accountNumber = "100482917364",
+        ifscCode = "IDFB0020101",
       ),
       CardItem(
         id = "preview-emeralde",
@@ -66,6 +69,7 @@ object DemoSampleDeck {
         expiry = "09/29",
         cvv = "641",
         finishId = CardFinish.EMERALD.id,
+        patternId = CardPattern.WAVES.id,
         note = "Primary bills",
       ),
       CardItem(
@@ -79,6 +83,7 @@ object DemoSampleDeck {
         expiry = "02/28",
         cvv = "519",
         finishId = CardFinish.VIOLET_INK.id,
+        patternId = CardPattern.PRISM.id,
         note = "Online 5% back",
       ),
       CardItem(
@@ -92,6 +97,9 @@ object DemoSampleDeck {
         expiry = "12/28",
         cvv = "387",
         finishId = CardFinish.COBALT.id,
+        patternId = CardPattern.DIAGONAL.id,
+        accountNumber = "041890200039175",
+        ifscCode = "YESB0000418",
       ),
       CardItem(
         id = "preview-federal",
@@ -104,7 +112,10 @@ object DemoSampleDeck {
         expiry = "05/29",
         cvv = "814",
         finishId = CardFinish.SANDSTONE.id,
+        patternId = CardPattern.PINSTRIPE.id,
         note = "UPI & ATM",
+        accountNumber = "14020100289341",
+        ifscCode = "FDRL0001402",
       ),
     )
 }

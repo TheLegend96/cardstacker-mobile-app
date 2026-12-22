@@ -123,7 +123,68 @@ enum class CardFinish(
     darkInkOnCard = true,
     goldChip = false,
   ),
+  ROSE_QUARTZ(
+    id = "rose",
+    label = "Rose Titanium",
+    baseColor = Color(0xFFB57C73),
+    secondaryColor = Color(0xFFE5BFB6),
+    accentColor = Color(0xFF6B3E37),
+    darkInkOnCard = true,
+    goldChip = true,
+  ),
+  ARCTIC_ICE(
+    id = "arctic",
+    label = "Glacier Silver",
+    baseColor = Color(0xFFB9C9DA),
+    secondaryColor = Color(0xFFE5EEF6),
+    accentColor = Color(0xFF536B84),
+    darkInkOnCard = true,
+    goldChip = false,
+  ),
+  MIDNIGHT_CARBON(
+    id = "carbon",
+    label = "Carbon Bronze",
+    baseColor = Color(0xFF0E0F12),
+    secondaryColor = Color(0xFF1F1B18),
+    accentColor = Color(0xFFD7A86E),
+    goldChip = true,
+  ),
+  FOREST_BRONZE(
+    id = "jade",
+    label = "British Racing",
+    baseColor = Color(0xFF12231B),
+    secondaryColor = Color(0xFF233F31),
+    accentColor = Color(0xFFB5C99A),
+    goldChip = true,
+  ),
 }
+
+enum class CardPattern(
+  val id: String,
+  val label: String,
+) {
+  SMOOTH("smooth", "Smooth"),
+  PRISM("prism", "Prism"),
+  DIAGONAL("diagonal", "Brushed"),
+  PINSTRIPE("pinstripe", "Fluted"),
+  WAVES("waves", "Contour"),
+  ORBIT("orbit", "Orbit"),
+  CARBON("carbon", "Carbon"),
+  SLASH("slash", "Horizon"),
+}
+
+val CardFinish.defaultPattern: CardPattern
+  get() =
+    when (this) {
+      CardFinish.NAVY_PRISM -> CardPattern.PRISM
+      CardFinish.SLATE -> CardPattern.DIAGONAL
+      CardFinish.SANDSTONE -> CardPattern.PINSTRIPE
+      CardFinish.OBSIDIAN -> CardPattern.SLASH
+      CardFinish.MIDNIGHT_CARBON -> CardPattern.CARBON
+      CardFinish.ARCTIC_ICE -> CardPattern.ORBIT
+      CardFinish.ROSE_QUARTZ, CardFinish.FOREST_BRONZE -> CardPattern.WAVES
+      else -> CardPattern.SMOOTH
+    }
 
 enum class DeckFilter(val label: String) {
   ALL("All"),
@@ -154,12 +215,21 @@ data class CardItem(
   val expiry: String = "",
   val cvv: String = "",
   val finishId: String = CardFinish.OBSIDIAN.id,
+  val patternId: String? = null,
   val note: String = "",
+  val accountNumber: String = "",
+  val ifscCode: String = "",
   val pinned: Boolean = false,
   val updatedAt: Long = 0L,
 ) {
   val finish: CardFinish
     get() = CardFinish.entries.firstOrNull { it.id == finishId } ?: CardFinish.OBSIDIAN
+
+  val pattern: CardPattern
+    get() = CardPattern.entries.firstOrNull { it.id == patternId } ?: finish.defaultPattern
+
+  val hasBankDetails: Boolean
+    get() = kind == CardKind.DEBIT && (accountNumber.isNotBlank() || ifscCode.isNotBlank())
 
   val digitsOnly: String
     get() = number.filter(Char::isDigit)
@@ -264,6 +334,21 @@ object CardFormatter {
   fun isValidExpiry(expiry: String): Boolean {
     if (expiry.isBlank()) return true
     return Regex("""^(0[1-9]|1[0-2])/\d{2}$""").matches(expiry)
+  }
+
+  fun cleanAccountDigits(raw: String): String = raw.filter(Char::isDigit).take(18)
+
+  fun formatAccountNumber(rawDigits: String): String {
+    val digits = rawDigits.filter(Char::isDigit)
+    if (digits.isEmpty()) return ""
+    return digits.chunked(4).joinToString(" ")
+  }
+
+  fun cleanIfsc(raw: String): String = raw.uppercase().filter { it.isLetterOrDigit() }.take(11)
+
+  fun isValidIfsc(ifsc: String): Boolean {
+    if (ifsc.isBlank()) return true
+    return Regex("""^[A-Z]{4}0[A-Z0-9]{6}$""").matches(ifsc.trim().uppercase())
   }
 
   /**

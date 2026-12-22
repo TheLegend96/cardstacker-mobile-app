@@ -99,13 +99,10 @@ import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
-import com.deck.wallet.model.ScannedCardDraft
-import com.deck.wallet.ui.components.CardScanCapturePanel
 import com.deck.wallet.ui.components.CarrierSelectorRow
 import com.deck.wallet.ui.components.BestForPickerRow
 import com.deck.wallet.ui.components.CleanRowInput
 import com.deck.wallet.ui.components.EmvChip
-import com.deck.wallet.ui.components.FinishSwatchDot
 import com.deck.wallet.ui.components.FinishSwatchRail
 import com.deck.wallet.ui.components.FlippableCard
 import com.deck.wallet.ui.components.SheetDivider
@@ -123,11 +120,6 @@ enum class OnboardingStep {
   CAPTURE_METHOD,
   CARD_IDENTITY,
   CARD_NUMBERS,
-}
-
-private enum class CaptureSubMode {
-  MENU,
-  SCAN,
 }
 
 private data class StorySlide(
@@ -163,7 +155,6 @@ fun OnboardingExperience(
   onImportBackupCards: (List<CardItem>) -> Unit,
   onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
-  onLaunchFullScreenScanner: (((ScannedCardDraft) -> Unit, () -> Unit) -> Unit)? = null,
   initialStep: OnboardingStep =
     if (hasCompletedOnboardingBefore) OnboardingStep.CAPTURE_METHOD else OnboardingStep.WELCOME,
   initialSlideIndex: Int = 0,
@@ -173,8 +164,6 @@ fun OnboardingExperience(
   val scope = rememberCoroutineScope()
 
   var currentStep by remember { mutableStateOf(initialStep) }
-  var captureSubMode by remember { mutableStateOf(CaptureSubMode.MENU) }
-  var cameFromCapture by remember { mutableStateOf(false) }
   var isDealingCelebration by remember { mutableStateOf(false) }
 
   // First-card builder state
@@ -213,11 +202,7 @@ fun OnboardingExperience(
     else chosenNetwork
   val selectedFinish = CardFinish.entries.firstOrNull { it.id == finishId } ?: CardFinish.NAVY_PRISM
 
-  val effectivePreviewName =
-    nickname.ifBlank {
-      if (cameFromCapture && activeNetwork != CardNetwork.OTHER) "${activeNetwork.label} ${kind.label}"
-      else "My card"
-    }
+  val effectivePreviewName = nickname.ifBlank { "My card" }
 
   val craftPreviewCard =
     CardItem(
@@ -235,36 +220,9 @@ fun OnboardingExperience(
       pinned = pinned,
     )
 
-  fun applyCapturedDraft(draft: ScannedCardDraft) {
-    val cleanNumber = draft.number.filter(Char::isDigit).take(16)
-    if (cleanNumber.isNotEmpty()) {
-      rawDigits = cleanNumber
-      if (!networkManuallyChosen) {
-        val detected = CardFormatter.detectNetwork(cleanNumber)
-        if (detected != CardNetwork.OTHER) chosenNetwork = detected
-      }
-    }
-    val cleanExpiry = draft.expiry.filter(Char::isDigit).take(4)
-    if (cleanExpiry.isNotEmpty()) expiryDigits = cleanExpiry
-    val cleanCvv = draft.cvv.filter(Char::isDigit).take(4)
-    if (cleanCvv.isNotEmpty()) cvv = cleanCvv
-    if (draft.finishId != null) finishId = draft.finishId
-
-    cameFromCapture = true
-    captureSubMode = CaptureSubMode.MENU
-    stepError = null
-    cardFlipped = false
-    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-    currentStep = OnboardingStep.CARD_IDENTITY
-  }
-
   fun navigateBack(): Boolean {
     stepError = null
     if (isDealingCelebration) return true
-    if (currentStep == OnboardingStep.CAPTURE_METHOD && captureSubMode != CaptureSubMode.MENU) {
-      captureSubMode = CaptureSubMode.MENU
-      return true
-    }
     return when (currentStep) {
       OnboardingStep.WELCOME -> false
       OnboardingStep.CAPTURE_METHOD -> {
@@ -363,12 +321,8 @@ fun OnboardingExperience(
 
       OnboardingTopBar(
         step = currentStep,
-        captureSubMode = captureSubMode,
         onBack = { navigateBack() },
-        onSkipToAdd = {
-          captureSubMode = CaptureSubMode.MENU
-          currentStep = OnboardingStep.CAPTURE_METHOD
-        },
+        onSkipToAdd = { currentStep = OnboardingStep.CAPTURE_METHOD },
         onOpenSettings = onOpenSettings,
       )
 
@@ -388,7 +342,6 @@ fun OnboardingExperience(
               initialSlideIndex = initialSlideIndex,
               onGetStarted = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                captureSubMode = CaptureSubMode.MENU
                 currentStep = OnboardingStep.CAPTURE_METHOD
               },
               onRestoreBackup = {
@@ -400,29 +353,11 @@ fun OnboardingExperience(
 
           OnboardingStep.CAPTURE_METHOD ->
             CaptureMethodStage(
-              subMode = captureSubMode,
-              onSelectSubMode = { next ->
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                if (next == CaptureSubMode.SCAN && onLaunchFullScreenScanner != null) {
-                  onLaunchFullScreenScanner(
-                    { draft -> applyCapturedDraft(draft) },
-                    {
-                      cameFromCapture = false
-                      stepError = null
-                      currentStep = OnboardingStep.CARD_IDENTITY
-                    },
-                  )
-                } else {
-                  captureSubMode = next
-                }
-              },
               onSelectManual = {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                cameFromCapture = false
                 stepError = null
                 currentStep = OnboardingStep.CARD_IDENTITY
               },
-              onDraftCaptured = { draft -> applyCapturedDraft(draft) },
               onRestoreBackup = {
                 backupError = null
                 importLauncher.launch(arrayOf("*/*"))
@@ -433,7 +368,6 @@ fun OnboardingExperience(
             CardIdentityStage(
               previewCard = craftPreviewCard,
               selectedFinish = selectedFinish,
-              cameFromCapture = cameFromCapture,
               kind = kind,
               activeNetwork = activeNetwork,
               nickname = nickname,
@@ -461,12 +395,7 @@ fun OnboardingExperience(
                 stepError = null
               },
               onContinue = {
-                val cleanName =
-                  nickname.trim().ifBlank {
-                    if (cameFromCapture && activeNetwork != CardNetwork.OTHER) {
-                      "${activeNetwork.label} ${kind.label}".also { nickname = it }
-                    } else ""
-                  }
+                val cleanName = nickname.trim()
                 when {
                   cleanName.isEmpty() -> stepError = "Enter a card name."
                   else -> {
@@ -668,7 +597,6 @@ fun OnboardingExperience(
 @Composable
 private fun OnboardingTopBar(
   step: OnboardingStep,
-  captureSubMode: CaptureSubMode,
   onBack: () -> Unit,
   onSkipToAdd: () -> Unit,
   onOpenSettings: () -> Unit,
@@ -776,7 +704,7 @@ private fun OnboardingTopBar(
       }
     }
 
-    if (step == OnboardingStep.CAPTURE_METHOD && captureSubMode == CaptureSubMode.MENU) {
+    if (step == OnboardingStep.CAPTURE_METHOD) {
       Box(
         modifier =
           Modifier
@@ -1284,91 +1212,43 @@ private fun OnboardingVaultIllustration() {
 
 @Composable
 private fun CaptureMethodStage(
-  subMode: CaptureSubMode,
-  onSelectSubMode: (CaptureSubMode) -> Unit,
   onSelectManual: () -> Unit,
-  onDraftCaptured: (ScannedCardDraft) -> Unit,
   onRestoreBackup: () -> Unit,
 ) {
-  AnimatedContent(
-    targetState = subMode,
-    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
-    label = "onboarding_capture_submode",
-  ) { mode ->
-    when (mode) {
-      CaptureSubMode.MENU ->
-        Column(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-          Spacer(Modifier.height(14.dp))
-          Text(
-            text = "Add your first card",
-            fontSize = 30.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = (-0.4).sp,
-            color = Color(0xFF141416),
-            modifier = Modifier.fillMaxWidth(),
-          )
+  Column(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(14.dp),
+  ) {
+    Spacer(Modifier.height(14.dp))
+    Text(
+      text = "Add your first card",
+      fontSize = 30.sp,
+      fontWeight = FontWeight.SemiBold,
+      letterSpacing = (-0.4).sp,
+      color = Color(0xFF141416),
+      modifier = Modifier.fillMaxWidth(),
+    )
 
-          Spacer(Modifier.height(6.dp))
+    Spacer(Modifier.height(6.dp))
 
-          CaptureMethodTile(
-            icon = DeckIcons.Edit,
-            title = "Enter manually",
-            badgeText = null,
-            primaryHighlight = true,
-            onClick = onSelectManual,
-          )
+    CaptureMethodTile(
+      icon = DeckIcons.Edit,
+      title = "Enter manually",
+      badgeText = null,
+      primaryHighlight = true,
+      onClick = onSelectManual,
+    )
 
-          CaptureMethodTile(
-            icon = DeckIcons.Camera,
-            title = "Scan card",
-            badgeText = null,
-            primaryHighlight = false,
-            onClick = { onSelectSubMode(CaptureSubMode.SCAN) },
-          )
+    Spacer(Modifier.height(8.dp))
 
-          Spacer(Modifier.height(8.dp))
-
-          TextButton(onClick = onRestoreBackup) {
-            Text(
-              text = "Restore .deck backup",
-              color = Color(0xFF545458),
-              fontSize = 13.sp,
-              fontWeight = FontWeight.Medium,
-            )
-          }
-        }
-
-      CaptureSubMode.SCAN ->
-        Column(
-          modifier = Modifier.fillMaxWidth(),
-          verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          Text(
-            text = "Scan card",
-            fontSize = 26.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF141416),
-          )
-          Box(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color.White)
-                .border(1.dp, Color(0x10000000), RoundedCornerShape(24.dp))
-                .padding(16.dp),
-          ) {
-            CardScanCapturePanel(
-              onDraftCaptured = onDraftCaptured,
-              onSwitchToManual = onSelectManual,
-              manualLabel = "Enter manually",
-            )
-          }
-        }
+    TextButton(onClick = onRestoreBackup) {
+      Text(
+        text = "Restore .deck backup",
+        color = Color(0xFF545458),
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+      )
     }
   }
 }
@@ -1458,7 +1338,6 @@ private fun CaptureMethodTile(
 private fun CardIdentityStage(
   previewCard: CardItem,
   selectedFinish: CardFinish,
-  cameFromCapture: Boolean,
   kind: CardKind,
   activeNetwork: CardNetwork,
   nickname: String,
@@ -1479,34 +1358,13 @@ private fun CardIdentityStage(
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     Text(
-      text = if (cameFromCapture) "Confirm finish" else "Make it yours",
+      text = "Make it yours",
       fontSize = 28.sp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = (-0.4).sp,
       color = Color(0xFF141416),
       modifier = Modifier.fillMaxWidth(),
     )
-
-    if (cameFromCapture) {
-      Row(
-        modifier =
-          Modifier
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.9f))
-            .border(1.dp, Color(0x12000000), CircleShape)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-      ) {
-        FinishSwatchDot(finish = selectedFinish, sizeDp = 12)
-        Text(
-          text = "16 digits captured · ${selectedFinish.label}",
-          color = Color(0xFF171718),
-          fontSize = 12.sp,
-          fontWeight = FontWeight.Medium,
-        )
-      }
-    }
 
     FlippableCard(
       card = previewCard,

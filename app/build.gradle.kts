@@ -11,8 +11,8 @@ android {
     applicationId = "com.deck.wallet.demo"
     minSdk = 28
     targetSdk = 36
-    versionCode = 34
-    versionName = "0.2.23-demo.4"
+    versionCode = 35
+    versionName = "0.2.23-demo.5"
   }
 
   buildTypes {
@@ -72,12 +72,6 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
 
   implementation(libs.kotlinx.serialization.json)
-  implementation(libs.mlkit.text.recognition)
-  implementation(libs.androidx.camera.core)
-  implementation(libs.androidx.camera.camera2)
-  implementation(libs.androidx.camera.lifecycle)
-  implementation(libs.androidx.camera.view)
-  implementation(libs.androidx.exifinterface)
 
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)

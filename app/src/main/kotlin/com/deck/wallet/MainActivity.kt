@@ -26,12 +26,9 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
-import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.DeckFilter
-import com.deck.wallet.model.ScannedCardDraft
 import com.deck.wallet.pip.PipController
 import com.deck.wallet.security.BiometricHelper
 import com.deck.wallet.shortcuts.DeckIntents
@@ -39,8 +36,8 @@ import com.deck.wallet.ui.DeckViewModel
 import com.deck.wallet.ui.components.CardAddedCelebrationOverlay
 import com.deck.wallet.ui.components.CardBurnDisintegrationOverlay
 import com.deck.wallet.ui.screens.AddEditCardSheet
+import com.deck.wallet.ui.screens.BankAccountDetailsSheet
 import com.deck.wallet.ui.screens.DeckMainScreen
-import com.deck.wallet.ui.screens.FullFrameCardScannerScreen
 import com.deck.wallet.ui.screens.PipReadingOverlay
 import com.deck.wallet.ui.screens.SettingsSheet
 import com.deck.wallet.ui.theme.DeckHaptics
@@ -51,21 +48,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private sealed interface ActiveSheet {
-  data class Add(
-    val scanFirst: Boolean,
-    val initialDraft: ScannedCardDraft? = null,
-  ) : ActiveSheet
+  data object Add : ActiveSheet
   data class Edit(val card: CardItem) : ActiveSheet
   data object Settings : ActiveSheet
-}
-
-private sealed interface ScanTarget {
-  data object Add : ScanTarget
-  data class Edit(val card: CardItem) : ScanTarget
-  data class Onboarding(
-    val onCaptured: (ScannedCardDraft) -> Unit,
-    val onManual: () -> Unit,
-  ) : ScanTarget
 }
 
 private data class CardAddedTransition(
@@ -75,12 +60,13 @@ private data class CardAddedTransition(
 
 private sealed interface PendingShortcutAction {
   data class OpenPip(val cardId: String?) : PendingShortcutAction
-  data object OpenScan : PendingShortcutAction
+  data object OpenAdd : PendingShortcutAction
 }
 
 class MainActivity : FragmentActivity() {
   private val viewModel: DeckViewModel by viewModels()
   private var isInPipMode by mutableStateOf(false)
+  private var unlockedBankCard by mutableStateOf<CardItem?>(null)
   private var activeCardBounds: Rect? = null
   private var pendingShortcut by mutableStateOf<PendingShortcutAction?>(null)
   private var clipboardWipeJob: Job? = null
@@ -94,7 +80,6 @@ class MainActivity : FragmentActivity() {
     setContent {
       val state by viewModel.uiState.collectAsStateWithLifecycle()
       var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
-      var scanTarget by remember { mutableStateOf<ScanTarget?>(null) }
       var celebratingCard by remember { mutableStateOf<CardAddedTransition?>(null) }
       var burningCard by remember { mutableStateOf<CardAddedTransition?>(null) }
       var hiddenCardId by remember { mutableStateOf<String?>(null) }
@@ -104,7 +89,6 @@ class MainActivity : FragmentActivity() {
       val activeCard = state.activeCard
       val autoEnterPip =
         !state.isLocked &&
-          scanTarget == null &&
           activeSheet == null &&
           celebratingCard == null &&
           burningCard == null &&
@@ -118,8 +102,8 @@ class MainActivity : FragmentActivity() {
       }
 
       // Keep FLAG_SECURE & Android 13+ Recents switcher screenshot policy synchronized
-      LaunchedEffect(state.settings.blockScreenshots, state.isLocked) {
-        val secure = state.settings.blockScreenshots || state.isLocked
+      LaunchedEffect(state.settings.blockScreenshots, state.isLocked, unlockedBankCard) {
+        val secure = state.settings.blockScreenshots || state.isLocked || unlockedBankCard != null
         if (secure) {
           window.setFlags(
             WindowManager.LayoutParams.FLAG_SECURE,
@@ -146,8 +130,8 @@ class MainActivity : FragmentActivity() {
         if (state.isLocked || !state.isLoaded) return@LaunchedEffect
         pendingShortcut = null
         when (action) {
-          is PendingShortcutAction.OpenScan -> {
-            scanTarget = ScanTarget.Add
+          is PendingShortcutAction.OpenAdd -> {
+            activeSheet = ActiveSheet.Add
           }
           is PendingShortcutAction.OpenPip -> {
             val targetCard =
@@ -311,16 +295,14 @@ class MainActivity : FragmentActivity() {
                 ).show()
               }
             },
-            onOpenAdd = { _ -> activeSheet = ActiveSheet.Add(scanFirst = false, initialDraft = null) },
+            onOpenAdd = { activeSheet = ActiveSheet.Add },
             onOpenEdit = { card -> activeSheet = ActiveSheet.Edit(card) },
+            onOpenBankAccount = { card -> requestBankAccountUnlock(card) },
             onToggleViewMode = viewModel::toggleViewMode,
             onOpenSettings = { activeSheet = ActiveSheet.Settings },
             onSaveFirstCard = viewModel::saveCard,
             onImportBackupCards = viewModel::importCards,
             onActiveCardBoundsChanged = { rect -> activeCardBounds = rect },
-            onLaunchOnboardingScanner = { onCaptured, onManual ->
-              scanTarget = ScanTarget.Onboarding(onCaptured = onCaptured, onManual = onManual)
-            },
             hiddenCardId = hiddenCardId,
             stackCollapsed = stackCollapsed,
             stackHidden = stackHidden,
@@ -332,12 +314,6 @@ class MainActivity : FragmentActivity() {
               AddEditCardSheet(
                 existingCard = null,
                 defaultKind = if (state.filter == DeckFilter.DEBIT) CardKind.DEBIT else CardKind.CREDIT,
-                startInScanMode = false,
-                initialDraft = sheet.initialDraft,
-                onLaunchScanner = {
-                  activeSheet = null
-                  scanTarget = ScanTarget.Add
-                },
                 onDismiss = { activeSheet = null },
                 onSave = { card ->
                   viewModel.saveCard(card)
@@ -356,11 +332,6 @@ class MainActivity : FragmentActivity() {
               AddEditCardSheet(
                 existingCard = sheet.card,
                 defaultKind = sheet.card.kind,
-                startInScanMode = false,
-                onLaunchScanner = {
-                  activeSheet = null
-                  scanTarget = ScanTarget.Edit(sheet.card)
-                },
                 onDismiss = { activeSheet = null },
                 onSave = { card ->
                   viewModel.saveCard(card)
@@ -386,6 +357,22 @@ class MainActivity : FragmentActivity() {
                 onDismiss = { activeSheet = null },
               )
             null -> Unit
+          }
+
+          unlockedBankCard?.let { bankCard ->
+            BankAccountDetailsSheet(
+              card = bankCard,
+              onCopyAccount = { value ->
+                copySensitive(value, "Account number", autoClear = state.settings.autoClearClipboard)
+              },
+              onCopyIfsc = { value ->
+                copySensitive(value, "IFSC code", autoClear = state.settings.autoClearClipboard)
+              },
+              onCopyBoth = { value ->
+                copySensitive(value, "Bank account details", autoClear = state.settings.autoClearClipboard)
+              },
+              onDismiss = { unlockedBankCard = null },
+            )
           }
 
           celebratingCard?.let { transition ->
@@ -419,50 +406,6 @@ class MainActivity : FragmentActivity() {
                 burningCard = null
                 stackHidden = false
                 stackCollapsed = false
-              },
-            )
-          }
-
-          scanTarget?.let { target ->
-            FullFrameCardScannerScreen(
-              onCaptured = { draft ->
-                scanTarget = null
-                when (target) {
-                  is ScanTarget.Add ->
-                    activeSheet = ActiveSheet.Add(scanFirst = false, initialDraft = draft)
-                  is ScanTarget.Edit -> {
-                    val editTarget = target.card
-                    val digits = draft.number.filter(Char::isDigit).take(16)
-                    val detected =
-                      if (digits.length >= 4) CardFormatter.detectNetwork(digits)
-                      else CardNetwork.OTHER
-                    activeSheet =
-                      ActiveSheet.Edit(
-                        editTarget.copy(
-                          number = digits.ifEmpty { editTarget.number },
-                          expiry = draft.expiry.ifEmpty { editTarget.expiry },
-                          cvv = draft.cvv.ifEmpty { editTarget.cvv },
-                          network = detected.takeIf { it != CardNetwork.OTHER } ?: editTarget.network,
-                        ),
-                      )
-                  }
-                  is ScanTarget.Onboarding -> target.onCaptured(draft)
-                }
-              },
-              onManualEntry = {
-                scanTarget = null
-                when (target) {
-                  is ScanTarget.Add ->
-                    activeSheet = ActiveSheet.Add(scanFirst = false, initialDraft = null)
-                  is ScanTarget.Edit -> activeSheet = ActiveSheet.Edit(target.card)
-                  is ScanTarget.Onboarding -> target.onManual()
-                }
-              },
-              onDismiss = {
-                scanTarget = null
-                if (target is ScanTarget.Edit) {
-                  activeSheet = ActiveSheet.Edit(target.card)
-                }
               },
             )
           }
@@ -531,9 +474,27 @@ class MainActivity : FragmentActivity() {
     when (intent?.action) {
       DeckIntents.ACTION_OPEN_PIP ->
         PendingShortcutAction.OpenPip(intent.getStringExtra(DeckIntents.EXTRA_CARD_ID))
-      DeckIntents.ACTION_OPEN_SCAN -> PendingShortcutAction.OpenScan
+      DeckIntents.ACTION_OPEN_ADD -> PendingShortcutAction.OpenAdd
       else -> null
     }
+
+  override fun onStop() {
+    super.onStop()
+    unlockedBankCard = null
+  }
+
+  private fun requestBankAccountUnlock(card: CardItem) {
+    if (!card.hasBankDetails) return
+    BiometricHelper.promptUnlock(
+      activity = this,
+      title = "Verify to view account",
+      subtitle = "Confirm fingerprint or device lock to view Account no. & IFSC",
+      onSuccess = { unlockedBankCard = card },
+      onFailure = { message ->
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+      },
+    )
+  }
 
   private fun triggerUnlock() {
     BiometricHelper.promptUnlock(

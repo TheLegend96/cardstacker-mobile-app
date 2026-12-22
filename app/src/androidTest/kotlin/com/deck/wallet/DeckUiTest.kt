@@ -1,13 +1,6 @@
 package com.deck.wallet
 
-import android.Manifest
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.compose.runtime.getValue
-import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -27,15 +20,12 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.DeckFilter
-import com.deck.wallet.ocr.CardOcrHelper
 import com.deck.wallet.ui.screens.AddEditCardContent
 import com.deck.wallet.ui.screens.DeckMainScreen
 import com.deck.wallet.ui.screens.DeckPreviewFixtures
 import com.deck.wallet.ui.screens.OnboardingExperience
 import com.deck.wallet.ui.screens.OnboardingIntroPreview
 import com.deck.wallet.ui.screens.PipWindowPreview
-import com.deck.wallet.ui.screens.ScanCardFormPreview
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,7 +67,6 @@ class DeckUiTest {
     // Story -> Step 1
     composeTestRule.onNodeWithText("Skip").performClick()
     composeTestRule.onNodeWithText("Add your first card").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Scan card").assertIsDisplayed()
     composeTestRule.onNodeWithText("Enter manually").performClick()
 
     // Step 2: Style & Identity
@@ -131,7 +120,6 @@ class DeckUiTest {
       AddEditCardContent(
         existingCard = null,
         defaultKind = CardKind.CREDIT,
-        startInScanMode = false,
         onDismiss = {},
         onSave = { savedCard = it },
       )
@@ -182,7 +170,6 @@ class DeckUiTest {
       AddEditCardContent(
         existingCard = null,
         defaultKind = CardKind.CREDIT,
-        startInScanMode = false,
         onDismiss = {},
         onSave = { savedCard = it },
       )
@@ -204,21 +191,6 @@ class DeckUiTest {
     assertTrue(decrypted.isSuccess)
     assertEquals("Coral RuPay", decrypted.getOrThrow().first().nickname)
     assertTrue(com.deck.wallet.data.DeckBackupHelper.decryptBackup(encrypted, "wrong").isFailure)
-  }
-
-  @Test
-  fun scanPanel_showsCleanLayoutWithoutClutterOrNfc() {
-    InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(
-      InstrumentationRegistry.getInstrumentation().targetContext.packageName,
-      Manifest.permission.CAMERA,
-    )
-    composeTestRule.setContent { ScanCardFormPreview() }
-
-    composeTestRule.onNodeWithContentDescription("Choose photo").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Enter manually").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Hold card steady inside the frame — or tap an NFC card / photo.").assertDoesNotExist()
-    composeTestRule.onNodeWithText("Align card inside the frame").assertDoesNotExist()
-    composeTestRule.onNodeWithText("Tap NFC").assertDoesNotExist()
   }
 
   @Test
@@ -290,50 +262,5 @@ class DeckUiTest {
     composeTestRule.waitForIdle()
 
     assertTrue("Stationary tap on active card should flip it open", isFlipped)
-  }
-
-  @Test
-  fun cardOcrHelper_recognizesRenderedCardDigitsOffline() {
-    val bmp = Bitmap.createBitmap(1000, 620, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bmp)
-    canvas.drawColor(Color.parseColor("#182030"))
-    val paint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 54f
-        typeface = Typeface.MONOSPACE
-      }
-    canvas.drawText("4111 1111 1111 1111", 90f, 300f, paint)
-    paint.textSize = 36f
-    canvas.drawText("VALID THRU 10/27", 90f, 400f, paint)
-    canvas.drawText("PRUTHVIRAJ MANE", 90f, 500f, paint)
-
-    val result = runBlocking { CardOcrHelper.recognizeFromBitmap(bmp) }
-    bmp.recycle()
-
-    assertTrue("Expected OCR success but got: ${result.exceptionOrNull()}", result.isSuccess)
-    val draft = result.getOrThrow()
-    assertEquals("4111111111111111", draft.number)
-    assertEquals("", draft.expiry)
-
-    // Vertical 4x4 metallic low-contrast embossed card test
-    val verticalBmp = Bitmap.createBitmap(620, 1000, Bitmap.Config.ARGB_8888)
-    val vCanvas = Canvas(verticalBmp)
-    vCanvas.drawColor(Color.parseColor("#0D1C36"))
-    val silverPaint =
-      Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#B8C4D4")
-        textSize = 48f
-        typeface = Typeface.MONOSPACE
-      }
-    vCanvas.drawText("4532", 80f, 480f, silverPaint)
-    vCanvas.drawText("8910", 80f, 540f, silverPaint)
-    vCanvas.drawText("4421", 80f, 600f, silverPaint)
-    vCanvas.drawText("6993", 80f, 660f, silverPaint)
-
-    val verticalRes = runBlocking { CardOcrHelper.recognizeFromBitmap(verticalBmp) }
-    verticalBmp.recycle()
-    assertTrue("Expected vertical 4x4 OCR success", verticalRes.isSuccess)
-    assertEquals("4532891044216993", verticalRes.getOrThrow().number)
   }
 }
