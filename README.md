@@ -4,10 +4,27 @@
 
 Keep every credit card, debit card, and linked bank account one swipe away — and float the exact digits, expiry, and CVV over any browser or payment app without switching screens.
 
+<p align="center">
+  <img src="docs/assets/android-only-badge.svg" height="34" alt="Android app only (.apk) — No iOS version" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.23-demo.5/Deck-Demo-v0.2.23-demo.5.apk">
+    <img src="docs/assets/btn-latest-preview.svg" width="350" alt="This is the latest preview — Download Android APK v0.2.23-demo.5 (3.6 MB)" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.22/CardStacker-mobile-app-v0.2.22.apk">
+    <img src="docs/assets/btn-stable-release.svg" width="350" alt="This is the stable app release — Download Android APK v0.2.22 (10.6 MB)" />
+  </a>
+</p>
+
+> **Built for Android 9+ only** (`minSdk 28`, `.apk` direct install — no iOS or web version):
+> - **This is the latest preview** (`v0.2.23-demo.5`, `3.6 MB`) — Matches every screenshot below: 8 gradient card patterns, Debit account number & IFSC fingerprint lock, titanium dock reveal, and zero `CAMERA` permission.
+> - **This is the stable app release** (`v0.2.22`, `10.6 MB`) — Earlier baseline release (`com.deck.wallet`) with optional camera scanning.
+
 - **100% offline**: Zero `INTERNET` permission anywhere, and zero `CAMERA` permission in the [`v0.2.23-demo.5` manifest](https://github.com/TheLegend96/cardstacker-mobile-app/blob/demo/wallet-launch/app/src/main/AndroidManifest.xml)
 - **AES-256-GCM local vault**: Hardware-backed key storage via `AndroidKeyStore`
-- **3.6 MB release APK**: Built natively in Kotlin & Jetpack Compose for Android 9+ (`minSdk 28`)
-- **Latest preview APK** *(pictured below)*: [`v0.2.23-demo.5`](https://github.com/TheLegend96/cardstacker-mobile-app/releases/tag/v0.2.23-demo.5) (`demo/wallet-launch` branch) · Previous stable: [`v0.2.22`](https://github.com/TheLegend96/cardstacker-mobile-app/releases/tag/v0.2.22) (`main` branch)
+- **All releases & changelog**: [GitHub Releases](https://github.com/TheLegend96/cardstacker-mobile-app/releases)
 
 <table>
   <tr>
@@ -138,7 +155,7 @@ The app also provides an Android Quick Settings tile (**Float Card**) and home s
 
 ## Quick start: using CardStacker
 
-1. **Install the APK**: Download the [`v0.2.23-demo.5`](https://github.com/TheLegend96/cardstacker-mobile-app/releases/tag/v0.2.23-demo.5) APK (featured in all screenshots above) or [`v0.2.22`](https://github.com/TheLegend96/cardstacker-mobile-app/releases/tag/v0.2.22) from [Releases](https://github.com/TheLegend96/cardstacker-mobile-app/releases) and install it on any Android 9+ device.
+1. **Install the Android APK**: Tap **This is the latest preview** ([`Deck-Demo-v0.2.23-demo.5.apk`](https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.23-demo.5/Deck-Demo-v0.2.23-demo.5.apk)) for everything pictured above, or **This is the stable app release** ([`CardStacker-mobile-app-v0.2.22.apk`](https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.22/CardStacker-mobile-app-v0.2.22.apk)), then open the `.apk` on any Android 9+ phone.
 2. **Add a card**: Tap **+** in the bottom dock, enter your card name and 16-digit number (network detects automatically), pick **Credit** or **Debit**, choose a **Color** and **Pattern**, then flip/continue to add **Expiry**, **CVV**, and optional **Best for** tag or Debit bank details.
 3. **Check out faster**: Tap a card in the stack to flip it, tap **Copy**, or tap **Float over apps** and open Chrome / your payment app — the 16-digit number is already on your clipboard while Expiry and CVV float cleanly on screen.
 4. **Harden your privacy**: Tap the top mascot icon to turn on biometric/PIN lock, `Auto-clear clipboard`, and `Hide in screenshots`.
