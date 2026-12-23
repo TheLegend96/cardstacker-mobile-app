@@ -2,42 +2,44 @@
 
 **Your offline Android card stack with one-tap Picture-in-Picture checkout.**
 
-Keep every credit card, debit card, and linked bank account one swipe away — and float the exact digits, expiry, and CVV over any browser or payment app without switching screens.
-
-<p align="center">
-  <img src="docs/assets/android-only-badge.svg" height="34" alt="Android app only (.apk) — No iOS version" />
-</p>
-
-<p align="center">
-  <a href="https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.23-demo.5/Deck-Demo-v0.2.23-demo.5.apk">
-    <img src="docs/assets/btn-latest-preview.svg" width="350" alt="This is the latest preview — Download Android APK v0.2.23-demo.5 (3.6 MB)" />
-  </a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.22/CardStacker-mobile-app-v0.2.22.apk">
-    <img src="docs/assets/btn-stable-release.svg" width="350" alt="This is the stable app release — Download Android APK v0.2.22 (10.6 MB)" />
-  </a>
-</p>
-
-> **Built for Android 9+ only** (`minSdk 28`, `.apk` direct install — no iOS or web version):
-> - **This is the latest preview** (`v0.2.23-demo.5`, `3.6 MB`) — Matches every screenshot below: 8 gradient card patterns, Debit account number & IFSC fingerprint lock, titanium dock reveal, and zero `CAMERA` permission.
-> - **This is the stable app release** (`v0.2.22`, `10.6 MB`) — Earlier baseline release (`com.deck.wallet`) with optional camera scanning.
+<table>
+  <tr>
+    <td align="center" width="300" valign="top">
+      <img src="docs/assets/deck-hero-demo.gif" width="250" alt="Live CardStacker demo: swipe through stacked cards, tap to flip, and tap Float over apps to hover over a checkout form" /><br />
+      <sub><strong>Scroll stack · Tap to flip · Float Picture-in-Picture</strong></sub>
+    </td>
+    <td valign="middle">
+      <p>
+        <img src="docs/assets/android-only-badge.svg" height="32" alt="Android app only (.apk) — No iOS version" />
+      </p>
+      <p>
+        Keep every credit card, debit card, and linked bank account one swipe away — and float the exact digits, expiry, and CVV over any browser or payment app without switching screens.
+      </p>
+      <ol>
+        <li><strong>Swipe through your stack</strong> one-handed from the lower reach of your screen.</li>
+        <li><strong>Tap any card to flip it</strong> for masked digits, one-tap copy, and <code>Float over apps</code>.</li>
+        <li><strong>Tap Float over apps</strong> to auto-copy your 16 digits and keep <strong>Expiry</strong> &amp; <strong>CVV</strong> floating in Picture-in-Picture over checkout.</li>
+      </ol>
+      <p>
+        <a href="https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.23-demo.5/Deck-Demo-v0.2.23-demo.5.apk">
+          <img src="docs/assets/btn-latest-preview.svg" width="340" alt="This is the latest preview — Download Android APK v0.2.23-demo.5 (3.6 MB)" />
+        </a>
+      </p>
+      <p>
+        <a href="https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.22/CardStacker-mobile-app-v0.2.22.apk">
+          <img src="docs/assets/btn-stable-release.svg" width="340" alt="This is the stable app release — Download Android APK v0.2.22 (10.6 MB)" />
+        </a>
+      </p>
+      <p>
+        <strong>Built for Android 9+ only</strong> (<code>minSdk 28</code>, no iOS or web app): <strong>Latest preview</strong> (<code>v0.2.23-demo.5</code>, 3.6 MB) includes everything pictured with zero <code>CAMERA</code> or <code>INTERNET</code> permissions. <strong>Stable release</strong> (<code>v0.2.22</code>, 10.6 MB) is the baseline build.
+      </p>
+    </td>
+  </tr>
+</table>
 
 - **100% offline**: Zero `INTERNET` permission anywhere, and zero `CAMERA` permission in the [`v0.2.23-demo.5` manifest](https://github.com/TheLegend96/cardstacker-mobile-app/blob/demo/wallet-launch/app/src/main/AndroidManifest.xml)
 - **AES-256-GCM local vault**: Hardware-backed key storage via `AndroidKeyStore`
 - **All releases & changelog**: [GitHub Releases](https://github.com/TheLegend96/cardstacker-mobile-app/releases)
-
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/01-card-stack.png" width="260" alt="Fanned card stack with titanium dock and All/Credit/Debit filter" /><br />
-      <sub><strong>Thumb-first card stack</strong><br />Fanned wallet deck anchored at bottom reach</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="docs/screenshots/07-pip-floating.png" width="260" alt="Deck floating Picture-in-Picture window hovering over a mobile checkout form" /><br />
-      <sub><strong>Floating checkout Picture-in-Picture</strong><br />Single-line card number, expiry, and CVV over any app</sub>
-    </td>
-  </tr>
-</table>
 
 ---
 
