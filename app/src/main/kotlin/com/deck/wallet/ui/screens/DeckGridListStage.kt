@@ -85,6 +85,8 @@ import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.ui.components.CardBackFace
 import com.deck.wallet.ui.components.CardFrontFace
+import com.deck.wallet.ui.components.WalletDeckTopHeader
+import com.deck.wallet.ui.components.WalletFloatingBottomDock
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
 import kotlin.math.roundToInt
@@ -109,6 +111,7 @@ fun CardCatalogStage(
   copiedField: String?,
   onSelectFilter: (DeckFilter) -> Unit,
   onAddCard: () -> Unit,
+  onOpenSearch: () -> Unit,
   onSelectCardAndFlip: (String) -> Unit,
   onToggleFlip: () -> Unit,
   onClearFlip: () -> Unit,
@@ -177,40 +180,12 @@ fun CardCatalogStage(
     val dockClearanceDp = navBarBottomDp + 96f
 
     Column(
-      modifier =
-        Modifier
-          .fillMaxSize()
-          .statusBarsPadding(),
+      modifier = Modifier.fillMaxSize(),
     ) {
-      // Sacred Deck flame mark header (tap or long-press opens Settings)
-      Box(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(top = 14.dp, bottom = 12.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        Image(
-          painter = painterResource(id = R.drawable.deck_flame),
-          contentDescription = "Deck settings",
-          contentScale = ContentScale.Fit,
-          modifier =
-            Modifier
-              .height(48.dp)
-              .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  onOpenSettings()
-                },
-                onLongClick = {
-                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                  onOpenSettings()
-                },
-              ),
-        )
-      }
+      WalletDeckTopHeader(
+        onAddCard = onAddCard,
+        onOpenSettings = onOpenSettings,
+      )
 
       AnimatedContent(
         targetState = Pair(viewMode, filter),
@@ -299,7 +274,7 @@ fun CardCatalogStage(
           ),
     )
 
-    // Clean floating category filter capsule + circular '+' button
+    // Clean floating category filter capsule + circular Search trigger
     WalletFloatingBottomDock(
       allCount = allCards.size,
       creditCount = creditCount,
@@ -307,7 +282,7 @@ fun CardCatalogStage(
       showFilters = showFilters,
       selectedFilter = filter,
       onSelectFilter = onSelectFilter,
-      onAddCard = onAddCard,
+      onOpenSearch = onOpenSearch,
       modifier = Modifier.align(Alignment.BottomCenter).zIndex(960f),
     )
 
@@ -415,12 +390,12 @@ private fun CardGridTile(
 }
 
 @Composable
-private fun CardListRowItem(
+internal fun CardListRowItem(
   card: CardItem,
   isHiddenDuringHero: Boolean,
-  onBoundsChanged: (Rect) -> Unit,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
+  onBoundsChanged: (Rect) -> Unit = {},
 ) {
   val metaLine =
     buildString {
@@ -433,7 +408,9 @@ private fun CardListRowItem(
     }
   val tertiaryLine =
     buildString {
+      if (card.issuer.isNotBlank()) append(card.issuer)
       if (card.expiry.isNotBlank()) {
+        if (isNotEmpty()) append(" · ")
         append("Exp ")
         append(card.expiry)
       }

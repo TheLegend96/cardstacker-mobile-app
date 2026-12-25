@@ -5,7 +5,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -32,6 +34,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -74,6 +77,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -219,15 +223,17 @@ fun SettingsSheetContent(
       }
     }
 
-  // Constrain sheet cleanly around ~66% of screen height so cards stay clearly visible behind
-  // with minimal empty space at the bottom across root and sub-pages.
+  val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
+
+  // Hug content height cleanly across root and sub-pages while capping at ~72% on short viewports.
   Column(
     modifier =
       Modifier
         .fillMaxWidth()
-        .fillMaxHeight(0.66f)
+        .heightIn(max = maxSheetHeight)
+        .animateContentSize(animationSpec = tween(200, easing = FastOutSlowInEasing))
         .padding(horizontal = 22.dp)
-        .padding(bottom = 20.dp)
+        .padding(bottom = 18.dp)
         .navigationBarsPadding(),
   ) {
     // Persistent Sheet Header: shows Settings title on root or Back <- Layer title inside sub-pages
@@ -315,9 +321,10 @@ fun SettingsSheetContent(
           slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { w ->
             if (goingDeeper) -w / 4 else w / 4
           } + fadeOut(tween(140))
-        slideEnter togetherWith slideExit
+        (slideEnter togetherWith slideExit) using
+          SizeTransform(clip = false) { _, _ -> tween(200, easing = FastOutSlowInEasing) }
       },
-      modifier = Modifier.weight(1f),
+      modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
       label = "settings_navigation_layer",
     ) { page ->
       when (page) {

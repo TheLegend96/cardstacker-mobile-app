@@ -594,10 +594,10 @@ fun CardAutoSnapCameraDialog(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           Image(
-            painter = painterResource(id = R.drawable.deck_flame),
+            painter = painterResource(id = R.drawable.walletdeck_emblem),
             contentDescription = null,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.height(18.dp),
+            modifier = Modifier.size(18.dp),
           )
           Box(
             modifier =

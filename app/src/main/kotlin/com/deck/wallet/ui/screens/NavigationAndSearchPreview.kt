@@ -1,0 +1,1652 @@
+package com.deck.wallet.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.deck.wallet.R
+import com.deck.wallet.model.CardItem
+import com.deck.wallet.model.CardKind
+import com.deck.wallet.model.CardNetwork
+import com.deck.wallet.model.DeckFilter
+import com.deck.wallet.model.DeckViewMode
+import com.deck.wallet.model.ThemePreference
+import com.deck.wallet.ui.components.CardFrontFace
+import com.deck.wallet.ui.components.LiquidGlassPlusButton
+import com.deck.wallet.ui.theme.DeckIcons
+import com.deck.wallet.ui.theme.DeckPalette
+import com.deck.wallet.ui.theme.DeckTheme
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
+
+/**
+ * Shared 56dp header bar: compact emblem + WalletDeck wordmark on the left,
+ * circular Add (+) and Cogwheel Settings buttons on the right across Stack, Grid, and List.
+ */
+@Composable
+private fun PreviewUnifiedTopHeader(
+  brandTitle: String = "WalletDeck",
+  onAddCard: () -> Unit = {},
+  onOpenSettings: () -> Unit = {},
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .statusBarsPadding()
+        .height(56.dp)
+        .padding(horizontal = 18.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+      Image(
+        painter = painterResource(id = R.drawable.walletdeck_emblem),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.size(30.dp),
+      )
+      Text(
+        text =
+          buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = Color(0xFF5A5A62))) {
+              append("Wallet")
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color(0xFF101012))) {
+              append("Deck")
+            }
+          },
+        fontSize = 19.sp,
+        letterSpacing = (-0.3).sp,
+      )
+    }
+
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .size(38.dp)
+            .shadow(4.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x1E000000))
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.96f))
+            .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+            .clickable(onClick = onAddCard),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = DeckIcons.Plus,
+          contentDescription = "Add card",
+          tint = Color(0xFF101012),
+          modifier = Modifier.size(17.dp),
+        )
+      }
+
+      Box(
+        modifier =
+          Modifier
+            .size(38.dp)
+            .shadow(4.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x1E000000))
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.96f))
+            .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+            .clickable(onClick = onOpenSettings),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = DeckIcons.SettingsCog,
+          contentDescription = "Settings",
+          tint = Color(0xFF101012),
+          modifier = Modifier.size(18.dp),
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Floating bottom dock with segmented filter pill paired cleanly with the Search circle trigger.
+ */
+@Composable
+private fun PreviewFilterAndSearchBottomDock(
+  allCount: Int,
+  creditCount: Int,
+  debitCount: Int,
+  selectedFilter: DeckFilter,
+  onSelectFilter: (DeckFilter) -> Unit = {},
+  onOpenSearch: () -> Unit = {},
+  modifier: Modifier = Modifier,
+) {
+  val counts =
+    mapOf(
+      DeckFilter.ALL to allCount,
+      DeckFilter.CREDIT to creditCount,
+      DeckFilter.DEBIT to debitCount,
+    )
+  val segments = DeckFilter.entries
+
+  Row(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .navigationBarsPadding()
+        .padding(horizontal = 18.dp, vertical = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .shadow(10.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x28000000))
+          .clip(CircleShape)
+          .background(Color.White.copy(alpha = 0.96f))
+          .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+          .padding(4.dp),
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        segments.forEach { item ->
+          val selected = item == selectedFilter
+          val count = counts[item] ?: 0
+          Row(
+            modifier =
+              Modifier
+                .width(76.dp)
+                .height(40.dp)
+                .clip(CircleShape)
+                .background(if (selected) Color(0xFF171718) else Color.Transparent)
+                .clickable { onSelectFilter(item) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+          ) {
+            Text(
+              text = item.label,
+              color = if (selected) Color.White else Color(0xFF545455),
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Medium,
+              maxLines = 1,
+            )
+            if (selected) {
+              Text(
+                text = count.toString(),
+                color = Color.White.copy(alpha = 0.78f),
+                fontSize = 11.sp,
+                style = TextStyle(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    Box(
+      modifier =
+        Modifier
+          .size(48.dp)
+          .shadow(10.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x2E000000))
+          .clip(CircleShape)
+          .background(Color(0xFF171718))
+          .clickable(onClick = onOpenSearch),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = DeckIcons.Search,
+        contentDescription = "Search cards",
+        tint = Color.White,
+        modifier = Modifier.size(19.dp),
+      )
+    }
+  }
+}
+
+@Composable
+private fun PreviewNavigationScaffold(
+  viewMode: DeckViewMode,
+  cards: List<CardItem>,
+  filter: DeckFilter = DeckFilter.ALL,
+  showSearchTrayOverStack: Boolean = false,
+) {
+  val creditCount = cards.count { it.kind == CardKind.CREDIT }
+  val debitCount = cards.count { it.kind == CardKind.DEBIT }
+  val canvasColor = DeckPalette.colors.background
+
+  Box(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .background(canvasColor),
+  ) {
+    if (viewMode == DeckViewMode.STACK) {
+      // Exact early CardStackStage layout: widens upward from slightly below vertical middle
+      // into the thumb zone while showing readable cards across the entire stack.
+      PreviewClassicDeckStack(
+        cards = cards,
+        modifier = Modifier.fillMaxSize(),
+      )
+      PreviewUnifiedTopHeader(
+        modifier = Modifier.align(Alignment.TopCenter).zIndex(920f),
+      )
+    } else {
+      Column(modifier = Modifier.fillMaxSize()) {
+        PreviewUnifiedTopHeader()
+
+        when (viewMode) {
+          DeckViewMode.GRID -> {
+            LazyVerticalGrid(
+              columns = GridCells.Fixed(2),
+              contentPadding =
+                PaddingValues(
+                  start = 18.dp,
+                  end = 18.dp,
+                  top = 8.dp,
+                  bottom = 96.dp,
+                ),
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+              verticalArrangement = Arrangement.spacedBy(16.dp),
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .weight(1f),
+            ) {
+              items(cards, key = { it.id }) { card ->
+                PreviewGridTile(card = card)
+              }
+            }
+          }
+          DeckViewMode.LIST -> {
+            LazyColumn(
+              contentPadding =
+                PaddingValues(
+                  start = 18.dp,
+                  end = 18.dp,
+                  top = 8.dp,
+                  bottom = 96.dp,
+                ),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .weight(1f),
+            ) {
+              items(cards, key = { it.id }) { card ->
+                PreviewSearchListRow(card = card)
+              }
+            }
+          }
+          DeckViewMode.STACK -> Unit
+        }
+      }
+    }
+
+    if (showSearchTrayOverStack) {
+      PreviewBottomSearchDockOverlay(
+        allCards = cards,
+        query = "",
+        selectedKind = null,
+        selectedNetwork = null,
+        selectedBank = null,
+        canvasColor = canvasColor,
+        modifier = Modifier.align(Alignment.BottomCenter).zIndex(960f),
+      )
+    } else {
+      PreviewFilterAndSearchBottomDock(
+        allCount = cards.size,
+        creditCount = creditCount,
+        debitCount = debitCount,
+        selectedFilter = filter,
+        modifier = Modifier.align(Alignment.BottomCenter).zIndex(960f),
+      )
+    }
+  }
+}
+
+@Composable
+private fun PreviewClassicDeckStack(
+  cards: List<CardItem>,
+  modifier: Modifier = Modifier,
+) {
+  BoxWithConstraints(
+    modifier = modifier.fillMaxSize(),
+    contentAlignment = Alignment.TopCenter,
+  ) {
+    val viewportW = maxWidth.value
+    val viewportH = maxHeight.value
+    val topSafeBottomDp = 82f
+    val bottomDockReserveDp = 94f
+    val available = max(160f, viewportH - topSafeBottomDp - bottomDockReserveDp)
+    val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
+    val cardHeightDp = cardWidthDp * 3f / 5f
+    val ratio = cardWidthDp / 440f
+    val maxSpreadDp = max(76f, available - cardHeightDp - 8f)
+    val stackHeightForLayout = cardHeightDp + min(maxSpreadDp, max(120f, cardHeightDp * 1.14f))
+
+    val origin =
+      (topSafeBottomDp + (available - stackHeightForLayout) * 0.48f)
+        .coerceAtLeast(topSafeBottomDp)
+    val frontTopTarget = origin + (stackHeightForLayout - cardHeightDp)
+    val frontBaseY = (frontTopTarget - origin) / ratio
+    val maxBackDepth = (cards.size - 1).toFloat().coerceAtLeast(1f)
+    val perspectiveDecay = 0.76f
+    val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
+
+    // Render from farthest back (depth = size - 1) forward to frontmost (depth = 0)
+    for (depthInt in (cards.size - 1) downTo 0) {
+      val card = cards[cards.size - 1 - depthInt]
+      val depth = depthInt.toFloat()
+      val norm = (1f - perspectiveDecay.pow(depth)) / decayDenom
+      val yDp = frontBaseY * (1f - norm) * ratio
+      val absYDp = origin + yDp
+      val scale = 0.52f + 0.48f * 0.86f.pow(depth)
+      val cardZ = (820f - depth * 35f).coerceIn(300f, 880f)
+      val shadowDp = (8f - depth * 1.1f).coerceIn(1.5f, 8f).dp
+
+      Box(
+        modifier =
+          Modifier
+            .offset(y = absYDp.dp)
+            .width(cardWidthDp.dp)
+            .aspectRatio(5f / 3f)
+            .zIndex(cardZ)
+            .graphicsLayer {
+              scaleX = scale
+              scaleY = scale
+              transformOrigin = TransformOrigin(0.5f, 0f)
+            }
+            .shadow(
+              elevation = shadowDp,
+              shape = RoundedCornerShape(16.dp),
+              ambientColor = Color(0x18101620),
+              spotColor = Color(0x320D1522),
+            )
+            .clip(RoundedCornerShape(16.dp)),
+      ) {
+        CardFrontFace(
+          card = card,
+          receded = false,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun PreviewGridTile(card: CardItem) {
+  val subtitle =
+    buildString {
+      append("•••• ")
+      append(card.last4)
+      val secondary = card.note.trim().ifBlank { card.kind.label }
+      if (secondary.isNotBlank()) {
+        append(" · ")
+        append(secondary)
+      }
+    }
+
+  Column(
+    modifier = Modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .aspectRatio(5f / 3f)
+          .shadow(4.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x18101620), spotColor = Color(0x280D1522))
+          .clip(RoundedCornerShape(14.dp)),
+    ) {
+      PreviewScaledThumbnail(
+        card = card,
+        modifier = Modifier.fillMaxSize(),
+      )
+    }
+
+    Column(
+      modifier = Modifier.padding(horizontal = 2.dp),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Text(
+        text = card.nickname.ifBlank { card.issuer.ifBlank { card.network.label } },
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Color(0xFF121215),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        text = subtitle,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Normal,
+        color = Color(0xFF6B6B72),
+        style = TextStyle(fontFeatureSettings = "tnum"),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+}
+
+@Composable
+private fun PreviewSearchListRow(card: CardItem) {
+  val metaLine =
+    buildString {
+      append("•••• ")
+      append(card.last4)
+      append(" · ")
+      append(card.network.label)
+      append(" ")
+      append(card.kind.label)
+    }
+  val tertiaryLine =
+    buildString {
+      if (card.issuer.isNotBlank()) append(card.issuer)
+      val tag = card.note.trim()
+      if (tag.isNotBlank()) {
+        if (isNotEmpty()) append(" · ")
+        append(tag)
+      }
+    }
+
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .shadow(2.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x0E000000), spotColor = Color(0x16000000))
+        .clip(RoundedCornerShape(16.dp))
+        .background(Color.White)
+        .border(1.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+        .padding(10.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .width(88.dp)
+          .aspectRatio(5f / 3f)
+          .clip(RoundedCornerShape(9.dp))
+          .border(0.5.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(9.dp)),
+    ) {
+      PreviewScaledThumbnail(
+        card = card,
+        modifier = Modifier.fillMaxSize(),
+      )
+    }
+
+    Column(
+      modifier = Modifier.weight(1f),
+      verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+      Text(
+        text = card.nickname.ifBlank { card.issuer.ifBlank { card.network.label } },
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = Color(0xFF121215),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        text = metaLine,
+        fontSize = 12.sp,
+        color = Color(0xFF5D5D64),
+        style = TextStyle(fontFeatureSettings = "tnum"),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      if (tertiaryLine.isNotBlank()) {
+        Text(
+          text = tertiaryLine,
+          fontSize = 11.sp,
+          color = Color(0xFF8A8A92),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun PreviewScaledThumbnail(
+  card: CardItem,
+  modifier: Modifier = Modifier,
+) {
+  val density = LocalDensity.current
+  val virtualWidthPx = with(density) { 336.dp.roundToPx() }
+  val virtualHeightPx = (virtualWidthPx * 3f / 5f).roundToInt()
+
+  Layout(
+    modifier = modifier,
+    content = {
+      CardFrontFace(
+        card = card,
+        receded = false,
+        modifier = Modifier.fillMaxSize(),
+      )
+    },
+  ) { measurables, constraints ->
+    val targetWidthPx = if (constraints.hasBoundedWidth) constraints.maxWidth else virtualWidthPx
+    val targetHeightPx = (targetWidthPx * 3f / 5f).roundToInt()
+    val scale = targetWidthPx.toFloat() / virtualWidthPx.toFloat()
+    val placeable =
+      measurables.first().measure(Constraints.fixed(virtualWidthPx, virtualHeightPx))
+
+    layout(targetWidthPx, targetHeightPx) {
+      placeable.placeWithLayer(0, 0) {
+        scaleX = scale
+        scaleY = scale
+        transformOrigin = TransformOrigin(0f, 0f)
+      }
+    }
+  }
+}
+
+@Composable
+private fun PreviewBottomSearchDockOverlay(
+  allCards: List<CardItem>,
+  query: String,
+  selectedKind: CardKind?,
+  selectedNetwork: CardNetwork?,
+  selectedBank: String?,
+  canvasColor: Color,
+  modifier: Modifier = Modifier,
+) {
+  val banks =
+    allCards
+      .map { it.issuer.trim().replace(" Bank", "").replace("State of India", "SBI") }
+      .filter { it.isNotBlank() }
+      .distinct()
+
+  Column(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .background(
+          Brush.verticalGradient(
+            0.0f to canvasColor.copy(alpha = 0f),
+            0.16f to canvasColor.copy(alpha = 0.96f),
+            0.28f to canvasColor,
+            1.0f to canvasColor,
+          ),
+        )
+        .navigationBarsPadding()
+        .padding(top = 18.dp, bottom = 14.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState())
+          .padding(horizontal = 18.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      SearchFilterChip(label = "Credit", selected = selectedKind == CardKind.CREDIT)
+      SearchFilterChip(label = "Savings", selected = selectedKind == CardKind.DEBIT)
+      Box(
+        modifier =
+          Modifier
+            .width(1.dp)
+            .height(16.dp)
+            .background(Color.Black.copy(alpha = 0.12f)),
+      )
+      CardNetwork.entries.forEach { net ->
+        SearchFilterChip(label = net.label, selected = selectedNetwork == net)
+      }
+    }
+
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState())
+          .padding(horizontal = 18.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      banks.forEach { bank ->
+        SearchFilterChip(label = bank, selected = selectedBank == bank)
+      }
+    }
+
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 18.dp, vertical = 2.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier =
+          Modifier
+            .weight(1f)
+            .height(48.dp)
+            .shadow(10.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x28000000))
+            .clip(CircleShape)
+            .background(Color.White)
+            .border(1.dp, Color(0xFF171718).copy(alpha = 0.18f), CircleShape)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Icon(
+          imageVector = DeckIcons.Search,
+          contentDescription = null,
+          tint = Color(0xFF6B6B72),
+          modifier = Modifier.size(17.dp),
+        )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+          if (query.isEmpty()) {
+            Text(
+              text = "Search bank, card, last 4, or tag",
+              fontSize = 14.sp,
+              color = Color(0xFF8A8A93),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          BasicTextField(
+            value = query,
+            onValueChange = {},
+            singleLine = true,
+            textStyle =
+              TextStyle(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF101012),
+              ),
+            cursorBrush = SolidColor(Color(0xFF101012)),
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+      }
+
+      Box(
+        modifier =
+          Modifier
+            .size(48.dp)
+            .shadow(10.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x2E000000))
+            .clip(CircleShape)
+            .background(Color(0xFF171718)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = DeckIcons.Close,
+          contentDescription = "Close search",
+          tint = Color.White,
+          modifier = Modifier.size(18.dp),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun PreviewQuickSearchMode(
+  allCards: List<CardItem>,
+  query: String,
+  selectedKind: CardKind?,
+  selectedNetwork: CardNetwork?,
+  selectedBank: String?,
+) {
+  val canvasColor = DeckPalette.colors.background
+
+  val filtered =
+    allCards.filter { card ->
+      val bankMatches =
+        selectedBank == null ||
+          card.issuer.contains(selectedBank, ignoreCase = true) ||
+          (selectedBank == "SBI" && card.issuer.contains("State Bank", ignoreCase = true)) ||
+          card.nickname.contains(selectedBank, ignoreCase = true)
+      val kindMatches = selectedKind == null || card.kind == selectedKind
+      val networkMatches = selectedNetwork == null || card.network == selectedNetwork
+      val q = query.trim()
+      val queryMatches =
+        q.isEmpty() ||
+          card.nickname.contains(q, ignoreCase = true) ||
+          card.issuer.contains(q, ignoreCase = true) ||
+          card.network.label.contains(q, ignoreCase = true) ||
+          card.kind.label.contains(q, ignoreCase = true) ||
+          card.note.contains(q, ignoreCase = true) ||
+          card.last4.contains(q)
+      bankMatches && kindMatches && networkMatches && queryMatches
+    }
+
+  Box(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .background(canvasColor),
+  ) {
+    Column(modifier = Modifier.fillMaxSize()) {
+      PreviewUnifiedTopHeader()
+
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text =
+            if (filtered.size == allCards.size && query.isBlank() && selectedKind == null && selectedNetwork == null && selectedBank == null) {
+              "All ${filtered.size} cards"
+            } else {
+              "${filtered.size} ${if (filtered.size == 1) "match" else "matches"}"
+            },
+          fontSize = 13.sp,
+          fontWeight = FontWeight.Medium,
+          color = Color(0xFF6B6B72),
+          style = TextStyle(fontFeatureSettings = "tnum"),
+        )
+        if (selectedKind != null || selectedNetwork != null || selectedBank != null || query.isNotBlank()) {
+          Text(
+            text = "Reset",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(0xFF101012),
+          )
+        }
+      }
+
+      LazyColumn(
+        contentPadding =
+          PaddingValues(
+            start = 18.dp,
+            end = 18.dp,
+            top = 6.dp,
+            bottom = 176.dp,
+          ),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .weight(1f),
+      ) {
+        items(filtered, key = { it.id }) { card ->
+          PreviewSearchListRow(card = card)
+        }
+      }
+    }
+
+    PreviewBottomSearchDockOverlay(
+      allCards = allCards,
+      query = query,
+      selectedKind = selectedKind,
+      selectedNetwork = selectedNetwork,
+      selectedBank = selectedBank,
+      canvasColor = canvasColor,
+      modifier = Modifier.align(Alignment.BottomCenter),
+    )
+  }
+}
+
+@Composable
+private fun SearchFilterChip(
+  label: String,
+  selected: Boolean,
+  onClick: () -> Unit = {},
+) {
+  Box(
+    modifier =
+      Modifier
+        .height(32.dp)
+        .clip(CircleShape)
+        .background(if (selected) Color(0xFF171718) else Color.White.copy(alpha = 0.94f))
+        .border(
+          width = 1.dp,
+          color = if (selected) Color(0xFF171718) else Color.Black.copy(alpha = 0.08f),
+          shape = CircleShape,
+        )
+        .clickable(onClick = onClick)
+        .padding(horizontal = 12.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text = label,
+      fontSize = 12.sp,
+      fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+      color = if (selected) Color.White else Color(0xFF3E3E44),
+      maxLines = 1,
+    )
+  }
+}
+
+private val navPreviewCards = DeckPreviewFixtures.sampleDeck()
+
+@Preview(name = "27. Stack — Classic Off-Center Fan + WalletDeck Header", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun StackMiddleHalfPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    PreviewNavigationScaffold(
+      viewMode = DeckViewMode.STACK,
+      cards = navPreviewCards,
+      showSearchTrayOverStack = false,
+    )
+  }
+}
+
+@Preview(name = "28. Stack — Search Floating Below Stack", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun StackWithSearchFloatingPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    PreviewNavigationScaffold(
+      viewMode = DeckViewMode.STACK,
+      cards = navPreviewCards,
+      showSearchTrayOverStack = true,
+    )
+  }
+}
+
+@Preview(name = "29. Grid — Cogwheel & Bottom Search", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun GridUnifiedHeaderPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    PreviewNavigationScaffold(
+      viewMode = DeckViewMode.GRID,
+      cards = navPreviewCards,
+    )
+  }
+}
+
+@Preview(name = "30. WalletDeck Orange Multi-Card Logo Variations", showBackground = true, widthDp = 420, heightDp = 220)
+@Composable
+fun WalletDeckOrangeLogoConceptsPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Row(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Color(0xFFF3F3F6))
+          .padding(horizontal = 16.dp, vertical = 20.dp),
+      horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      OrangeLogoBadgeTile(variant = 1, label = "3A · Wide Sleeve")
+      OrangeLogoBadgeTile(variant = 2, label = "3B · Stepped Lip")
+      OrangeLogoBadgeTile(variant = 3, label = "3C · Dual Pocket")
+    }
+  }
+}
+
+@Composable
+private fun OrangeLogoBadgeTile(
+  variant: Int,
+  label: String,
+) {
+  Column(
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .size(116.dp)
+          .shadow(8.dp, RoundedCornerShape(28.dp), ambientColor = Color(0x14000000), spotColor = Color(0x22000000))
+          .clip(RoundedCornerShape(28.dp))
+          .background(
+            Brush.verticalGradient(
+              listOf(Color(0xFFFFFFFF), Color(0xFFF4F5F8)),
+            ),
+          )
+          .border(1.5.dp, Color(0xFFE7E8ED), RoundedCornerShape(28.dp)),
+      contentAlignment = Alignment.Center,
+    ) {
+      Canvas(modifier = Modifier.size(92.dp)) {
+        val w = size.width
+        val h = size.height
+
+        // Soft warm coral drop shadow beneath the wide wallet body
+        val bodyLeft = w * 0.06f
+        val bodyW = w * 0.88f
+        val bodyTop = h * 0.34f
+        val bodyH = h * 0.56f
+        val cr = CornerRadius(w * 0.11f, w * 0.11f)
+
+        drawRoundRect(
+          color = Color(0x30FF4E2A),
+          topLeft = Offset(bodyLeft + w * 0.01f, bodyTop + h * 0.06f),
+          size = Size(bodyW - w * 0.02f, bodyH),
+          cornerRadius = cr,
+        )
+
+        // Back coral sleeve lip
+        drawRoundRect(
+          brush =
+            Brush.verticalGradient(
+              listOf(Color(0xFFFF6D48), Color(0xFFDF3E1B)),
+            ),
+          topLeft = Offset(bodyLeft, bodyTop - h * 0.08f),
+          size = Size(bodyW, bodyH + h * 0.04f),
+          cornerRadius = cr,
+        )
+
+        // Three staggered stacked card tops signaling multiple cards in a wallet
+        val cardLeft = bodyLeft + w * 0.06f
+        val cardW = bodyW - w * 0.12f
+        val cardR = CornerRadius(w * 0.06f, w * 0.06f)
+
+        // Card 3 (back - deep slate navy)
+        drawRoundRect(
+          brush = Brush.verticalGradient(listOf(Color(0xFF334155), Color(0xFF1E293B))),
+          topLeft = Offset(cardLeft + w * 0.04f, h * 0.10f),
+          size = Size(cardW - w * 0.08f, h * 0.38f),
+          cornerRadius = cardR,
+        )
+        // Card 2 (middle - brushed warm champagne)
+        drawRoundRect(
+          brush = Brush.verticalGradient(listOf(Color(0xFFF3DEC0), Color(0xFFD9BC95))),
+          topLeft = Offset(cardLeft + w * 0.02f, h * 0.17f),
+          size = Size(cardW - w * 0.04f, h * 0.38f),
+          cornerRadius = cardR,
+        )
+        // Card 1 (front - crisp pearl ivory with metallic gold EMV chip hint)
+        drawRoundRect(
+          brush = Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF2EFE9))),
+          topLeft = Offset(cardLeft, h * 0.24f),
+          size = Size(cardW, h * 0.38f),
+          cornerRadius = cardR,
+        )
+        drawRoundRect(
+          brush = Brush.linearGradient(listOf(Color(0xFFE7BD64), Color(0xFFC5912E))),
+          topLeft = Offset(cardLeft + w * 0.07f, h * 0.285f),
+          size = Size(w * 0.12f, h * 0.085f),
+          cornerRadius = CornerRadius(w * 0.02f, w * 0.02f),
+        )
+
+        val frontPocketBrush =
+          Brush.verticalGradient(
+            listOf(Color(0xFFFF6842), Color(0xFFF44D27), Color(0xFFD93815)),
+          )
+
+        when (variant) {
+          1 -> {
+            // 3A: Wide horizontal card-wallet pocket with sculpted curved thumb notch + subtle stitch inset
+            val p =
+              Path().apply {
+                val r = w * 0.10f
+                val notchW = w * 0.24f
+                val notchD = h * 0.10f
+                val midX = w * 0.5f
+                moveTo(bodyLeft, bodyTop + r)
+                quadraticTo(bodyLeft, bodyTop, bodyLeft + r, bodyTop)
+                lineTo(midX - notchW * 0.5f - w * 0.04f, bodyTop)
+                cubicTo(
+                  midX - notchW * 0.35f,
+                  bodyTop,
+                  midX - notchW * 0.32f,
+                  bodyTop + notchD,
+                  midX,
+                  bodyTop + notchD,
+                )
+                cubicTo(
+                  midX + notchW * 0.32f,
+                  bodyTop + notchD,
+                  midX + notchW * 0.35f,
+                  bodyTop,
+                  midX + notchW * 0.5f + w * 0.04f,
+                  bodyTop,
+                )
+                lineTo(bodyLeft + bodyW - r, bodyTop)
+                quadraticTo(bodyLeft + bodyW, bodyTop, bodyLeft + bodyW, bodyTop + r)
+                lineTo(bodyLeft + bodyW, bodyTop + bodyH - r)
+                quadraticTo(bodyLeft + bodyW, bodyTop + bodyH, bodyLeft + bodyW - r, bodyTop + bodyH)
+                lineTo(bodyLeft + r, bodyTop + bodyH)
+                quadraticTo(bodyLeft, bodyTop + bodyH, bodyLeft, bodyTop + bodyH - r)
+                close()
+              }
+            drawPath(path = p, brush = frontPocketBrush)
+            drawRoundRect(
+              color = Color.White.copy(alpha = 0.24f),
+              topLeft = Offset(bodyLeft + w * 0.035f, bodyTop + bodyH * 0.80f),
+              size = Size(bodyW - w * 0.07f, 1.dp.toPx()),
+              cornerRadius = CornerRadius(1f, 1f),
+            )
+          }
+          2 -> {
+            // 3B: Stepped left shoulder lip (honoring folder-tab geometry) + right card peek
+            val p =
+              Path().apply {
+                val r = w * 0.10f
+                val stepX = w * 0.44f
+                val dropY = h * 0.09f
+                moveTo(bodyLeft, bodyTop + r)
+                quadraticTo(bodyLeft, bodyTop, bodyLeft + r, bodyTop)
+                lineTo(stepX, bodyTop)
+                cubicTo(
+                  stepX + w * 0.08f,
+                  bodyTop,
+                  stepX + w * 0.08f,
+                  bodyTop + dropY,
+                  stepX + w * 0.16f,
+                  bodyTop + dropY,
+                )
+                lineTo(bodyLeft + bodyW - r, bodyTop + dropY)
+                quadraticTo(bodyLeft + bodyW, bodyTop + dropY, bodyLeft + bodyW, bodyTop + dropY + r)
+                lineTo(bodyLeft + bodyW, bodyTop + bodyH - r)
+                quadraticTo(bodyLeft + bodyW, bodyTop + bodyH, bodyLeft + bodyW - r, bodyTop + bodyH)
+                lineTo(bodyLeft + r, bodyTop + bodyH)
+                quadraticTo(bodyLeft, bodyTop + bodyH, bodyLeft, bodyTop + bodyH - r)
+                close()
+              }
+            drawPath(path = p, brush = frontPocketBrush)
+            drawLine(
+              color = Color.White.copy(alpha = 0.28f),
+              start = Offset(bodyLeft + w * 0.06f, bodyTop + bodyH - h * 0.07f),
+              end = Offset(bodyLeft + bodyW - w * 0.06f, bodyTop + bodyH - h * 0.07f),
+              strokeWidth = 1.2.dp.toPx(),
+              cap = StrokeCap.Round,
+              pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f),
+            )
+          }
+          else -> {
+            // 3C: Tiered Dual-Pocket leather wallet with diagonal front card-slot cut
+            drawRoundRect(
+              brush = Brush.verticalGradient(listOf(Color(0xFFFF7A52), Color(0xFFEF5029))),
+              topLeft = Offset(bodyLeft, bodyTop),
+              size = Size(bodyW, bodyH),
+              cornerRadius = cr,
+            )
+            val frontTier =
+              Path().apply {
+                val r = w * 0.10f
+                val tierTop = bodyTop + bodyH * 0.26f
+                moveTo(bodyLeft, tierTop)
+                cubicTo(
+                  bodyLeft + bodyW * 0.35f,
+                  tierTop,
+                  bodyLeft + bodyW * 0.55f,
+                  bodyTop + bodyH * 0.44f,
+                  bodyLeft + bodyW,
+                  bodyTop + bodyH * 0.22f,
+                )
+                lineTo(bodyLeft + bodyW, bodyTop + bodyH - r)
+                quadraticTo(bodyLeft + bodyW, bodyTop + bodyH, bodyLeft + bodyW - r, bodyTop + bodyH)
+                lineTo(bodyLeft + r, bodyTop + bodyH)
+                quadraticTo(bodyLeft, bodyTop + bodyH, bodyLeft, bodyTop + bodyH - r)
+                close()
+              }
+            drawPath(path = frontTier, brush = frontPocketBrush)
+            drawPath(
+              path = frontTier,
+              color = Color.White.copy(alpha = 0.22f),
+              style = Stroke(width = 1.dp.toPx()),
+            )
+          }
+        }
+      }
+    }
+
+        Text(
+          text = label,
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Medium,
+          color = Color(0xFF5A5A62),
+        )
+      }
+    }
+
+@Preview(name = "31. WalletDeck Brand Sheet — Hybrid 3A+3C & Wordmarks", showBackground = true, widthDp = 400, heightDp = 620)
+@Composable
+fun WalletDeckBrandAndWordmarkPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Color(0xFFEAEAEF))
+          .padding(20.dp),
+      verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+      // Hero Hybrid 3A + 3C Dual-Pocket Coral Wallet Icon
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White)
+            .border(1.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(22.dp))
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+      ) {
+        HybridDualPocketWalletIcon(sizeDp = 96.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(
+            text = "Hybrid 3A + 3C Mark",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFF101012),
+          )
+          Text(
+            text = "Wide sleeve + curved thumb notch + tiered dual pocket with Cobalt, Gold, and Ceramic EMV card stack",
+            fontSize = 12.sp,
+            color = Color(0xFF5A5A62),
+            lineHeight = 16.sp,
+          )
+        }
+      }
+
+      // Wordmark Explorations
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White)
+            .border(1.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(22.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        Text(
+          text = "Wordmark lockups",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Medium,
+          color = Color(0xFF6B6B72),
+        )
+
+        // W1: Dual-weight split
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            HybridDualPocketWalletIcon(sizeDp = 32.dp)
+            Text(
+              text =
+                buildAnnotatedString {
+                  withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = Color(0xFF5A5A62))) {
+                    append("Wallet")
+                  }
+                  withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color(0xFF101012))) {
+                    append("Deck")
+                  }
+                },
+              fontSize = 20.sp,
+              letterSpacing = (-0.3).sp,
+            )
+          }
+          Text(text = "W1 · Weight Split", fontSize = 11.sp, color = Color(0xFF8A8A93))
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.06f)))
+
+        // W2: Tight Sans + Coral Signal Dot
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            HybridDualPocketWalletIcon(sizeDp = 32.dp)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(
+                text = "WalletDeck",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.4).sp,
+                color = Color(0xFF101012),
+              )
+              Box(
+                modifier =
+                  Modifier
+                    .padding(bottom = 5.dp)
+                    .size(5.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFF44D27)),
+              )
+            }
+          }
+          Text(text = "W2 · Tight + Ember Dot", fontSize = 11.sp, color = Color(0xFF8A8A93))
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.06f)))
+
+        // W3: Clean Geometric Lockup
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            HybridDualPocketWalletIcon(sizeDp = 32.dp)
+            Text(
+              text = "WalletDeck",
+              fontSize = 20.sp,
+              fontWeight = FontWeight.Bold,
+              letterSpacing = (-0.35).sp,
+              color = Color(0xFF101012),
+            )
+          }
+          Text(text = "W3 · Clean Bold", fontSize = 11.sp, color = Color(0xFF8A8A93))
+        }
+      }
+
+      // Color Palette Strip
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(Color.White)
+            .border(1.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(22.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = "Brand palette tokens",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Medium,
+          color = Color(0xFF6B6B72),
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          listOf(
+            Pair(Color(0xFFF44D27), "Coral"),
+            Pair(Color(0xFF2563EB), "Cobalt"),
+            Pair(Color(0xFFF59E0B), "Amber"),
+            Pair(Color(0xFF171718), "Ink"),
+            Pair(Color(0xFFEAEAEF), "Canvas"),
+          ).forEach { (swatch, name) ->
+            Column(
+              modifier = Modifier.weight(1f),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Box(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(swatch)
+                    .border(1.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(10.dp)),
+              )
+              Text(text = name, fontSize = 11.sp, color = Color(0xFF5A5A62))
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun HybridDualPocketWalletIcon(sizeDp: Dp) {
+  Box(
+    modifier =
+      Modifier
+        .size(sizeDp)
+        .shadow(
+          elevation = (sizeDp.value * 0.07f).dp,
+          shape = RoundedCornerShape(sizeDp * 0.24f),
+          ambientColor = Color(0x14000000),
+          spotColor = Color(0x22000000),
+        )
+        .clip(RoundedCornerShape(sizeDp * 0.24f))
+        .background(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF4F5F8))))
+        .border((sizeDp.value * 0.014f).coerceAtLeast(0.8f).dp, Color(0xFFE7E8ED), RoundedCornerShape(sizeDp * 0.24f)),
+    contentAlignment = Alignment.Center,
+  ) {
+    Canvas(modifier = Modifier.size(sizeDp * 0.80f)) {
+      val w = size.width
+      val h = size.height
+      val bodyLeft = w * 0.05f
+      val bodyW = w * 0.90f
+      val bodyTop = h * 0.36f
+      val bodyH = h * 0.55f
+      val cr = CornerRadius(w * 0.11f, w * 0.11f)
+
+      // Ambient warm coral shadow
+      drawRoundRect(
+        color = Color(0x32F44D27),
+        topLeft = Offset(bodyLeft + w * 0.01f, bodyTop + h * 0.06f),
+        size = Size(bodyW - w * 0.02f, bodyH),
+        cornerRadius = cr,
+      )
+
+      // Back coral pocket rim
+      drawRoundRect(
+        brush = Brush.verticalGradient(listOf(Color(0xFFFF7A52), Color(0xFFDF3E1B))),
+        topLeft = Offset(bodyLeft, bodyTop - h * 0.07f),
+        size = Size(bodyW, bodyH + h * 0.04f),
+        cornerRadius = cr,
+      )
+
+      // 3 distinct colorful bank card tops clearly staggered inside
+      val cardLeft = bodyLeft + w * 0.06f
+      val cardW = bodyW - w * 0.12f
+      val cardR = CornerRadius(w * 0.06f, w * 0.06f)
+
+      // Back card: Royal Cobalt Blue
+      drawRoundRect(
+        brush = Brush.verticalGradient(listOf(Color(0xFF3B82F6), Color(0xFF1D4ED8))),
+        topLeft = Offset(cardLeft + w * 0.04f, h * 0.08f),
+        size = Size(cardW - w * 0.08f, h * 0.40f),
+        cornerRadius = cardR,
+      )
+      // Middle card: Warm Gold-Amber
+      drawRoundRect(
+        brush = Brush.verticalGradient(listOf(Color(0xFFFBBF24), Color(0xFFD97706))),
+        topLeft = Offset(cardLeft + w * 0.02f, h * 0.16f),
+        size = Size(cardW - w * 0.04f, h * 0.40f),
+        cornerRadius = cardR,
+      )
+      // Front card: Ceramic Pearl White + Gold EMV Chip
+      drawRoundRect(
+        brush = Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF3EFE8))),
+        topLeft = Offset(cardLeft, h * 0.24f),
+        size = Size(cardW, h * 0.40f),
+        cornerRadius = cardR,
+      )
+      drawRoundRect(
+        brush = Brush.linearGradient(listOf(Color(0xFFE7BD64), Color(0xFFC5912E))),
+        topLeft = Offset(cardLeft + w * 0.07f, h * 0.285f),
+        size = Size(w * 0.12f, h * 0.085f),
+        cornerRadius = CornerRadius(w * 0.02f, w * 0.02f),
+      )
+
+      // Hybrid 3A + 3C: Upper sleeve with centered curved thumb notch + lower curved dual-pocket flap
+      val upperSleeve =
+        Path().apply {
+          val r = w * 0.10f
+          val notchW = w * 0.24f
+          val notchD = h * 0.10f
+          val midX = w * 0.5f
+          moveTo(bodyLeft, bodyTop + r)
+          quadraticTo(bodyLeft, bodyTop, bodyLeft + r, bodyTop)
+          lineTo(midX - notchW * 0.5f - w * 0.04f, bodyTop)
+          cubicTo(
+            midX - notchW * 0.35f,
+            bodyTop,
+            midX - notchW * 0.32f,
+            bodyTop + notchD,
+            midX,
+            bodyTop + notchD,
+          )
+          cubicTo(
+            midX + notchW * 0.32f,
+            bodyTop + notchD,
+            midX + notchW * 0.35f,
+            bodyTop,
+            midX + notchW * 0.5f + w * 0.04f,
+            bodyTop,
+          )
+          lineTo(bodyLeft + bodyW - r, bodyTop)
+          quadraticTo(bodyLeft + bodyW, bodyTop, bodyLeft + bodyW, bodyTop + r)
+          lineTo(bodyLeft + bodyW, bodyTop + bodyH - r)
+          quadraticTo(bodyLeft + bodyW, bodyTop + bodyH, bodyLeft + bodyW - r, bodyTop + bodyH)
+          lineTo(bodyLeft + r, bodyTop + bodyH)
+          quadraticTo(bodyLeft, bodyTop + bodyH, bodyLeft, bodyTop + bodyH - r)
+          close()
+        }
+      drawPath(
+        path = upperSleeve,
+        brush = Brush.verticalGradient(listOf(Color(0xFFFF7A52), Color(0xFFF44D27))),
+      )
+
+      // Lower tiered dual-pocket front flap
+      val frontFlap =
+        Path().apply {
+          val r = w * 0.10f
+          val tierTop = bodyTop + bodyH * 0.30f
+          moveTo(bodyLeft, tierTop)
+          cubicTo(
+            bodyLeft + bodyW * 0.34f,
+            tierTop + bodyH * 0.02f,
+            bodyLeft + bodyW * 0.58f,
+            bodyTop + bodyH * 0.48f,
+            bodyLeft + bodyW,
+            bodyTop + bodyH * 0.25f,
+          )
+          lineTo(bodyLeft + bodyW, bodyTop + bodyH - r)
+          quadraticTo(bodyLeft + bodyW, bodyTop + bodyH, bodyLeft + bodyW - r, bodyTop + bodyH)
+          lineTo(bodyLeft + r, bodyTop + bodyH)
+          quadraticTo(bodyLeft, bodyTop + bodyH, bodyLeft, bodyTop + bodyH - r)
+          close()
+        }
+      drawPath(
+        path = frontFlap,
+        brush = Brush.verticalGradient(listOf(Color(0xFFF65630), Color(0xFFD93815))),
+      )
+      drawPath(
+        path = frontFlap,
+        color = Color.White.copy(alpha = 0.28f),
+        style = Stroke(width = 1.dp.toPx()),
+      )
+    }
+  }
+}
+
+@Preview(name = "32. Header Variants — Text-Only Typography & Liquid Glass +", showBackground = true, widthDp = 390, heightDp = 410)
+@Composable
+fun HeaderTypographyVariantsPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Color(0xFFEAEAEF))
+          .padding(vertical = 18.dp),
+      verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+      // H1: Transparent orange wallet + breathable Sans
+      HeaderPreviewRow(label = "H1 · Transparent Wallet + Open Sans") {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.walletdeck_emblem),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(32.dp),
+          )
+          Text(
+            text =
+              buildAnnotatedString {
+                withStyle(SpanStyle(fontWeight = FontWeight.Normal, color = Color(0xFF4A4A52))) {
+                  append("Wallet")
+                }
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Color(0xFF101012))) {
+                  append("Deck")
+                }
+              },
+            fontSize = 20.sp,
+            letterSpacing = 0.25.sp,
+          )
+        }
+      }
+
+      // H2: Text-only clean wide Sans (no icon)
+      HeaderPreviewRow(label = "H2 · Text-Only Clean Sans") {
+        Text(
+          text = "WalletDeck",
+          fontFamily = FontFamily.SansSerif,
+          fontSize = 22.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.4.sp,
+          color = Color(0xFF101012),
+        )
+      }
+
+      // H3: Text-only Editorial Sans + Serif contrast (no icon)
+      HeaderPreviewRow(label = "H3 · Text-Only Sans + Serif") {
+        Text(
+          text =
+            buildAnnotatedString {
+              withStyle(
+                SpanStyle(
+                  fontFamily = FontFamily.SansSerif,
+                  fontWeight = FontWeight.Normal,
+                  color = Color(0xFF54545C),
+                ),
+              ) {
+                append("Wallet ")
+              }
+              withStyle(
+                SpanStyle(
+                  fontFamily = FontFamily.Serif,
+                  fontWeight = FontWeight.Bold,
+                  color = Color(0xFF101012),
+                ),
+              ) {
+                append("Deck")
+              }
+            },
+          fontSize = 22.sp,
+          letterSpacing = 0.2.sp,
+        )
+      }
+
+      // H4: Text-only Spaced Two-Word Bold (no icon)
+      HeaderPreviewRow(label = "H4 · Text-Only Two-Word Bold") {
+        Text(
+          text = "Wallet Deck",
+          fontFamily = FontFamily.SansSerif,
+          fontSize = 21.sp,
+          fontWeight = FontWeight.Bold,
+          letterSpacing = 0.15.sp,
+          color = Color(0xFF101012),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun HeaderPreviewRow(
+  label: String,
+  leftTitle: @Composable () -> Unit,
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(
+      text = label,
+      fontSize = 10.sp,
+      fontWeight = FontWeight.Medium,
+      color = Color(0xFF7A7A84),
+      modifier = Modifier.padding(horizontal = 18.dp),
+    )
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .height(52.dp)
+          .padding(horizontal = 18.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      leftTitle()
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        LiquidGlassPlusButton(onClick = {})
+        Box(
+          modifier =
+            Modifier
+              .size(38.dp)
+              .shadow(4.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x1E000000))
+              .clip(CircleShape)
+              .background(Color.White.copy(alpha = 0.96f))
+              .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = DeckIcons.SettingsCog,
+            contentDescription = null,
+            tint = Color(0xFF101012),
+            modifier = Modifier.size(18.dp),
+          )
+        }
+      }
+    }
+  }
+}

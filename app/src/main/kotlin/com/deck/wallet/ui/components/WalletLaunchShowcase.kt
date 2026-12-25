@@ -212,8 +212,8 @@ fun WalletLaunchShowcase(
       contentAlignment = Alignment.Center,
     ) {
       Image(
-        painter = painterResource(id = R.drawable.deck_flame),
-        contentDescription = "Deck",
+        painter = painterResource(id = R.drawable.walletdeck_emblem),
+        contentDescription = "WalletDeck",
         contentScale = ContentScale.Fit,
         modifier =
           Modifier

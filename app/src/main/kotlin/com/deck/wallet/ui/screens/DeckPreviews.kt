@@ -39,6 +39,7 @@ import com.deck.wallet.ui.components.CardFrontSurfaceCanvas
 import com.deck.wallet.ui.components.CardStyleCustomizer
 import com.deck.wallet.ui.components.CardStyleTab
 import com.deck.wallet.ui.components.FinishSwatchRail
+import com.deck.wallet.ui.components.WalletDeckQuickSearchOverlay
 import com.deck.wallet.ui.theme.DeckTheme
 
 internal object DeckPreviewFixtures {
@@ -766,7 +767,7 @@ fun CardPermutationMatrixPreview() {
   }
 }
 
-@Preview(name = "21. Settings & Backup", showBackground = true, widthDp = 390, heightDp = 880)
+@Preview(name = "21. Settings & Backup", showBackground = true, widthDp = 390)
 @Composable
 fun SettingsSheetPreview() {
   DeckTheme(preference = ThemePreference.LIGHT) {
@@ -930,5 +931,20 @@ fun BackCardColorCustomizerPreview() {
         onSelectCustomBackColor = {},
       )
     }
+  }
+}
+
+@Preview(name = "27. Quick Search (Live Overlay)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun QuickSearchLivePreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    WalletDeckQuickSearchOverlay(
+      allCards = previewCards,
+      onAddCard = {},
+      onOpenSettings = {},
+      onSelectCard = {},
+      onDismiss = {},
+      modifier = Modifier.statusBarsPadding(),
+    )
   }
 }

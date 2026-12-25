@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">Deck Demo</string>
+    <string name="app_name">WalletDeck</string>
     <string name="widget_description">Float your top card directly into Picture-in-Picture</string>
 </resources>

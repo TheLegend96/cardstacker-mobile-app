@@ -622,4 +622,43 @@ object DeckIcons {
       }
     }
   }
+
+  val SettingsCog: ImageVector by lazy {
+    strokeIcon("SettingsCog") {
+      path(
+        stroke = strokeBrush,
+        strokeLineWidth = 1.5f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+      ) {
+        val cx = 12f
+        val cy = 12f
+        val rInner = 6.9f
+        val rOuter = 9.5f
+        val teeth = 8
+        for (i in 0 until teeth) {
+          val baseDeg = i * (360f / teeth) - 90f
+          val pts =
+            listOf(
+              Pair(baseDeg - 13f, rInner),
+              Pair(baseDeg - 9f, rOuter),
+              Pair(baseDeg + 9f, rOuter),
+              Pair(baseDeg + 13f, rInner),
+            )
+          pts.forEachIndexed { idx, (deg, r) ->
+            val rad = Math.toRadians(deg.toDouble())
+            val x = cx + (r * kotlin.math.cos(rad)).toFloat()
+            val y = cy + (r * kotlin.math.sin(rad)).toFloat()
+            if (i == 0 && idx == 0) moveTo(x, y) else lineTo(x, y)
+          }
+        }
+        close()
+        // Center axle ring
+        moveTo(15f, 12f)
+        arcTo(3f, 3f, 0f, true, true, 9f, 12f)
+        arcTo(3f, 3f, 0f, true, true, 15f, 12f)
+        close()
+      }
+    }
+  }
 }

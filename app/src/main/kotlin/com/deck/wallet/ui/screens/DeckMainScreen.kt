@@ -124,6 +124,9 @@ import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.DeckMotion
 import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.FlippableCard
+import com.deck.wallet.ui.components.WalletDeckQuickSearchOverlay
+import com.deck.wallet.ui.components.WalletDeckTopHeader
+import com.deck.wallet.ui.components.WalletFloatingBottomDock
 import com.deck.wallet.ui.components.WalletHardwareMetrics
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
@@ -204,6 +207,7 @@ fun DeckMainScreen(
 
   val creditCount = cards.count { it.kind == CardKind.CREDIT }
   val showFilters = creditCount > 0 && creditCount < cards.size
+  var isSearchOpen by remember(cards.isEmpty()) { mutableStateOf(false) }
 
   Box(
     modifier =
@@ -250,6 +254,7 @@ fun DeckMainScreen(
             copiedField = copiedField,
             onSelectFilter = onSelectFilter,
             onAddCard = { onOpenAdd() },
+            onOpenSearch = { isSearchOpen = true },
             onSelectCard = onSelectCard,
             onSelectCardAndFlip = onSelectCardAndFlip,
             onToggleFlip = onToggleFlip,
@@ -283,6 +288,7 @@ fun DeckMainScreen(
             copiedField = copiedField,
             onSelectFilter = onSelectFilter,
             onAddCard = { onOpenAdd() },
+            onOpenSearch = { isSearchOpen = true },
             onSelectCardAndFlip = onSelectCardAndFlip,
             onToggleFlip = onToggleFlip,
             onClearFlip = onClearFlip,
@@ -297,6 +303,30 @@ fun DeckMainScreen(
             modifier = Modifier.fillMaxSize(),
           )
         }
+      }
+
+      AnimatedVisibility(
+        visible = isSearchOpen,
+        enter = fadeIn(tween(180)),
+        exit = fadeOut(tween(140)),
+        modifier = Modifier.fillMaxSize().zIndex(1200f),
+      ) {
+        WalletDeckQuickSearchOverlay(
+          allCards = cards,
+          onAddCard = {
+            isSearchOpen = false
+            onOpenAdd()
+          },
+          onOpenSettings = onOpenSettings,
+          onSelectCard = { picked ->
+            isSearchOpen = false
+            if (visibleCards.none { it.id == picked.id }) {
+              onSelectFilter(DeckFilter.ALL)
+            }
+            onSelectCardAndFlip(picked.id)
+          },
+          onDismiss = { isSearchOpen = false },
+        )
       }
     }
   }
@@ -333,6 +363,7 @@ private fun CardStackStage(
   copiedField: String?,
   onSelectFilter: (DeckFilter) -> Unit,
   onAddCard: () -> Unit,
+  onOpenSearch: () -> Unit,
   onSelectCard: (String) -> Unit,
   onSelectCardAndFlip: (String) -> Unit,
   onToggleFlip: () -> Unit,
@@ -635,10 +666,8 @@ private fun CardStackStage(
     val viewportW = maxWidth.value
     val viewportH = maxHeight.value
 
-    // Sacred top logo safe zone so even 10-20+ stacked cards never crowd or touch the Flame icon
-    val logoHeightDp = if (viewportH <= 560f) 56f else 72f
-    val logoTopBaseDp = if (viewportH <= 560f) 10f else 22f
-    val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 16f
+    // Unified 56dp WalletDeck top bar safe zone above the classic card stack
+    val logoSafeBottomDp = 64f
 
     val bottomDockReserveDp = navBarBottomDp + 86f
     val available = max(160f, viewportH - logoSafeBottomDp - bottomDockReserveDp)
@@ -856,37 +885,12 @@ private fun CardStackStage(
             }
           },
     ) {
-      // Bold Deck flame mark pinned cleanly in its sacred top zone above the card stack
-      // Tap or long-press opens Settings
-      Box(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(top = logoTopBaseDp.dp)
-            .zIndex(20f),
-        contentAlignment = Alignment.Center,
-      ) {
-        Image(
-          painter = painterResource(id = R.drawable.deck_flame),
-          contentDescription = "Deck settings",
-          contentScale = ContentScale.Fit,
-          modifier =
-            Modifier
-              .height(logoHeightDp.dp)
-              .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  onOpenSettings()
-                },
-                onLongClick = {
-                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                  onOpenSettings()
-                },
-              ),
-        )
-      }
+      // Unified WalletDeck top bar shared across Stack, Grid, and List
+      WalletDeckTopHeader(
+        onAddCard = onAddCard,
+        onOpenSettings = onOpenSettings,
+        modifier = Modifier.align(Alignment.TopCenter).zIndex(920f),
+      )
 
       // Card stack origin container with per-card horizontal filter flights & collapse/fan-out
       Box(
@@ -1182,7 +1186,7 @@ private fun CardStackStage(
         }
       }
 
-      // Clean floating bottom dock: sliding category pill ('All / Credit / Savings') + circular '+' Add card
+      // Clean floating bottom dock: sliding category pill ('All / Credit / Savings') + circular Search trigger
       WalletFloatingBottomDock(
         allCount = allCards.size,
         creditCount = creditCount,
@@ -1190,195 +1194,8 @@ private fun CardStackStage(
         showFilters = showFilters,
         selectedFilter = filter,
         onSelectFilter = onSelectFilter,
-        onAddCard = onAddCard,
+        onOpenSearch = onOpenSearch,
         modifier = Modifier.align(Alignment.BottomCenter).zIndex(960f),
-      )
-    }
-  }
-}
-
-@Composable
-internal fun WalletFloatingBottomDock(
-  allCount: Int,
-  creditCount: Int,
-  debitCount: Int,
-  showFilters: Boolean,
-  selectedFilter: DeckFilter,
-  onSelectFilter: (DeckFilter) -> Unit,
-  onAddCard: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val haptics = LocalHapticFeedback.current
-  val counts =
-    mapOf(
-      DeckFilter.ALL to allCount,
-      DeckFilter.CREDIT to creditCount,
-      DeckFilter.DEBIT to debitCount,
-    )
-
-  Row(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .navigationBarsPadding()
-        .padding(horizontal = 18.dp, vertical = 14.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-  ) {
-    if (showFilters) {
-      val segments = DeckFilter.entries
-      val selectedIdx = segments.indexOf(selectedFilter).coerceAtLeast(0)
-      val segmentWidthDp = 76.dp
-      val pillPadding = 4.dp
-      var isScrubbing by remember { mutableStateOf(false) }
-      var scrubIndex by remember { mutableIntStateOf(selectedIdx) }
-      val activeSegmentIdx = if (isScrubbing) scrubIndex else selectedIdx
-
-      val indicatorOffset by
-        animateDpAsState(
-          targetValue = segmentWidthDp * activeSegmentIdx,
-          animationSpec =
-            spring(
-              dampingRatio = 0.82f,
-              stiffness = 460f,
-            ),
-          label = "pill_slide",
-        )
-      val indicatorScale by
-        animateFloatAsState(
-          targetValue = if (isScrubbing) 0.95f else 1f,
-          animationSpec = spring(stiffness = 500f),
-          label = "pill_press",
-        )
-
-      val density = LocalDensity.current
-      val segWidthPx = with(density) { segmentWidthDp.toPx() }
-
-      Box(
-        modifier =
-          Modifier
-            .shadow(10.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x28000000))
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.96f))
-            .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
-            .padding(pillPadding)
-            .pointerInput(segments, counts) {
-              detectHorizontalDragGestures(
-                onDragStart = { offset ->
-                  isScrubbing = true
-                  val idx = (offset.x / segWidthPx).toInt().coerceIn(0, segments.lastIndex)
-                  scrubIndex = idx
-                },
-                onDragCancel = { isScrubbing = false },
-                onDragEnd = {
-                  isScrubbing = false
-                  val chosen = segments[scrubIndex]
-                  if ((counts[chosen] ?: 0) > 0 && chosen != selectedFilter) {
-                    onSelectFilter(chosen)
-                  }
-                },
-                onHorizontalDrag = { change, _ ->
-                  val idx = (change.position.x / segWidthPx).toInt().coerceIn(0, segments.lastIndex)
-                  if (idx != scrubIndex && (counts[segments[idx]] ?: 0) > 0) {
-                    scrubIndex = idx
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onSelectFilter(segments[idx])
-                  }
-                },
-              )
-            },
-      ) {
-        // Sliding dark ink pill indicator
-        Box(
-          modifier =
-            Modifier
-              .offset(x = indicatorOffset)
-              .width(segmentWidthDp)
-              .height(40.dp)
-              .graphicsLayer {
-                scaleX = indicatorScale
-                scaleY = indicatorScale
-              }
-              .clip(CircleShape)
-              .background(Color(0xFF171718)),
-        )
-
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          segments.forEachIndexed { idx, item ->
-            val selected = idx == activeSegmentIdx
-            val count = counts[item] ?: 0
-            val enabled = count > 0
-            val labelColor by
-              animateColorAsState(
-                targetValue =
-                  when {
-                    selected -> Color.White
-                    enabled -> Color(0xFF545455)
-                    else -> Color(0xFF545455).copy(alpha = 0.43f)
-                  },
-                animationSpec = tween(180),
-                label = "pill_label_color",
-              )
-
-            Row(
-              modifier =
-                Modifier
-                  .width(segmentWidthDp)
-                  .height(40.dp)
-                  .clip(CircleShape)
-                  .clickable(
-                    enabled = enabled,
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                  ) {
-                    if (item != selectedFilter) {
-                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                      onSelectFilter(item)
-                    }
-                  },
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-            ) {
-              Text(
-                text = item.label,
-                color = labelColor,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-              )
-              if (selected) {
-                Text(
-                  text = count.toString(),
-                  color = Color.White.copy(alpha = 0.78f),
-                  fontSize = 11.sp,
-                  maxLines = 1,
-                )
-              }
-            }
-          }
-        }
-      }
-    }
-
-    // Crisp circular '+' Add card trigger paired cleanly beside filters
-    Box(
-      modifier =
-        Modifier
-          .size(48.dp)
-          .shadow(10.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x2E000000))
-          .clip(CircleShape)
-          .background(Color(0xFF171718))
-          .clickable {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onAddCard()
-          },
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        imageVector = DeckIcons.Plus,
-        contentDescription = "Add card",
-        tint = Color.White,
-        modifier = Modifier.size(19.dp),
       )
     }
   }

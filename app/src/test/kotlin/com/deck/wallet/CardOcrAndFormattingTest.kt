@@ -1,7 +1,11 @@
 package com.deck.wallet
 
 import com.deck.wallet.model.CardFormatter
+import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
+import com.deck.wallet.model.DemoSampleDeck
+import com.deck.wallet.ui.components.compactBankLabel
+import com.deck.wallet.ui.components.filterWalletCards
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,5 +70,58 @@ class CardOcrAndFormattingTest {
       }.timeInMillis
     assertTrue(CardFormatter.isExpiringSoon("01/27", dec2026Cal))
     assertFalse(CardFormatter.isExpiringSoon("08/29", dec2026Cal))
+  }
+
+  @Test
+  fun compactBankLabel_normalizesCommonIssuers() {
+    assertEquals("HDFC", compactBankLabel("HDFC Bank"))
+    assertEquals("SBI", compactBankLabel("State Bank of India"))
+    assertEquals("IDFC FIRST", compactBankLabel("IDFC FIRST Bank"))
+    assertEquals("HSBC", compactBankLabel("HSBC"))
+  }
+
+  @Test
+  fun filterWalletCards_filtersByBankTypeNetworkAndQuery() {
+    val deck = DemoSampleDeck.cards()
+
+    val hdfcCredit =
+      filterWalletCards(
+        cards = deck,
+        query = "",
+        kind = CardKind.CREDIT,
+        network = null,
+        bank = "HDFC",
+      )
+    assertEquals(listOf("preview-infinia", "preview-swiggy"), hdfcCredit.map { it.id })
+
+    val sbiChip =
+      filterWalletCards(
+        cards = deck,
+        query = "",
+        kind = null,
+        network = null,
+        bank = "SBI",
+      )
+    assertEquals(listOf("preview-cashback"), sbiChip.map { it.id })
+
+    val forexQuery =
+      filterWalletCards(
+        cards = deck,
+        query = "forex",
+        kind = null,
+        network = null,
+        bank = null,
+      )
+    assertEquals(listOf("preview-hsbc"), forexQuery.map { it.id })
+
+    val last4AndSavings =
+      filterWalletCards(
+        cards = deck,
+        query = "6148",
+        kind = CardKind.DEBIT,
+        network = CardNetwork.RUPAY,
+        bank = null,
+      )
+    assertEquals(listOf("preview-federal"), last4AndSavings.map { it.id })
   }
 }
