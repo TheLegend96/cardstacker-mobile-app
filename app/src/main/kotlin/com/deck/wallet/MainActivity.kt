@@ -324,11 +324,15 @@ class MainActivity : FragmentActivity() {
                   activeSheet = null
                 },
                 onSaveNewWithCelebration = { card, startRect ->
-                  hiddenCardId = card.id
-                  stackCollapsed = true
-                  stackHidden = false
-                  viewModel.saveCard(card)
-                  celebratingCard = CardAddedTransition(card = card, startRect = startRect)
+                  if (state.settings.viewMode == com.deck.wallet.model.DeckViewMode.STACK) {
+                    hiddenCardId = card.id
+                    stackCollapsed = true
+                    stackHidden = false
+                    viewModel.saveCard(card)
+                    celebratingCard = CardAddedTransition(card = card, startRect = startRect)
+                  } else {
+                    viewModel.saveCard(card)
+                  }
                   activeSheet = null
                 },
               )

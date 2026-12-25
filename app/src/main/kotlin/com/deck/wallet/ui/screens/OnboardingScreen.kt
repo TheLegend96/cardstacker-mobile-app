@@ -1198,7 +1198,7 @@ private fun OnboardingStackHero() {
         modifier = Modifier.size(14.dp),
       )
       Text(
-        text = "Debit A/c & IFSC locked",
+        text = "Savings A/c & IFSC locked",
         color = Color(0xFF141416),
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,

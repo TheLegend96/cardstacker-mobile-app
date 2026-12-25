@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 enum class CardKind(val label: String) {
   CREDIT("Credit"),
-  DEBIT("Debit"),
+  DEBIT("Savings"),
 }
 
 enum class CardNetwork(val label: String) {
@@ -189,7 +189,7 @@ val CardFinish.defaultPattern: CardPattern
 enum class DeckFilter(val label: String) {
   ALL("All"),
   CREDIT("Credit"),
-  DEBIT("Debit"),
+  DEBIT("Savings"),
 }
 
 enum class DeckViewMode(val label: String) {

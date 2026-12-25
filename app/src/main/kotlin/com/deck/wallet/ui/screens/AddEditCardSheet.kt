@@ -255,8 +255,8 @@ fun AddEditCardContent(
   val previewCard =
     CardItem(
       id = existingCard?.id ?: "preview",
-      nickname = "",
-      issuer = "",
+      nickname = nickname.trim(),
+      issuer = existingCard?.issuer ?: "",
       kind = kind,
       network = activeNetwork,
       number = rawDigits,

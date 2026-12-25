@@ -1,15 +1,12 @@
 package com.deck.wallet.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -24,7 +21,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
@@ -34,8 +30,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -50,11 +44,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,33 +63,35 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.zIndex
 import com.deck.wallet.R
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
+import com.deck.wallet.ui.components.CardBackFace
 import com.deck.wallet.ui.components.CardFrontFace
-import com.deck.wallet.ui.components.FlippableCard
-import com.deck.wallet.ui.components.WalletHardwareMetrics
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
 import kotlin.math.roundToInt
 
 /**
- * Clean Grid and List wallet layouts sharing Deck's flame header, brushed titanium bottom dock,
- * and centered `FlippableCard` inspector overlay so every card action works identically across all
- * three layout modes.
+ * Clean Grid and List wallet layouts with Deck's floating bottom filter + Add dock, smooth item
+ * insertion animations, and a spatial lift-and-flip hero transition when tapping any card.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -122,29 +124,57 @@ fun CardCatalogStage(
 ) {
   val haptics = LocalHapticFeedback.current
   val density = LocalDensity.current
-
   val canvasColor = DeckPalette.colors.background
+
+  // Live source tile/thumbnail bounds in root coordinates so tapping lifts the exact physical card
+  val cardBoundsMap = remember { mutableStateMapOf<String, Rect>() }
+  var stageOriginRoot by remember { mutableStateOf(Offset.Zero) }
+
+  // Persistent hero transition state supporting both opening AND returning smoothly to source slot
+  var heroCard by remember { mutableStateOf<CardItem?>(if (isFlipped) activeCard else null) }
+  val heroProgress = remember { Animatable(if (isFlipped) 1f else 0f) }
+
+  LaunchedEffect(isFlipped, activeCard.id, hiddenCardId) {
+    val shouldShow = isFlipped && activeCard.id != hiddenCardId
+    if (shouldShow) {
+      if (heroCard?.id != activeCard.id) {
+        heroCard = activeCard
+        heroProgress.snapTo(0f)
+      } else {
+        heroCard = activeCard
+      }
+      heroProgress.animateTo(
+        targetValue = 1f,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 320f),
+      )
+    } else if (heroCard != null) {
+      heroProgress.animateTo(
+        targetValue = 0f,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+      )
+      heroCard = null
+    }
+  }
+
+  // Keep open hero synced if the card was edited while open
+  LaunchedEffect(activeCard) {
+    if (heroCard?.id == activeCard.id) {
+      heroCard = activeCard
+    }
+  }
 
   BoxWithConstraints(
     modifier =
       modifier
         .fillMaxSize()
-        .background(canvasColor),
+        .background(canvasColor)
+        .onGloballyPositioned { coords -> stageOriginRoot = coords.positionInRoot() },
   ) {
     val viewportW = maxWidth.value
     val viewportH = maxHeight.value
     val navBarBottomDp =
       with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() / density.density }
-    val dockGeometry =
-      remember(viewportW, viewportH, navBarBottomDp) {
-        WalletHardwareMetrics.compute(
-          viewportW = viewportW,
-          viewportH = viewportH,
-          navBarBottomDp = navBarBottomDp,
-          launchProgress = 1f,
-        )
-      }
-    val dockClearanceDp = (viewportH - dockGeometry.dockWalletTopDp + 16f).coerceAtLeast(148f)
+    val dockClearanceDp = navBarBottomDp + 96f
 
     Column(
       modifier =
@@ -162,7 +192,7 @@ fun CardCatalogStage(
       ) {
         Image(
           painter = painterResource(id = R.drawable.deck_flame),
-          contentDescription = "Deck (tap or long-press for settings)",
+          contentDescription = "Deck settings",
           contentScale = ContentScale.Fit,
           modifier =
             Modifier
@@ -183,14 +213,14 @@ fun CardCatalogStage(
       }
 
       AnimatedContent(
-        targetState = Triple(viewMode, filter, cards.map { it.id }),
+        targetState = Pair(viewMode, filter),
         transitionSpec = {
           fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
             fadeOut(tween(120, easing = FastOutSlowInEasing))
         },
         modifier = Modifier.weight(1f),
         label = "grid_list_switch",
-      ) { (currentMode, _, _) ->
+      ) { (currentMode, _) ->
         val displayedCards =
           remember(cards, hiddenCardId) {
             if (hiddenCardId == null) cards else cards.filterNot { it.id == hiddenCardId }
@@ -211,12 +241,16 @@ fun CardCatalogStage(
             verticalArrangement = Arrangement.spacedBy(16.dp),
           ) {
             items(displayedCards, key = { it.id }) { card ->
+              val isLifted = heroCard?.id == card.id && heroProgress.value > 0.01f
               CardGridTile(
                 card = card,
+                isHiddenDuringHero = isLifted,
+                onBoundsChanged = { bounds -> cardBoundsMap[card.id] = bounds },
                 onClick = {
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onSelectCardAndFlip(card.id)
                 },
+                modifier = Modifier.animateItem(),
               )
             }
           }
@@ -233,12 +267,16 @@ fun CardCatalogStage(
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             items(displayedCards, key = { it.id }) { card ->
+              val isLifted = heroCard?.id == card.id && heroProgress.value > 0.01f
               CardListRowItem(
                 card = card,
+                isHiddenDuringHero = isLifted,
+                onBoundsChanged = { bounds -> cardBoundsMap[card.id] = bounds },
                 onClick = {
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onSelectCardAndFlip(card.id)
                 },
+                modifier = Modifier.animateItem(),
               )
             }
           }
@@ -246,66 +284,23 @@ fun CardCatalogStage(
       }
     }
 
-    // Soft bottom fade gradient right above titanium wallet dock so cards don't hard-clip
+    // Gentle canvas fade behind floating bottom capsule + '+' button
     Box(
       modifier =
         Modifier
           .fillMaxWidth()
-          .height(52.dp)
-          .offset(y = (dockGeometry.dockWalletTopDp - 32f).dp)
-          .zIndex(180f)
+          .height((navBarBottomDp + 76f).dp)
+          .align(Alignment.BottomCenter)
+          .zIndex(900f)
           .background(
             Brush.verticalGradient(
-              colors = listOf(Color.Transparent, canvasColor.copy(alpha = 0.92f)),
+              colors = listOf(Color.Transparent, canvasColor.copy(alpha = 0.94f)),
             ),
           ),
     )
 
-    // Docked Metallic Wallet Back + Front Pocket + Controls (identical hardware dock across modes)
-    Box(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .offset(y = dockGeometry.walletTopDp.dp)
-          .zIndex(200f),
-      contentAlignment = Alignment.TopCenter,
-    ) {
-      Image(
-        painter = painterResource(id = R.drawable.deck_wallet_back),
-        contentDescription = null,
-        contentScale = ContentScale.FillBounds,
-        modifier =
-          Modifier
-            .requiredWidth(dockGeometry.walletWidthDp.dp)
-            .requiredHeight(dockGeometry.walletHeightDp.dp),
-      )
-    }
-
-    Box(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .offset(y = dockGeometry.walletTopDp.dp)
-          .zIndex(900f),
-      contentAlignment = Alignment.TopCenter,
-    ) {
-      Image(
-        painter = painterResource(id = R.drawable.deck_wallet_front),
-        contentDescription = null,
-        contentScale = ContentScale.FillBounds,
-        modifier =
-          Modifier
-            .requiredWidth(dockGeometry.walletWidthDp.dp)
-            .requiredHeight(dockGeometry.walletHeightDp.dp),
-      )
-    }
-
-    MetallicWalletDockControls(
-      walletTopDp = dockGeometry.walletTopDp,
-      walletHeightDp = dockGeometry.walletHeightDp,
-      viewportHeightDp = viewportH,
-      navBarBottomDp = navBarBottomDp,
-      dockUiT = 1f,
+    // Clean floating category filter capsule + circular '+' button
+    WalletFloatingBottomDock(
       allCount = allCards.size,
       creditCount = creditCount,
       debitCount = debitCount,
@@ -313,28 +308,31 @@ fun CardCatalogStage(
       selectedFilter = filter,
       onSelectFilter = onSelectFilter,
       onAddCard = onAddCard,
+      modifier = Modifier.align(Alignment.BottomCenter).zIndex(960f),
     )
 
-    // Focused Flippable Card Inspector Overlay when user taps any card in Grid or List
-    AnimatedVisibility(
-      visible = isFlipped && activeCard.id != hiddenCardId,
-      enter = fadeIn(tween(180)),
-      exit = fadeOut(tween(150)),
-      modifier = Modifier.fillMaxSize().zIndex(1100f),
-    ) {
-      FocusedCardInspectorOverlay(
-        card = activeCard,
+    // Spatial Lift-and-Flip Hero Overlay
+    val currentHero = heroCard
+    if (currentHero != null) {
+      SpatialHeroCardOverlay(
+        card = currentHero,
+        progress = heroProgress.value,
+        sourceRectRoot = cardBoundsMap[currentHero.id],
+        stageOriginRoot = stageOriginRoot,
+        stageWidthPx = with(density) { viewportW.dp.toPx() },
+        stageHeightPx = with(density) { viewportH.dp.toPx() },
         cardWidthDp = (viewportW - 36f).coerceIn(280f, 360f),
         isNumberRevealed = isNumberRevealed,
         copiedField = copiedField,
         onDismiss = onClearFlip,
         onToggleFlip = onToggleFlip,
         onToggleReveal = onToggleReveal,
-        onCopyNumber = { onCopyNumber(activeCard) },
-        onEdit = { onEdit(activeCard) },
-        onOpenBankAccount = { onOpenBankAccount(activeCard) },
-        onFloatPip = { onFloatPip(activeCard) },
+        onCopyNumber = { onCopyNumber(currentHero) },
+        onEdit = { onEdit(currentHero) },
+        onOpenBankAccount = { onOpenBankAccount(currentHero) },
+        onFloatPip = { onFloatPip(currentHero) },
         onActiveCardBoundsChanged = onActiveCardBoundsChanged,
+        modifier = Modifier.fillMaxSize().zIndex(1100f),
       )
     }
   }
@@ -343,7 +341,10 @@ fun CardCatalogStage(
 @Composable
 private fun CardGridTile(
   card: CardItem,
+  isHiddenDuringHero: Boolean,
+  onBoundsChanged: (Rect) -> Unit,
   onClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val subtitle =
     buildString {
@@ -358,7 +359,7 @@ private fun CardGridTile(
 
   Column(
     modifier =
-      Modifier
+      modifier
         .fillMaxWidth()
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
@@ -372,6 +373,8 @@ private fun CardGridTile(
         Modifier
           .fillMaxWidth()
           .aspectRatio(5f / 3f)
+          .alpha(if (isHiddenDuringHero) 0f else 1f)
+          .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
           .shadow(
             elevation = 4.dp,
             shape = RoundedCornerShape(14.dp),
@@ -414,7 +417,10 @@ private fun CardGridTile(
 @Composable
 private fun CardListRowItem(
   card: CardItem,
+  isHiddenDuringHero: Boolean,
+  onBoundsChanged: (Rect) -> Unit,
   onClick: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val metaLine =
     buildString {
@@ -440,7 +446,7 @@ private fun CardListRowItem(
 
   Row(
     modifier =
-      Modifier
+      modifier
         .fillMaxWidth()
         .shadow(
           elevation = 2.dp,
@@ -462,6 +468,8 @@ private fun CardListRowItem(
         Modifier
           .width(88.dp)
           .aspectRatio(5f / 3f)
+          .alpha(if (isHiddenDuringHero) 0f else 1f)
+          .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
           .clip(RoundedCornerShape(9.dp))
           .border(0.5.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(9.dp)),
     ) {
@@ -508,9 +516,18 @@ private fun CardListRowItem(
   }
 }
 
+/**
+ * Animates a card physically from its source tile/row thumbnail to the center of the screen while
+ * flipping `0f -> 180f` on the Y axis, then reverses smoothly back into its slot on dismiss.
+ */
 @Composable
-private fun FocusedCardInspectorOverlay(
+private fun SpatialHeroCardOverlay(
   card: CardItem,
+  progress: Float,
+  sourceRectRoot: Rect?,
+  stageOriginRoot: Offset,
+  stageWidthPx: Float,
+  stageHeightPx: Float,
   cardWidthDp: Float,
   isNumberRevealed: Boolean,
   copiedField: String?,
@@ -522,85 +539,99 @@ private fun FocusedCardInspectorOverlay(
   onOpenBankAccount: () -> Unit,
   onFloatPip: () -> Unit,
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
+  val density = LocalDensity.current
   val haptics = LocalHapticFeedback.current
-  val entryScale = remember(card.id) { Animatable(0.92f) }
-  LaunchedEffect(card.id) {
-    entryScale.animateTo(
-      1f,
-      animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
-    )
+  val t = progress.coerceIn(0f, 1f)
+
+  val targetWidthPx = with(density) { cardWidthDp.dp.toPx() }
+  val targetHeightPx = targetWidthPx * 3f / 5f
+  val targetCenterX = stageWidthPx * 0.5f
+  val targetCenterY = stageHeightPx * 0.45f
+
+  val srcCenterX: Float
+  val srcCenterY: Float
+  val startScale: Float
+  if (sourceRectRoot != null && sourceRectRoot.width > 1f) {
+    srcCenterX = (sourceRectRoot.left - stageOriginRoot.x) + sourceRectRoot.width * 0.5f
+    srcCenterY = (sourceRectRoot.top - stageOriginRoot.y) + sourceRectRoot.height * 0.5f
+    startScale = (sourceRectRoot.width / targetWidthPx).coerceIn(0.15f, 1f)
+  } else {
+    srcCenterX = targetCenterX
+    srcCenterY = targetCenterY + with(density) { 28.dp.toPx() }
+    startScale = 0.72f
   }
+
+  val currentScale = lerp(startScale, 1f, t)
+  val currentCenterX = lerp(srcCenterX, targetCenterX, t)
+  val currentCenterY = lerp(srcCenterY, targetCenterY, t)
+  val cardTopLeftX = currentCenterX - targetWidthPx * 0.5f
+  val cardTopLeftY = currentCenterY - targetHeightPx * 0.5f
+  val rotationDeg = lerp(0f, 180f, t)
+  val chromeAlpha = ((t - 0.55f) / 0.45f).coerceIn(0f, 1f)
 
   Box(
     modifier =
-      Modifier
+      modifier
         .fillMaxSize()
-        .background(Color(0xCC0B0C10))
+        .background(Color(0xCC0B0C10).copy(alpha = 0.80f * t))
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
-          onClick = onDismiss,
+          onClick = { if (t > 0.2f) onDismiss() },
         ),
-    contentAlignment = Alignment.Center,
   ) {
-    Column(
-      modifier =
-        Modifier
-          .padding(horizontal = 18.dp)
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = {},
-          ),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    // Subtle close button aligned above top-right corner of the landed card
+    if (chromeAlpha > 0.02f) {
       Box(
-        modifier = Modifier.width(cardWidthDp.dp),
-        contentAlignment = Alignment.CenterEnd,
-      ) {
-        Box(
-          modifier =
-            Modifier
-              .size(34.dp)
-              .clip(CircleShape)
-              .background(Color(0xFF23242A))
-              .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
-              .clickable { onDismiss() },
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = DeckIcons.Close,
-            contentDescription = "Close card",
-            tint = Color.White,
-            modifier = Modifier.size(15.dp),
-          )
-        }
-      }
-
-      FlippableCard(
-        card = card,
-        isFlipped = true,
-        numberRevealed = isNumberRevealed,
-        copiedField = copiedField,
-        onToggleFlip = {
-          haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-          onToggleFlip()
-        },
-        onToggleReveal = onToggleReveal,
-        onCopyNumber = onCopyNumber,
-        onEdit = onEdit,
-        onOpenBankAccount = onOpenBankAccount,
         modifier =
           Modifier
-            .width(cardWidthDp.dp)
-            .graphicsLayer {
-              val s = entryScale.value
-              scaleX = s
-              scaleY = s
+            .offset {
+              IntOffset(
+                x = (targetCenterX + targetWidthPx * 0.5f - with(density) { 36.dp.toPx() }).roundToInt(),
+                y = (targetCenterY - targetHeightPx * 0.5f - with(density) { 48.dp.toPx() }).roundToInt(),
+              )
             }
-            .onGloballyPositioned { coords ->
+            .alpha(chromeAlpha)
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF23242A))
+            .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            .clickable { onDismiss() },
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = DeckIcons.Close,
+          contentDescription = "Close card",
+          tint = Color.White,
+          modifier = Modifier.size(15.dp),
+        )
+      }
+    }
+
+    // Traveling & 3D-flipping card hero
+    Box(
+      modifier =
+        Modifier
+          .offset { IntOffset(cardTopLeftX.roundToInt(), cardTopLeftY.roundToInt()) }
+          .width(cardWidthDp.dp)
+          .aspectRatio(5f / 3f)
+          .graphicsLayer {
+            scaleX = currentScale
+            scaleY = currentScale
+            rotationY = rotationDeg
+            cameraDistance = 14f * density.density
+          }
+          .shadow(
+            elevation = lerp(4f, 18f, t).dp,
+            shape = RoundedCornerShape(16.dp),
+            ambientColor = Color(0x28000000),
+            spotColor = Color(0x48000000),
+          )
+          .clip(RoundedCornerShape(16.dp))
+          .onGloballyPositioned { coords ->
+            if (t > 0.90f) {
               val bounds: Rect = coords.boundsInWindow()
               onActiveCardBoundsChanged(
                 android.graphics.Rect(
@@ -610,35 +641,78 @@ private fun FocusedCardInspectorOverlay(
                   bounds.bottom.roundToInt(),
                 ),
               )
-            },
-      )
+            }
+          },
+    ) {
+      if (rotationDeg <= 90f) {
+        CardFrontFace(
+          card = card,
+          receded = false,
+          modifier = Modifier.fillMaxSize(),
+        )
+      } else {
+        CardBackFace(
+          card = card,
+          numberRevealed = isNumberRevealed,
+          copiedField = copiedField,
+          onToggleReveal = onToggleReveal,
+          onCopyNumber = onCopyNumber,
+          onEdit = onEdit,
+          onOpenBankAccount = onOpenBankAccount,
+          onFlipFront = {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            onToggleFlip()
+          },
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .graphicsLayer { rotationY = 180f },
+        )
+      }
+    }
 
-      Row(
+    // Centered 'Float over apps' pill cleanly positioned beneath landed card
+    if (chromeAlpha > 0.02f) {
+      Box(
         modifier =
           Modifier
-            .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x28000000))
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.96f))
-            .clickable {
-              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-              onFloatPip()
+            .fillMaxWidth()
+            .offset {
+              IntOffset(
+                x = 0,
+                y = (targetCenterY + targetHeightPx * 0.5f + with(density) { 18.dp.toPx() }).roundToInt(),
+              )
             }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .alpha(chromeAlpha),
+        contentAlignment = Alignment.Center,
       ) {
-        Icon(
-          imageVector = DeckIcons.PipWindow,
-          contentDescription = "Float over apps",
-          tint = Color(0xFF171718),
-          modifier = Modifier.size(17.dp),
-        )
-        Text(
-          text = "Float over apps",
-          fontSize = 13.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF171718),
-        )
+        Row(
+          modifier =
+            Modifier
+              .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x28000000))
+              .clip(CircleShape)
+              .background(Color.White.copy(alpha = 0.96f))
+              .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onFloatPip()
+              }
+              .padding(horizontal = 20.dp, vertical = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Icon(
+            imageVector = DeckIcons.PipWindow,
+            contentDescription = "Float over apps",
+            tint = Color(0xFF171718),
+            modifier = Modifier.size(17.dp),
+          )
+          Text(
+            text = "Float over apps",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFF171718),
+          )
+        }
       }
     }
   }

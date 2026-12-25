@@ -93,7 +93,7 @@ fun CardAddedCelebrationOverlay(
     val logoHeightDp = if (viewportH <= 560f) 56f else 72f
     val logoTopBaseDp = if (viewportH <= 560f) 10f else 22f
     val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 16f
-    val bottomDockReserve = if (viewportH <= 480f) 108f else 132f
+    val bottomDockReserve = if (viewportH <= 480f) 86f else 112f
     val available = max(160f, viewportH - logoSafeBottomDp - bottomDockReserve)
     val deckCardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
     val deckCardHeightDp = deckCardWidthDp * 3f / 5f

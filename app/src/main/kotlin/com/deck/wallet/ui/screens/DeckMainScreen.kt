@@ -625,33 +625,10 @@ private fun CardStackStage(
     }
   }
 
-  // Animated metallic Titanium Cardholder launch & fan-out reveal (hold 340ms -> smooth unsheathe & fan)
-  val launchAnim = remember { Animatable(if (isPreview) 1f else 0f) }
-  var launchReplayNonce by remember { mutableIntStateOf(0) }
-  LaunchedEffect(launchReplayNonce) {
-    if (isPreview) {
-      launchAnim.snapTo(1f)
-      return@LaunchedEffect
-    }
-    if (launchReplayNonce > 0) {
-      if (latestIsFlipped) latestOnClearFlip()
-      stopSpring()
-      launchAnim.animateTo(
-        targetValue = 0f,
-        animationSpec = tween(320, easing = FastOutSlowInEasing),
-      )
-    } else {
-      launchAnim.snapTo(0f)
-    }
-    delay(340L)
-    launchAnim.animateTo(
-      targetValue = 1f,
-      animationSpec = tween(720, easing = LinearEasing),
-    )
-    DeckHaptics.playSwipeSnapThud(context, view)
-  }
-
-  val p = launchAnim.value.coerceIn(0f, 1f)
+  // Direct clean card-stack presentation without steel wallet plates
+  val p = 1f
+  val fanT = 1f
+  val dockUiT = 1f
   val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
 
   BoxWithConstraints(modifier = modifier.fillMaxSize().clipToBounds()) {
@@ -663,17 +640,8 @@ private fun CardStackStage(
     val logoTopBaseDp = if (viewportH <= 560f) 10f else 22f
     val logoSafeBottomDp = logoTopBaseDp + logoHeightDp + 16f
 
-    val frame =
-      WalletHardwareMetrics.compute(
-        viewportW = viewportW,
-        viewportH = viewportH,
-        navBarBottomDp = navBarBottomDp,
-        launchProgress = p,
-      )
-    val fanT = frame.fanT
-    val dockUiT = frame.dockUiT
-
-    val available = max(160f, viewportH - logoSafeBottomDp - frame.bottomDockReserveDp)
+    val bottomDockReserveDp = navBarBottomDp + 86f
+    val available = max(160f, viewportH - logoSafeBottomDp - bottomDockReserveDp)
     val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
     val cardHeightDp = cardWidthDp * 3f / 5f
 
@@ -735,7 +703,6 @@ private fun CardStackStage(
     val velocityTracker = remember { VelocityTracker() }
 
     fun canAcceptCardTap(): Boolean {
-      if (launchAnim.value < 0.99f) return false
       if (!lastDownWasStationaryTap.value) return false
       if (android.os.SystemClock.uptimeMillis() < ignoreTapsUntilMs.longValue) return false
       if (abs(position - target) > 0.08f) return false
@@ -750,7 +717,6 @@ private fun CardStackStage(
           .pointerInput(cards.size, dragDistancePx) {
             awaitEachGesture {
               val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-              if (launchAnim.value < 0.99f) return@awaitEachGesture
               val downPos = down.position
               val downUptime = down.uptimeMillis
               val wasSettledOnDown =
@@ -891,7 +857,7 @@ private fun CardStackStage(
           },
     ) {
       // Bold Deck flame mark pinned cleanly in its sacred top zone above the card stack
-      // Tap replays the titanium wallet launch choreography; long-press opens Settings
+      // Tap or long-press opens Settings
       Box(
         modifier =
           Modifier
@@ -902,50 +868,23 @@ private fun CardStackStage(
       ) {
         Image(
           painter = painterResource(id = R.drawable.deck_flame),
-          contentDescription = "Deck (tap to replay wallet reveal, long-press for settings)",
+          contentDescription = "Deck settings",
           contentScale = ContentScale.Fit,
           modifier =
             Modifier
               .height(logoHeightDp.dp)
-              .alpha(lerp(0.75f, 1f, dockUiT))
               .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = {
-                  if (launchAnim.value >= 0.99f && !latestIsFlipped) {
-                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    launchReplayNonce++
-                  }
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onOpenSettings()
                 },
                 onLongClick = {
                   haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                   onOpenSettings()
                 },
               ),
-        )
-      }
-
-      // Metallic Wallet BACK SHELL (zIndex = 200f): sits BEHIND tucked cards & filter flights
-      Box(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .offset(y = frame.walletTopDp.dp)
-            .zIndex(200f),
-        contentAlignment = Alignment.TopCenter,
-      ) {
-        Image(
-          painter = painterResource(id = R.drawable.deck_wallet_back),
-          contentDescription = null,
-          contentScale = ContentScale.FillBounds,
-          modifier =
-            Modifier
-              .requiredWidth(frame.walletWidthDp.dp)
-              .requiredHeight(frame.walletHeightDp.dp)
-              .graphicsLayer {
-                rotationX = frame.walletPitchX
-                cameraDistance = 12f * density.density
-              },
         )
       }
 
@@ -1010,7 +949,7 @@ private fun CardStackStage(
         val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
 
         val packedScaleBase = 0.90f
-        val packedFrontTopDp = frame.centerWalletTopDp + 4f
+        val packedFrontTopDp = frontTopTarget
 
         cards.forEachIndexed { index, card ->
           val depth = DeckMotion.wrapFloat(index - position + wrapBias, cards.size) - wrapBias
@@ -1189,38 +1128,12 @@ private fun CardStackStage(
         }
       }
 
-      // Metallic Wallet FRONT CURVED POCKET PLATE (zIndex = 900f):
-      // Masks cards during Hold & Eject so they slide physically up out of the brushed-silver lip,
-      // then stretches full-bleed edge-to-end as the lower hardware shelf.
-      Box(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .offset(y = frame.walletTopDp.dp)
-            .zIndex(900f),
-        contentAlignment = Alignment.TopCenter,
-      ) {
-        Image(
-          painter = painterResource(id = R.drawable.deck_wallet_front),
-          contentDescription = null,
-          contentScale = ContentScale.FillBounds,
-          modifier =
-            Modifier
-              .requiredWidth(frame.walletWidthDp.dp)
-              .requiredHeight(frame.walletHeightDp.dp)
-              .graphicsLayer {
-                rotationX = frame.walletPitchX
-                cameraDistance = 12f * density.density
-              },
-        )
-      }
-
-      // Contextual PiP button hovering cleanly between the flipped card and the docked titanium shelf
+      // Contextual PiP button hovering cleanly between the flipped card and the floating bottom dock
       val frontCardOffsetTopDp =
         if (cards.size == 1) animatedSmallDeckOrigin
         else frontTopTarget
       val pipButtonTopDp =
-        (frontCardOffsetTopDp + cardHeightDp + 10f).coerceAtMost(frame.dockWalletTopDp - 44f)
+        (frontCardOffsetTopDp + cardHeightDp + 12f).coerceAtMost(viewportH - bottomDockReserveDp - 50f)
       Box(
         modifier =
           Modifier
@@ -1230,7 +1143,7 @@ private fun CardStackStage(
         contentAlignment = Alignment.TopCenter,
       ) {
         AnimatedVisibility(
-          visible = isFlipped && !stackCollapsed && !stackHidden && p > 0.88f,
+          visible = isFlipped && !stackCollapsed && !stackHidden,
           enter =
             fadeIn(tween(200)) +
               scaleIn(initialScale = 0.86f, animationSpec = spring(dampingRatio = 0.75f, stiffness = 440f)),
@@ -1269,34 +1182,23 @@ private fun CardStackStage(
         }
       }
 
-      // Docked wallet interactive hardware controls: white '+' clasp inside dark pocket + sliding frosted pill
-      if (dockUiT > 0.01f) {
-        MetallicWalletDockControls(
-          walletTopDp = frame.walletTopDp,
-          walletHeightDp = frame.walletHeightDp,
-          viewportHeightDp = viewportH,
-          navBarBottomDp = navBarBottomDp,
-          dockUiT = dockUiT,
-          allCount = allCards.size,
-          creditCount = creditCount,
-          debitCount = debitCount,
-          showFilters = showFilters,
-          selectedFilter = filter,
-          onSelectFilter = onSelectFilter,
-          onAddCard = onAddCard,
-        )
-      }
+      // Clean floating bottom dock: sliding category pill ('All / Credit / Savings') + circular '+' Add card
+      WalletFloatingBottomDock(
+        allCount = allCards.size,
+        creditCount = creditCount,
+        debitCount = debitCount,
+        showFilters = showFilters,
+        selectedFilter = filter,
+        onSelectFilter = onSelectFilter,
+        onAddCard = onAddCard,
+        modifier = Modifier.align(Alignment.BottomCenter).zIndex(960f),
+      )
     }
   }
 }
 
 @Composable
-internal fun MetallicWalletDockControls(
-  walletTopDp: Float,
-  walletHeightDp: Float,
-  viewportHeightDp: Float,
-  navBarBottomDp: Float,
-  dockUiT: Float,
+internal fun WalletFloatingBottomDock(
   allCount: Int,
   creditCount: Int,
   debitCount: Int,
@@ -1304,6 +1206,7 @@ internal fun MetallicWalletDockControls(
   selectedFilter: DeckFilter,
   onSelectFilter: (DeckFilter) -> Unit,
   onAddCard: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val haptics = LocalHapticFeedback.current
   val counts =
@@ -1313,69 +1216,20 @@ internal fun MetallicWalletDockControls(
       DeckFilter.DEBIT to debitCount,
     )
 
-  val plusSizeDp = WalletHardwareMetrics.PLUS_SIZE_DP
-  val plusTopDp = walletTopDp + walletHeightDp * WalletHardwareMetrics.PLUS_CENTER_RATIO - plusSizeDp / 2f
-
-  // White circular '+' button nested 100% INSIDE the dark pocket cavity above the curved silver lip
-  Box(
+  Row(
     modifier =
-      Modifier
+      modifier
         .fillMaxWidth()
-        .offset(y = plusTopDp.dp)
-        .zIndex(960f),
-    contentAlignment = Alignment.TopCenter,
+        .navigationBarsPadding()
+        .padding(horizontal = 18.dp, vertical = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
   ) {
-    Box(
-      modifier =
-        Modifier
-          .size(plusSizeDp.dp)
-          .graphicsLayer {
-            val s = lerp(0.68f, 1f, dockUiT)
-            scaleX = s
-            scaleY = s
-            alpha = dockUiT
-          }
-          .shadow(
-            elevation = 8.dp,
-            shape = CircleShape,
-            ambientColor = Color(0x2A000000),
-            spotColor = Color(0x44000000),
-          )
-          .clip(CircleShape)
-          .background(Color.White)
-          .border(1.dp, Color(0x18FFFFFF), CircleShape)
-          .clickable(enabled = dockUiT > 0.85f) {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onAddCard()
-          },
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        imageVector = DeckIcons.Plus,
-        contentDescription = "Add card",
-        tint = Color(0xFF171718),
-        modifier = Modifier.size(19.dp),
-      )
-    }
-  }
-
-  // Frosted high-contrast sliding pill ('All / Credit / Debit') seated in the lower brushed titanium plate
-  if (showFilters) {
-    val filterTopDp =
-      (walletTopDp + walletHeightDp * WalletHardwareMetrics.FILTER_TOP_RATIO)
-        .coerceAtMost(viewportHeightDp - navBarBottomDp - 52f)
-    Box(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .offset(y = filterTopDp.dp)
-          .zIndex(960f),
-      contentAlignment = Alignment.TopCenter,
-    ) {
+    if (showFilters) {
       val segments = DeckFilter.entries
       val selectedIdx = segments.indexOf(selectedFilter).coerceAtLeast(0)
-      val segmentWidthDp = 70.dp
-      val pillPadding = 3.5.dp
+      val segmentWidthDp = 76.dp
+      val pillPadding = 4.dp
       var isScrubbing by remember { mutableStateOf(false) }
       var scrubIndex by remember { mutableIntStateOf(selectedIdx) }
       val activeSegmentIdx = if (isScrubbing) scrubIndex else selectedIdx
@@ -1403,11 +1257,10 @@ internal fun MetallicWalletDockControls(
       Box(
         modifier =
           Modifier
-            .graphicsLayer { alpha = dockUiT }
-            .shadow(8.dp, CircleShape, ambientColor = Color(0x18000000), spotColor = Color(0x2C000000))
+            .shadow(10.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x28000000))
             .clip(CircleShape)
-            .background(Color(0xFFF6F6F8).copy(alpha = 0.94f))
-            .border(1.dp, Color(0x22FFFFFF), CircleShape)
+            .background(Color.White.copy(alpha = 0.96f))
+            .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
             .padding(pillPadding)
             .pointerInput(segments, counts) {
               detectHorizontalDragGestures(
@@ -1435,13 +1288,13 @@ internal fun MetallicWalletDockControls(
               )
             },
       ) {
-        // Sliding black pill indicator underneath labels
+        // Sliding dark ink pill indicator
         Box(
           modifier =
             Modifier
               .offset(x = indicatorOffset)
               .width(segmentWidthDp)
-              .height(38.dp)
+              .height(40.dp)
               .graphicsLayer {
                 scaleX = indicatorScale
                 scaleY = indicatorScale
@@ -1471,7 +1324,7 @@ internal fun MetallicWalletDockControls(
               modifier =
                 Modifier
                   .width(segmentWidthDp)
-                  .height(38.dp)
+                  .height(40.dp)
                   .clip(CircleShape)
                   .clickable(
                     enabled = enabled,
@@ -1489,7 +1342,7 @@ internal fun MetallicWalletDockControls(
               Text(
                 text = item.label,
                 color = labelColor,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
               )
@@ -1497,7 +1350,7 @@ internal fun MetallicWalletDockControls(
                 Text(
                   text = count.toString(),
                   color = Color.White.copy(alpha = 0.78f),
-                  fontSize = 12.sp,
+                  fontSize = 11.sp,
                   maxLines = 1,
                 )
               }
@@ -1505,6 +1358,28 @@ internal fun MetallicWalletDockControls(
           }
         }
       }
+    }
+
+    // Crisp circular '+' Add card trigger paired cleanly beside filters
+    Box(
+      modifier =
+        Modifier
+          .size(48.dp)
+          .shadow(10.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x2E000000))
+          .clip(CircleShape)
+          .background(Color(0xFF171718))
+          .clickable {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onAddCard()
+          },
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = DeckIcons.Plus,
+        contentDescription = "Add card",
+        tint = Color.White,
+        modifier = Modifier.size(19.dp),
+      )
     }
   }
 }

@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -657,6 +659,43 @@ fun rememberCardFrontBitmap(imageId: String?): ImageBitmap? {
 }
 
 @Composable
+private fun rememberTopStripDarkInk(
+  bitmap: ImageBitmap,
+  fallbackDarkInk: Boolean,
+): Boolean =
+  remember(bitmap, fallbackDarkInk) {
+    runCatching {
+      val androidBmp = bitmap.asAndroidBitmap()
+      val w = androidBmp.width
+      val h = androidBmp.height
+      if (w < 8 || h < 8) return@runCatching fallbackDarkInk
+      var sumLum = 0f
+      var count = 0
+      val x0 = (w * 0.06f).toInt()
+      val x1 = (w * 0.88f).toInt().coerceAtLeast(x0 + 1)
+      val y0 = (h * 0.06f).toInt()
+      val y1 = (h * 0.28f).toInt().coerceAtLeast(y0 + 1)
+      val stepX = ((x1 - x0) / 10).coerceAtLeast(1)
+      val stepY = ((y1 - y0) / 4).coerceAtLeast(1)
+      var y = y0
+      while (y <= y1 && y < h) {
+        var x = x0
+        while (x <= x1 && x < w) {
+          val px = androidBmp.getPixel(x, y)
+          val r = ((px shr 16) and 0xFF) / 255f
+          val g = ((px shr 8) and 0xFF) / 255f
+          val b = (px and 0xFF) / 255f
+          sumLum += 0.299f * r + 0.587f * g + 0.114f * b
+          count++
+          x += stepX
+        }
+        y += stepY
+      }
+      if (count == 0) fallbackDarkInk else (sumLum / count) > 0.54f
+    }.getOrDefault(fallbackDarkInk)
+  }
+
+@Composable
 fun CardFrontFace(
   card: CardItem,
   modifier: Modifier = Modifier,
@@ -673,43 +712,86 @@ fun CardFrontFace(
     modifier = modifier.clip(cardShape),
   ) {
     if (customFrontBitmap != null) {
+      val backAppearance = card.resolveBackAppearance()
+      val useDarkInk =
+        rememberTopStripDarkInk(
+          bitmap = customFrontBitmap,
+          fallbackDarkInk = backAppearance.darkInkOnCard,
+        )
+      val photoInk = if (useDarkInk) Color(0xFF140C08) else Color.White
+      val topMistColor = if (useDarkInk) Color(0x88FFFFFF) else Color(0x8C0B0C10)
+      val textShadowColor = if (useDarkInk) Color(0x55FFFFFF) else Color(0x88000000)
+      val titleText = card.nickname.ifBlank { card.issuer }
+
       Image(
         bitmap = customFrontBitmap,
         contentDescription = card.nickname.ifBlank { "Card front" },
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize(),
       )
-      if (receded) {
+
+      // Subtle top contrast gradient so floating card name stays legible over any card art
+      if (titleText.isNotBlank() || card.digitsOnly.isNotEmpty() || receded) {
         Box(
           modifier =
             Modifier
               .fillMaxSize()
               .background(
                 Brush.verticalGradient(
-                  0.0f to Color(0xB80B0C10),
-                  0.38f to Color(0x280B0C10),
-                  1.0f to Color(0x360C1018),
+                  0.0f to if (receded) topMistColor.copy(alpha = 0.78f) else topMistColor.copy(alpha = 0.56f),
+                  0.34f to Color.Transparent,
+                  1.0f to if (receded) Color(0x280C1018) else Color.Transparent,
                 ),
               ),
         )
-        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
-          Text(
-            text = card.nickname.ifBlank { card.issuer },
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.TopStart).padding(end = 84.dp),
-          )
-          Text(
-            text = "•••• ${card.last4}",
-            color = Color.White.copy(alpha = 0.92f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
-            modifier = Modifier.align(Alignment.TopEnd),
-          )
+        Box(
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .padding(
+                horizontal = if (compact) 8.dp else 20.dp,
+                vertical = if (compact) 7.dp else if (receded) 14.dp else 16.dp,
+              ),
+        ) {
+          if (titleText.isNotBlank()) {
+            Text(
+              text = titleText,
+              color = photoInk,
+              fontSize = if (compact) 9.sp else 15.sp,
+              fontWeight = FontWeight.Bold,
+              style =
+                androidx.compose.ui.text.TextStyle(
+                  shadow =
+                    androidx.compose.ui.graphics.Shadow(
+                      color = textShadowColor,
+                      offset = Offset(0f, 1.5f),
+                      blurRadius = 6f,
+                    ),
+                ),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.align(Alignment.TopStart).padding(end = if (compact) 28.dp else 84.dp),
+            )
+          }
+          if (card.digitsOnly.isNotEmpty()) {
+            Text(
+              text = "•••• ${card.last4}",
+              color = photoInk.copy(alpha = 0.94f),
+              fontSize = if (compact) 8.sp else 14.sp,
+              fontWeight = FontWeight.Medium,
+              style =
+                androidx.compose.ui.text.TextStyle(
+                  fontFeatureSettings = "tnum",
+                  shadow =
+                    androidx.compose.ui.graphics.Shadow(
+                      color = textShadowColor,
+                      offset = Offset(0f, 1.5f),
+                      blurRadius = 6f,
+                    ),
+                ),
+              modifier = Modifier.align(Alignment.TopEnd),
+            )
+          }
         }
       }
       Box(

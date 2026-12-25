@@ -220,132 +220,116 @@ fun SettingsSheetContent(
       }
     }
 
+    SettingsSectionGroup(title = "Appearance") {
+      SettingsCardLayoutRow(
+        selectedMode = settings.viewMode,
+        onSelectMode = { mode ->
+          onUpdateSettings(settings.copy(viewMode = mode))
+        },
+      )
+    }
+
+    SettingsSectionGroup(title = "Checkout & clipboard") {
+      SettingsToggleRow(
+        title = "Float on app switch",
+        subtitle = "Opens floating card when switching apps",
+        checked = settings.autoPipOnDetails,
+        onCheckedChange = { onUpdateSettings(settings.copy(autoPipOnDetails = it)) },
+      )
+      HairlineDivider()
+      SettingsToggleRow(
+        title = "Auto-clear clipboard",
+        subtitle = "Wipes copied card numbers after 45s",
+        checked = settings.autoClearClipboard,
+        onCheckedChange = { onUpdateSettings(settings.copy(autoClearClipboard = it)) },
+      )
+    }
+
+    SettingsSectionGroup(title = "Security & privacy") {
+      SettingsToggleRow(
+        title = "Lock with fingerprint or PIN",
+        subtitle =
+          if (biometricAvailable) "Require device unlock to open wallet"
+          else "Set a screen lock in phone Settings first",
+        checked = settings.requireBiometric,
+        enabled = biometricAvailable,
+        onCheckedChange = { onUpdateSettings(settings.copy(requireBiometric = it)) },
+      )
+      HairlineDivider()
+      SettingsToggleRow(
+        title = "Hide in screenshots",
+        subtitle = "Block screenshots and recent app previews",
+        checked = settings.blockScreenshots,
+        onCheckedChange = { onUpdateSettings(settings.copy(blockScreenshots = it)) },
+      )
+    }
+
+    SettingsSectionGroup(title = "Touch & audio") {
+      SettingsToggleRow(
+        title = "Haptic feedback",
+        subtitle = "Subtle vibrations on scroll and actions",
+        checked = settings.enableHaptics,
+        onCheckedChange = { onUpdateSettings(settings.copy(enableHaptics = it)) },
+      )
+      HairlineDivider()
+      SettingsToggleRow(
+        title = "Sound effects",
+        subtitle = "Subtle audio cues on scroll and card delete",
+        checked = settings.enableSoundEffects,
+        onCheckedChange = { onUpdateSettings(settings.copy(enableSoundEffects = it)) },
+      )
+    }
+
     Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(16.dp))
-          .background(Color(0xFFF5F5F7)),
+      modifier = Modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        SettingsCardLayoutRow(
-          selectedMode = settings.viewMode,
-          onSelectMode = { mode ->
-            onUpdateSettings(settings.copy(viewMode = mode))
+      SettingsSectionGroup(title = "Backup & data") {
+        SettingsActionRow(
+          title = "Export cards",
+          subtitle =
+            if (cards.isEmpty()) "Add at least one card to export"
+            else "Save passphrase-locked .deck file",
+          enabled = cards.isNotEmpty(),
+          onClick = {
+            passphraseInput = ""
+            revealPassphrase = false
+            backupError = null
+            backupMessage = null
+            showExportPrompt = true
           },
         )
         HairlineDivider()
-        SettingsToggleRow(
-          title = "Auto-clear clipboard",
-          subtitle = "Clears copied card numbers after 45s",
-          checked = settings.autoClearClipboard,
-          onCheckedChange = { onUpdateSettings(settings.copy(autoClearClipboard = it)) },
-        )
-        HairlineDivider()
-        SettingsToggleRow(
-          title = "Float on app switch",
-          subtitle = "Floats card over apps when you leave",
-          checked = settings.autoPipOnDetails,
-          onCheckedChange = { onUpdateSettings(settings.copy(autoPipOnDetails = it)) },
-        )
-        HairlineDivider()
-        SettingsToggleRow(
-          title = "Lock with fingerprint or PIN",
-          subtitle =
-            if (biometricAvailable) "Requires phone unlock to open"
-            else "Set a phone lock in Settings first",
-          checked = settings.requireBiometric,
-          enabled = biometricAvailable,
-          onCheckedChange = { onUpdateSettings(settings.copy(requireBiometric = it)) },
-        )
-        HairlineDivider()
-        SettingsToggleRow(
-          title = "Hide in screenshots",
-          subtitle = "Keeps card hidden in screen captures",
-          checked = settings.blockScreenshots,
-          onCheckedChange = { onUpdateSettings(settings.copy(blockScreenshots = it)) },
-        )
-        HairlineDivider()
-        SettingsToggleRow(
-          title = "Haptic feedback",
-          subtitle = "Feel subtle vibrations on scroll & actions",
-          checked = settings.enableHaptics,
-          onCheckedChange = { onUpdateSettings(settings.copy(enableHaptics = it)) },
-        )
-        HairlineDivider()
-        SettingsToggleRow(
-          title = "Sound effects",
-          subtitle = "Play subtle audio on scroll & card burn",
-          checked = settings.enableSoundEffects,
-          onCheckedChange = { onUpdateSettings(settings.copy(enableSoundEffects = it)) },
+        SettingsActionRow(
+          title = "Restore from backup",
+          subtitle = "Import cards from a .deck file",
+          enabled = true,
+          onClick = {
+            backupError = null
+            backupMessage = null
+            importLauncher.launch(arrayOf("*/*"))
+          },
         )
       }
-
-      Column(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
+      if (backupMessage != null) {
         Text(
-          text = "Encrypted backup",
+          text = backupMessage!!,
+          color = Color(0xFF16A34A),
           fontSize = 13.sp,
           fontWeight = FontWeight.Medium,
-          color = Color(0xFF69696E),
           modifier = Modifier.padding(horizontal = 4.dp),
         )
-        Column(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .clip(RoundedCornerShape(16.dp))
-              .background(Color(0xFFF5F5F7)),
-        ) {
-          SettingsActionRow(
-            title = "Export cards",
-            subtitle =
-              if (cards.isEmpty()) "Add at least one card to export"
-              else "Save passphrase-locked .deck file",
-            enabled = cards.isNotEmpty(),
-            onClick = {
-              passphraseInput = ""
-              revealPassphrase = false
-              backupError = null
-              backupMessage = null
-              showExportPrompt = true
-            },
-          )
-          HairlineDivider()
-          SettingsActionRow(
-            title = "Restore from backup",
-            subtitle = "Import cards from a .deck file",
-            enabled = true,
-            onClick = {
-              backupError = null
-              backupMessage = null
-              importLauncher.launch(arrayOf("*/*"))
-            },
-          )
-        }
-        if (backupMessage != null) {
-          Text(
-            text = backupMessage!!,
-            color = Color(0xFF16A34A),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 4.dp),
-          )
-        }
-        if (backupError != null) {
-          Text(
-            text = backupError!!,
-            color = Color(0xFFDC2626),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 4.dp),
-          )
-        }
       }
+      if (backupError != null) {
+        Text(
+          text = backupError!!,
+          color = Color(0xFFDC2626),
+          fontSize = 13.sp,
+          fontWeight = FontWeight.Medium,
+          modifier = Modifier.padding(horizontal = 4.dp),
+        )
+      }
+    }
 
       if (cards.isEmpty()) {
         Box(
@@ -754,6 +738,33 @@ fun BackupPassphraseSheet(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun SettingsSectionGroup(
+  title: String,
+  content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+  Column(
+    modifier = Modifier.fillMaxWidth(),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+      text = title,
+      fontSize = 13.sp,
+      fontWeight = FontWeight.Medium,
+      color = Color(0xFF69696E),
+      modifier = Modifier.padding(horizontal = 4.dp),
+    )
+    Column(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(16.dp))
+          .background(Color(0xFFF5F5F7)),
+      content = content,
+    )
   }
 }
 
