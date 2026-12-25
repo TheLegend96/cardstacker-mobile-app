@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.deck.wallet.data.CardImageVault
 import com.deck.wallet.data.EncryptedCardVault
 import com.deck.wallet.data.SettingsStore
 import com.deck.wallet.model.AppSettings
@@ -253,9 +254,15 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
 
   fun toggleViewMode() {
     val current = _uiState.value.settings
-    val nextMode =
-      if (current.viewMode == DeckViewMode.STACK) DeckViewMode.LIST else DeckViewMode.STACK
+    val entries = DeckViewMode.entries
+    val nextMode = entries[(entries.indexOf(current.viewMode) + 1) % entries.size]
     updateSettings(current.copy(viewMode = nextMode))
+  }
+
+  fun setViewMode(mode: DeckViewMode) {
+    val current = _uiState.value.settings
+    if (current.viewMode == mode) return
+    updateSettings(current.copy(viewMode = mode))
   }
 
   fun updateSettings(updated: AppSettings) {
@@ -295,7 +302,14 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
       )
     }
     syncSystemIntegrations(updatedCards)
-    viewModelScope.launch { vault.saveCards(updatedCards) }
+    val app = getApplication<Application>()
+    viewModelScope.launch {
+      vault.saveCards(updatedCards)
+      CardImageVault.pruneUnused(
+        app,
+        updatedCards.mapNotNull { it.customFrontImageId }.toSet(),
+      )
+    }
   }
 
   fun deleteCard(card: CardItem) {
@@ -308,7 +322,14 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
       )
     }
     syncSystemIntegrations(updatedCards)
-    viewModelScope.launch { vault.saveCards(updatedCards) }
+    val app = getApplication<Application>()
+    viewModelScope.launch {
+      vault.saveCards(updatedCards)
+      CardImageVault.pruneUnused(
+        app,
+        updatedCards.mapNotNull { it.customFrontImageId }.toSet(),
+      )
+    }
   }
 
   fun replayWelcomeGuide() {
@@ -348,6 +369,10 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
       )
     }
     syncSystemIntegrations(emptyList())
-    viewModelScope.launch { vault.saveCards(emptyList()) }
+    val app = getApplication<Application>()
+    viewModelScope.launch {
+      vault.saveCards(emptyList())
+      CardImageVault.clearAll(app)
+    }
   }
 }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,17 +37,22 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deck.wallet.data.CardImageVault
 import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
@@ -635,6 +642,21 @@ fun CardFrontSurfaceCanvas(
 }
 
 @Composable
+fun rememberCardFrontBitmap(imageId: String?): ImageBitmap? {
+  if (imageId.isNullOrBlank()) return null
+  if (LocalInspectionMode.current) return null
+  val context = LocalContext.current
+  val cached = remember(imageId) { CardImageVault.cachedImage(imageId) }
+  val loaded by
+    produceState<ImageBitmap?>(initialValue = cached, key1 = imageId) {
+      if (value == null) {
+        value = CardImageVault.loadCardFront(context, imageId)
+      }
+    }
+  return loaded ?: cached
+}
+
+@Composable
 fun CardFrontFace(
   card: CardItem,
   modifier: Modifier = Modifier,
@@ -645,10 +667,72 @@ fun CardFrontFace(
   val ink = if (finish.darkInkOnCard) Color(0xFF140C08) else Color(0xFFFDFBF7)
   val cornerRadius = if (compact) 7.dp else 16.dp
   val cardShape = RoundedCornerShape(cornerRadius)
+  val customFrontBitmap = rememberCardFrontBitmap(card.customFrontImageId)
 
   Box(
     modifier = modifier.clip(cardShape),
   ) {
+    if (customFrontBitmap != null) {
+      Image(
+        bitmap = customFrontBitmap,
+        contentDescription = card.nickname.ifBlank { "Card front" },
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize(),
+      )
+      if (receded) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .background(
+                Brush.verticalGradient(
+                  0.0f to Color(0xB80B0C10),
+                  0.38f to Color(0x280B0C10),
+                  1.0f to Color(0x360C1018),
+                ),
+              ),
+        )
+        Box(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 14.dp)) {
+          Text(
+            text = card.nickname.ifBlank { card.issuer },
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.TopStart).padding(end = 84.dp),
+          )
+          Text(
+            text = "•••• ${card.last4}",
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
+            modifier = Modifier.align(Alignment.TopEnd),
+          )
+        }
+      }
+      Box(
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .border(
+              width = 1.dp,
+              brush =
+                Brush.linearGradient(
+                  colors =
+                    listOf(
+                      Color.White.copy(alpha = 0.30f),
+                      Color.White.copy(alpha = 0.08f),
+                      Color.Black.copy(alpha = 0.22f),
+                    ),
+                ),
+              shape = cardShape,
+            ),
+      )
+      return
+    }
+
     CardFrontSurfaceCanvas(
       finish = finish,
       pattern = card.pattern,

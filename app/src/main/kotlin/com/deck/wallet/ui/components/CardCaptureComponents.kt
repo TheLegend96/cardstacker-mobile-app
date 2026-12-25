@@ -45,7 +45,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deck.wallet.model.CardFinish
+import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.CardPattern
 import com.deck.wallet.model.defaultPattern
@@ -405,6 +408,10 @@ fun CardStyleCustomizer(
   onSelectFinish: (String) -> Unit,
   onSelectPattern: (String) -> Unit,
   initialTab: CardStyleTab = CardStyleTab.COLOR,
+  tabContainerColor: Color = Color(0xFFF1F1F4),
+  patternChipIdleColor: Color = Color(0xFFF3F3F6),
+  customFrontImageId: String? = null,
+  onAddCustomPhotoClick: (() -> Unit)? = null,
 ) {
   var activeTab by remember { mutableStateOf(initialTab) }
 
@@ -417,7 +424,7 @@ fun CardStyleCustomizer(
       modifier =
         Modifier
           .clip(CircleShape)
-          .background(Color(0xFFF1F1F4))
+          .background(tabContainerColor)
           .padding(3.dp),
       horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -455,12 +462,15 @@ fun CardStyleCustomizer(
         FinishSwatchRail(
           selectedFinishId = finish.id,
           onSelectFinish = onSelectFinish,
+          customFrontImageId = customFrontImageId,
+          onAddCustomPhotoClick = onAddCustomPhotoClick,
         )
       } else {
         PatternSwatchRail(
           finish = finish,
           selectedPatternId = selectedPattern.id,
           onSelectPattern = onSelectPattern,
+          chipIdleColor = patternChipIdleColor,
         )
       }
     }
@@ -472,6 +482,7 @@ fun PatternSwatchRail(
   finish: CardFinish,
   selectedPatternId: String,
   onSelectPattern: (String) -> Unit,
+  chipIdleColor: Color = Color(0xFFF3F3F6),
 ) {
   Row(
     modifier =
@@ -489,7 +500,7 @@ fun PatternSwatchRail(
           Modifier
             .height(32.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Color.White else Color(0xFFF3F3F6))
+            .background(if (selected) Color.White else chipIdleColor)
             .border(
               width = if (selected) 1.5.dp else 0.75.dp,
               color = if (selected) Color(0xFF101012) else Color(0x14000000),
@@ -512,10 +523,165 @@ fun PatternSwatchRail(
   }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CardKindAndNetworkRow(
+  kind: CardKind,
+  activeNetwork: CardNetwork,
+  onSelectKind: (CardKind) -> Unit,
+  onSelectNetwork: (CardNetwork) -> Unit,
+  surfaceBg: Color = Color(0xFFF1F1F4),
+  trailingAction: (@Composable () -> Unit)? = null,
+) {
+  val haptics = LocalHapticFeedback.current
+  val focusManager = LocalFocusManager.current
+  val keyboardController = LocalSoftwareKeyboardController.current
+  var showCarrierPicker by remember { mutableStateOf(false) }
+
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Row(
+      modifier =
+        Modifier
+          .clip(CircleShape)
+          .background(surfaceBg)
+          .padding(3.dp),
+    ) {
+      CardKind.entries.forEach { option ->
+        val selected = kind == option
+        Box(
+          modifier =
+            Modifier
+              .height(34.dp)
+              .clip(CircleShape)
+              .then(
+                if (selected) Modifier.shadow(1.dp, CircleShape).background(Color.White)
+                else Modifier,
+              )
+              .clickable {
+                onSelectKind(option)
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              }
+              .padding(horizontal = 16.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = option.label,
+            color = if (selected) Color(0xFF101012) else Color(0xFF69696E),
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+          )
+        }
+      }
+    }
+
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Row(
+        modifier =
+          Modifier
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(surfaceBg)
+            .clickable {
+              focusManager.clearFocus(force = true)
+              keyboardController?.hide()
+              showCarrierPicker = true
+            }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Text(
+          text = activeNetwork.label,
+          color = Color(0xFF101012),
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Medium,
+        )
+        Icon(
+          imageVector = DeckIcons.ChevronDown,
+          contentDescription = "Choose card network",
+          tint = Color(0xFF545458),
+          modifier = Modifier.size(13.dp),
+        )
+      }
+
+      trailingAction?.invoke()
+    }
+  }
+
+  if (showCarrierPicker) {
+    ModalBottomSheet(
+      onDismissRequest = { showCarrierPicker = false },
+      containerColor = Color.White,
+      contentColor = Color(0xFF101012),
+      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 28.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text(
+          text = "Card network",
+          fontSize = 18.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFF101012),
+          modifier = Modifier.padding(bottom = 6.dp),
+        )
+        CARD_CARRIER_CHOICES.forEach { net ->
+          val isSelected = activeNetwork == net
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (isSelected) Color(0xFF101012) else Color(0xFFF5F5F7))
+                .clickable {
+                  onSelectNetwork(net)
+                  showCarrierPicker = false
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = net.label,
+              color = if (isSelected) Color.White else Color(0xFF101012),
+              fontSize = 15.sp,
+              fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            )
+            if (isSelected) {
+              Icon(
+                imageVector = DeckIcons.Check,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
 @Composable
 fun FinishSwatchRail(
   selectedFinishId: String,
   onSelectFinish: (String) -> Unit,
+  customFrontImageId: String? = null,
+  onAddCustomPhotoClick: (() -> Unit)? = null,
 ) {
   Row(
     modifier =
@@ -527,7 +693,7 @@ fun FinishSwatchRail(
     verticalAlignment = Alignment.CenterVertically,
   ) {
     CardFinish.entries.forEach { finish ->
-      val selected = finish.id == selectedFinishId
+      val selected = customFrontImageId == null && finish.id == selectedFinishId
       Box(
         modifier =
           Modifier
@@ -542,6 +708,54 @@ fun FinishSwatchRail(
         contentAlignment = Alignment.Center,
       ) {
         FinishSwatchDot(finish = finish, sizeDp = 24)
+      }
+    }
+
+    if (onAddCustomPhotoClick != null) {
+      val hasCustomPhoto = !customFrontImageId.isNullOrBlank()
+      val customBitmap = rememberCardFrontBitmap(customFrontImageId)
+      Box(
+        modifier =
+          Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .then(
+              if (hasCustomPhoto) Modifier.border(2.dp, Color(0xFF101012), CircleShape)
+              else Modifier,
+            )
+            .clickable { onAddCustomPhotoClick() }
+            .padding(if (hasCustomPhoto) 3.dp else 2.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        if (hasCustomPhoto && customBitmap != null) {
+          androidx.compose.foundation.Image(
+            bitmap = customBitmap,
+            contentDescription = "Custom card photo",
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+            modifier =
+              Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .border(1.dp, Color.Black.copy(alpha = 0.14f), CircleShape),
+          )
+        } else {
+          Box(
+            modifier =
+              Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFEAEAEE))
+                .border(1.dp, Color.Black.copy(alpha = 0.16f), CircleShape),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = DeckIcons.Plus,
+              contentDescription = "Add custom card photo",
+              tint = Color(0xFF101012),
+              modifier = Modifier.size(13.dp),
+            )
+          }
+        }
       }
     }
   }

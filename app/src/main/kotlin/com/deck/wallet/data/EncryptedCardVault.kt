@@ -18,36 +18,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
-class EncryptedCardVault(context: Context) {
-  private val vaultFile = File(context.applicationContext.filesDir, "deck_cards_v1.enc")
-  private val json = Json {
-    ignoreUnknownKeys = true
-    encodeDefaults = true
-  }
+internal object DeckVaultCrypto {
+  private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+  private const val KEY_ALIAS = "deck_vault_aes_256_v1"
+  private const val TRANSFORMATION = "AES/GCM/NoPadding"
+  private const val GCM_TAG_BITS = 128
+  private const val VERSION_BYTE: Byte = 1
 
-  suspend fun loadCards(): List<CardItem> = withContext(Dispatchers.IO) {
-    if (!vaultFile.exists()) return@withContext emptyList()
-    runCatching {
-      val payload = vaultFile.readBytes()
-      if (payload.size < 4 || payload[0] != VERSION_BYTE) return@withContext emptyList()
-      val ivLen = payload[1].toInt() and 0xFF
-      if (payload.size <= 2 + ivLen) return@withContext emptyList()
-      val iv = payload.copyOfRange(2, 2 + ivLen)
-      val cipherText = payload.copyOfRange(2 + ivLen, payload.size)
-
-      val cipher = Cipher.getInstance(TRANSFORMATION)
-      cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-      val plainJson = cipher.doFinal(cipherText).decodeToString()
-      json.decodeFromString<List<CardItem>>(plainJson)
-    }.getOrElse { emptyList() }
-  }
-
-  suspend fun saveCards(cards: List<CardItem>) = withContext(Dispatchers.IO) {
-    if (cards.isEmpty()) {
-      if (vaultFile.exists()) vaultFile.delete()
-      return@withContext
-    }
-    val plainBytes = json.encodeToString(cards).encodeToByteArray()
+  fun encrypt(plainBytes: ByteArray): ByteArray {
     val cipher = Cipher.getInstance(TRANSFORMATION)
     cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
     val iv = cipher.iv
@@ -58,11 +36,27 @@ class EncryptedCardVault(context: Context) {
     out.write(iv.size)
     out.write(iv)
     out.write(cipherText)
+    return out.toByteArray()
+  }
 
-    val tempFile = File(vaultFile.parentFile, "${vaultFile.name}.tmp")
-    tempFile.writeBytes(out.toByteArray())
-    if (!tempFile.renameTo(vaultFile)) {
-      vaultFile.writeBytes(out.toByteArray())
+  fun decrypt(payload: ByteArray): ByteArray? {
+    if (payload.size < 4 || payload[0] != VERSION_BYTE) return null
+    val ivLen = payload[1].toInt() and 0xFF
+    if (payload.size <= 2 + ivLen) return null
+    val iv = payload.copyOfRange(2, 2 + ivLen)
+    val cipherText = payload.copyOfRange(2 + ivLen, payload.size)
+
+    val cipher = Cipher.getInstance(TRANSFORMATION)
+    cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+    return cipher.doFinal(cipherText)
+  }
+
+  fun writeAtomic(target: File, bytes: ByteArray) {
+    target.parentFile?.mkdirs()
+    val tempFile = File(target.parentFile, "${target.name}.tmp")
+    tempFile.writeBytes(bytes)
+    if (!tempFile.renameTo(target)) {
+      target.writeBytes(bytes)
       tempFile.delete()
     }
   }
@@ -85,13 +79,30 @@ class EncryptedCardVault(context: Context) {
     generator.init(spec)
     return generator.generateKey()
   }
+}
 
-  private companion object {
-    const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-    const val KEY_ALIAS = "deck_vault_aes_256_v1"
-    const val TRANSFORMATION = "AES/GCM/NoPadding"
-    const val GCM_TAG_BITS = 128
-    const val VERSION_BYTE: Byte = 1
+class EncryptedCardVault(context: Context) {
+  private val vaultFile = File(context.applicationContext.filesDir, "deck_cards_v1.enc")
+  private val json = Json {
+    ignoreUnknownKeys = true
+    encodeDefaults = true
+  }
+
+  suspend fun loadCards(): List<CardItem> = withContext(Dispatchers.IO) {
+    if (!vaultFile.exists()) return@withContext emptyList()
+    runCatching {
+      val plainBytes = DeckVaultCrypto.decrypt(vaultFile.readBytes()) ?: return@withContext emptyList()
+      json.decodeFromString<List<CardItem>>(plainBytes.decodeToString())
+    }.getOrElse { emptyList() }
+  }
+
+  suspend fun saveCards(cards: List<CardItem>) = withContext(Dispatchers.IO) {
+    if (cards.isEmpty()) {
+      if (vaultFile.exists()) vaultFile.delete()
+      return@withContext
+    }
+    val plainBytes = json.encodeToString(cards).encodeToByteArray()
+    DeckVaultCrypto.writeAtomic(vaultFile, DeckVaultCrypto.encrypt(plainBytes))
   }
 }
 

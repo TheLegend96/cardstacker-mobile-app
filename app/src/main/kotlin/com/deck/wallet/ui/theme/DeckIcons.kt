@@ -586,4 +586,40 @@ object DeckIcons {
       }
     }
   }
+
+  val GridTiles: ImageVector by lazy {
+    strokeIcon("GridTiles") {
+      path(
+        stroke = strokeBrush,
+        strokeLineWidth = 1.5f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round,
+      ) {
+        // Top-left tile
+        moveTo(4.5f, 4.5f)
+        lineTo(10f, 4.5f)
+        lineTo(10f, 10f)
+        lineTo(4.5f, 10f)
+        close()
+        // Top-right tile
+        moveTo(14f, 4.5f)
+        lineTo(19.5f, 4.5f)
+        lineTo(19.5f, 10f)
+        lineTo(14f, 10f)
+        close()
+        // Bottom-left tile
+        moveTo(4.5f, 14f)
+        lineTo(10f, 14f)
+        lineTo(10f, 19.5f)
+        lineTo(4.5f, 19.5f)
+        close()
+        // Bottom-right tile
+        moveTo(14f, 14f)
+        lineTo(19.5f, 14f)
+        lineTo(19.5f, 19.5f)
+        lineTo(14f, 19.5f)
+        close()
+      }
+    }
+  }
 }

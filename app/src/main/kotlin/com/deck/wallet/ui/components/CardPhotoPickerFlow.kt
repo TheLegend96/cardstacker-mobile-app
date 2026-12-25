@@ -1,0 +1,1560 @@
+package com.deck.wallet.ui.components
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Matrix as AndroidMatrix
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.camera.core.Camera
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateOffsetAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import com.deck.wallet.data.CardImageVault
+import com.deck.wallet.ui.theme.DeckIcons
+import java.util.concurrent.Executors
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Coordinates the `+` custom front photo action inside Add / Edit card:
+ * 1. Source chooser sheet (`Take photo`, `Choose from gallery`, optional `Remove custom photo`)
+ * 2. Live Adobe-Scan-style CameraX auto-detector + shutter
+ * 3. 4-corner rounded card perspective cropper -> encrypted `CardImageVault` save
+ */
+@Composable
+fun CardCustomPhotoCoordinator(
+  showSourceSheet: Boolean,
+  hasCustomPhoto: Boolean,
+  onDismissSourceSheet: () -> Unit,
+  onCustomPhotoSaved: (imageId: String) -> Unit,
+  onRemoveCustomPhoto: () -> Unit,
+) {
+  val context = LocalContext.current
+  val scope = rememberCoroutineScope()
+
+  var showCameraCapture by remember { mutableStateOf(false) }
+  var pendingBitmap by remember { mutableStateOf<Bitmap?>(null) }
+  var pendingCorners by remember { mutableStateOf<List<Offset>?>(null) }
+  var isDecodingUri by remember { mutableStateOf(false) }
+
+  val galleryLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri: Uri? ->
+      if (uri != null) {
+        isDecodingUri = true
+        scope.launch {
+          val decoded = withContext(Dispatchers.IO) { decodeOrientedBitmap(context, uri) }
+          isDecodingUri = false
+          if (decoded != null) {
+            pendingCorners = null
+            pendingBitmap = decoded
+          }
+        }
+      }
+    }
+
+  if (showSourceSheet) {
+    CardPhotoSourceSheet(
+      hasCustomPhoto = hasCustomPhoto,
+      onDismiss = onDismissSourceSheet,
+      onTakePhoto = {
+        onDismissSourceSheet()
+        showCameraCapture = true
+      },
+      onPickGallery = {
+        onDismissSourceSheet()
+        galleryLauncher.launch(
+          PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+        )
+      },
+      onRemove = {
+        onDismissSourceSheet()
+        onRemoveCustomPhoto()
+      },
+    )
+  }
+
+  if (isDecodingUri) {
+    Dialog(
+      onDismissRequest = {},
+      properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+      Box(
+        modifier = Modifier.fillMaxSize().background(Color(0x99000000)),
+        contentAlignment = Alignment.Center,
+      ) {
+        CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp)
+      }
+    }
+  }
+
+  if (showCameraCapture) {
+    CardAutoSnapCameraDialog(
+      onDismiss = { showCameraCapture = false },
+      onSwitchToGallery = {
+        showCameraCapture = false
+        galleryLauncher.launch(
+          PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+        )
+      },
+      onCaptured = { capturedBitmap, detectedCorners ->
+        showCameraCapture = false
+        pendingCorners = detectedCorners
+        pendingBitmap = capturedBitmap
+      },
+    )
+  }
+
+  val cropBitmap = pendingBitmap
+  if (cropBitmap != null) {
+    CardFourCornerCropDialog(
+      bitmap = cropBitmap,
+      initialCorners = pendingCorners,
+      onRetake = {
+        pendingBitmap = null
+        pendingCorners = null
+        showCameraCapture = true
+      },
+      onCancel = {
+        pendingBitmap = null
+        pendingCorners = null
+      },
+      onSaved = { savedId ->
+        pendingBitmap = null
+        pendingCorners = null
+        onCustomPhotoSaved(savedId)
+      },
+    )
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CardPhotoSourceSheet(
+  hasCustomPhoto: Boolean,
+  onDismiss: () -> Unit,
+  onTakePhoto: () -> Unit,
+  onPickGallery: () -> Unit,
+  onRemove: () -> Unit,
+) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    containerColor = Color.White,
+    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    dragHandle = null,
+  ) {
+    Column(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp, vertical = 20.dp)
+          .navigationBarsPadding(),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = "Custom card photo",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFF101012),
+          )
+          Text(
+            text = "Use your own front card photo, stored encrypted on device",
+            fontSize = 12.sp,
+            color = Color(0xFF69696E),
+          )
+        }
+        Box(
+          modifier =
+            Modifier
+              .size(34.dp)
+              .clip(CircleShape)
+              .background(Color(0xFFF3F3F6))
+              .clickable { onDismiss() },
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = DeckIcons.Close,
+            contentDescription = "Close",
+            tint = Color(0xFF101012),
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      }
+
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFFF5F5F7)),
+      ) {
+        PhotoSourceActionRow(
+          icon = DeckIcons.Camera,
+          title = "Take photo",
+          subtitle = "Auto-detects card edges on camera",
+          tint = Color(0xFF101012),
+          onClick = onTakePhoto,
+        )
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .padding(horizontal = 16.dp)
+              .height(1.dp)
+              .background(Color(0xFFE5E5EA)),
+        )
+        PhotoSourceActionRow(
+          icon = DeckIcons.Photo,
+          title = "Choose from gallery",
+          subtitle = "Adjust 4 corners with rounded card trim",
+          tint = Color(0xFF101012),
+          onClick = onPickGallery,
+        )
+        if (hasCustomPhoto) {
+          Box(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .height(1.dp)
+                .background(Color(0xFFE5E5EA)),
+          )
+          PhotoSourceActionRow(
+            icon = DeckIcons.Trash,
+            title = "Remove custom photo",
+            subtitle = "Return to preset card colors",
+            tint = Color(0xFFB42318),
+            onClick = onRemove,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PhotoSourceActionRow(
+  icon: ImageVector,
+  title: String,
+  subtitle: String,
+  tint: Color,
+  onClick: () -> Unit,
+) {
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .clickable { onClick() }
+        .padding(horizontal = 16.dp, vertical = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .size(38.dp)
+          .clip(CircleShape)
+          .background(Color.White),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(18.dp),
+      )
+    }
+    Column(
+      modifier = Modifier.weight(1f),
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Text(
+        text = title,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+        color = tint,
+      )
+      Text(
+        text = subtitle,
+        fontSize = 12.sp,
+        color = Color(0xFF69696E),
+      )
+    }
+  }
+}
+
+@Composable
+fun CardAutoSnapCameraDialog(
+  onDismiss: () -> Unit,
+  onSwitchToGallery: () -> Unit,
+  onCaptured: (Bitmap, List<Offset>?) -> Unit,
+) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val haptics = LocalHapticFeedback.current
+
+  var hasPermission by remember {
+    mutableStateOf(
+      ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED,
+    )
+  }
+  var requestedOnce by remember { mutableStateOf(false) }
+
+  val permissionLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+      hasPermission = granted
+      requestedOnce = true
+    }
+
+  LaunchedEffect(Unit) {
+    if (!hasPermission && !requestedOnce) {
+      requestedOnce = true
+      permissionLauncher.launch(Manifest.permission.CAMERA)
+    }
+  }
+
+  var torchEnabled by remember { mutableStateOf(false) }
+  var autoSnapEnabled by remember { mutableStateOf(true) }
+  var isCapturing by remember { mutableStateOf(false) }
+  var detectedQuad by remember { mutableStateOf<DetectedCardQuad?>(null) }
+  var steadyProgress by remember { mutableFloatStateOf(0f) }
+  var autoCaptureTriggered by remember { mutableStateOf(false) }
+  var lastAnalysisNs by remember { mutableLongStateOf(0L) }
+
+  val detector = remember { CardQuadDetector() }
+  val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+  val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
+
+  var boundCamera by remember { mutableStateOf<Camera?>(null) }
+  var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
+
+  DisposableEffect(Unit) {
+    onDispose {
+      runCatching { ProcessCameraProvider.getInstance(context).get().unbindAll() }
+      analysisExecutor.shutdown()
+    }
+  }
+
+  LaunchedEffect(torchEnabled, boundCamera) {
+    boundCamera?.cameraControl?.enableTorch(torchEnabled)
+  }
+
+  fun triggerCapture(lockedCorners: List<Offset>?) {
+    val capture = imageCapture ?: return
+    if (isCapturing) return
+    isCapturing = true
+    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    capture.takePicture(
+      mainExecutor,
+      object : ImageCapture.OnImageCapturedCallback() {
+        override fun onCaptureSuccess(image: ImageProxy) {
+          val decoded =
+            try {
+              decodeCapturedImageProxy(image)
+            } finally {
+              image.close()
+            }
+          isCapturing = false
+          if (decoded != null) {
+            onCaptured(decoded, lockedCorners)
+          } else {
+            autoCaptureTriggered = false
+            detector.reset()
+          }
+        }
+
+        override fun onError(exception: ImageCaptureException) {
+          isCapturing = false
+          autoCaptureTriggered = false
+          detector.reset()
+        }
+      },
+    )
+  }
+
+  // Trigger auto-snap slightly after lock-in stays steady
+  LaunchedEffect(steadyProgress, autoSnapEnabled, detectedQuad) {
+    if (autoSnapEnabled &&
+      !autoCaptureTriggered &&
+      !isCapturing &&
+      detectedQuad != null &&
+      steadyProgress >= 1f
+    ) {
+      autoCaptureTriggered = true
+      delay(80L)
+      triggerCapture(detectedQuad?.corners)
+    }
+  }
+
+  Dialog(
+    onDismissRequest = onDismiss,
+    properties =
+      DialogProperties(
+        usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = false,
+      ),
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Color(0xFF0A0A0D)),
+    ) {
+      if (!hasPermission) {
+        Column(
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .padding(horizontal = 28.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Center,
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF1A1A1E)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = DeckIcons.Camera,
+              contentDescription = null,
+              tint = Color.White,
+              modifier = Modifier.size(28.dp),
+            )
+          }
+          Spacer(modifier = Modifier.height(16.dp))
+          Text(
+            text = "Camera permission needed",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+            textAlign = TextAlign.Center,
+          )
+          Spacer(modifier = Modifier.height(8.dp))
+          Text(
+            text = "Allow camera access to auto-frame your card, or pick a photo from your gallery.",
+            fontSize = 13.sp,
+            color = Color(0xFF9E9EA6),
+            textAlign = TextAlign.Center,
+          )
+          Spacer(modifier = Modifier.height(24.dp))
+          Button(
+            onClick = {
+              val intent =
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                  data = Uri.fromParts("package", context.packageName, null)
+                }
+              runCatching { context.startActivity(intent) }.onFailure {
+                permissionLauncher.launch(Manifest.permission.CAMERA)
+              }
+            },
+            shape = CircleShape,
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = Color.White,
+                contentColor = Color(0xFF101012),
+              ),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+          ) {
+            Text(text = "Open camera settings", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+          }
+          Spacer(modifier = Modifier.height(10.dp))
+          Button(
+            onClick = onSwitchToGallery,
+            shape = CircleShape,
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF1E1E24),
+                contentColor = Color.White,
+              ),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+          ) {
+            Text(text = "Choose from gallery", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+          }
+        }
+      } else {
+        AndroidView(
+          factory = { viewCtx ->
+            PreviewView(viewCtx).apply {
+              scaleType = PreviewView.ScaleType.FILL_CENTER
+              implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            }
+          },
+          modifier = Modifier.fillMaxSize(),
+          update = { previewView ->
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+            cameraProviderFuture.addListener(
+              {
+                val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrNull()
+                  ?: return@addListener
+                if (boundCamera != null) return@addListener
+
+                val preview =
+                  Preview.Builder().build().also {
+                    it.setSurfaceProvider(previewView.surfaceProvider)
+                  }
+                val capture =
+                  ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .build()
+                val analysis =
+                  ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                    .also { analyzerUseCase ->
+                      analyzerUseCase.setAnalyzer(analysisExecutor) { imageProxy ->
+                        try {
+                          val nowNs = System.nanoTime()
+                          if (nowNs - lastAnalysisNs >= 65_000_000L && !isCapturing) {
+                            lastAnalysisNs = nowNs
+                            val (quad, steady) =
+                              detector.analyze(imageProxy, System.currentTimeMillis())
+                            mainExecutor.execute {
+                              detectedQuad = quad
+                              steadyProgress = steady
+                            }
+                          }
+                        } finally {
+                          imageProxy.close()
+                        }
+                      }
+                    }
+
+                runCatching {
+                  cameraProvider.unbindAll()
+                  val camera =
+                    cameraProvider.bindToLifecycle(
+                      lifecycleOwner,
+                      CameraSelector.DEFAULT_BACK_CAMERA,
+                      preview,
+                      capture,
+                      analysis,
+                    )
+                  boundCamera = camera
+                  imageCapture = capture
+                }
+              },
+              mainExecutor,
+            )
+          },
+        )
+
+        // Live card edge overlay
+        CameraQuadOverlay(
+          quad = detectedQuad,
+          steadyProgress = steadyProgress,
+          autoSnapEnabled = autoSnapEnabled,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+
+      // Top camera bar
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .align(Alignment.TopCenter)
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .size(40.dp)
+              .clip(CircleShape)
+              .background(Color(0x88121216))
+              .clickable { onDismiss() },
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = DeckIcons.Close,
+            contentDescription = "Close camera",
+            tint = Color.White,
+            modifier = Modifier.size(18.dp),
+          )
+        }
+
+        val statusLabel =
+          when {
+            !hasPermission -> "Camera"
+            isCapturing -> "Capturing card"
+            detectedQuad != null && autoSnapEnabled && steadyProgress > 0.15f -> "Hold steady"
+            detectedQuad != null -> "Card detected"
+            else -> "Frame card inside guide"
+          }
+        val statusDotColor by
+          animateColorAsState(
+            targetValue =
+              when {
+                detectedQuad != null && steadyProgress >= 0.45f -> Color(0xFF34C759)
+                detectedQuad != null -> Color.White
+                else -> Color(0xFF8E8E95)
+              },
+            label = "cam_dot",
+          )
+
+        Row(
+          modifier =
+            Modifier
+              .clip(CircleShape)
+              .background(Color(0xAA121216))
+              .padding(horizontal = 14.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(statusDotColor),
+          )
+          Text(
+            text = statusLabel,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color.White,
+          )
+        }
+
+        Box(
+          modifier =
+            Modifier
+              .size(40.dp)
+              .clip(CircleShape)
+              .background(if (torchEnabled) Color.White else Color(0x88121216))
+              .clickable(enabled = hasPermission) { torchEnabled = !torchEnabled },
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = DeckIcons.Torch,
+            contentDescription = "Flashlight",
+            tint = if (torchEnabled) Color(0xFF101012) else Color.White,
+            modifier = Modifier.size(18.dp),
+          )
+        }
+      }
+
+      // Bottom camera controls
+      if (hasPermission) {
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .align(Alignment.BottomCenter)
+              .navigationBarsPadding()
+              .padding(horizontal = 24.dp, vertical = 28.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(
+            modifier =
+              Modifier
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(0x88121216))
+                .clickable { onSwitchToGallery() }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Icon(
+              imageVector = DeckIcons.Photo,
+              contentDescription = "Gallery",
+              tint = Color.White,
+              modifier = Modifier.size(18.dp),
+            )
+            Text(
+              text = "Gallery",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Medium,
+              color = Color.White,
+            )
+          }
+
+          // Manual shutter button
+          Box(
+            modifier =
+              Modifier
+                .size(76.dp)
+                .clip(CircleShape)
+                .border(3.dp, Color.White, CircleShape)
+                .padding(6.dp)
+                .clip(CircleShape)
+                .background(if (isCapturing) Color(0xFF9E9EA6) else Color.White)
+                .clickable(enabled = !isCapturing) {
+                  triggerCapture(detectedQuad?.corners)
+                },
+          )
+
+          Row(
+            modifier =
+              Modifier
+                .clip(CircleShape)
+                .background(if (autoSnapEnabled) Color.White else Color(0x88121216))
+                .clickable { autoSnapEnabled = !autoSnapEnabled }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Text(
+              text = if (autoSnapEnabled) "Auto on" else "Auto off",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = if (autoSnapEnabled) Color(0xFF101012) else Color.White,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun CameraQuadOverlay(
+  quad: DetectedCardQuad?,
+  steadyProgress: Float,
+  autoSnapEnabled: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  val corner0 by
+    animateOffsetAsState(
+      targetValue = quad?.corners?.getOrNull(0) ?: Offset(0.10f, 0.34f),
+      animationSpec = tween(durationMillis = 90),
+      label = "q0",
+    )
+  val corner1 by
+    animateOffsetAsState(
+      targetValue = quad?.corners?.getOrNull(1) ?: Offset(0.90f, 0.34f),
+      animationSpec = tween(durationMillis = 90),
+      label = "q1",
+    )
+  val corner2 by
+    animateOffsetAsState(
+      targetValue = quad?.corners?.getOrNull(2) ?: Offset(0.90f, 0.64f),
+      animationSpec = tween(durationMillis = 90),
+      label = "q2",
+    )
+  val corner3 by
+    animateOffsetAsState(
+      targetValue = quad?.corners?.getOrNull(3) ?: Offset(0.10f, 0.64f),
+      animationSpec = tween(durationMillis = 90),
+      label = "q3",
+    )
+  val strokeColor by
+    animateColorAsState(
+      targetValue =
+        when {
+          quad != null && autoSnapEnabled && steadyProgress >= 0.45f -> Color(0xFF34C759)
+          quad != null -> Color.White
+          else -> Color.White.copy(alpha = 0.48f)
+        },
+      label = "quad_stroke",
+    )
+
+  Canvas(modifier = modifier) {
+    val boxW = size.width
+    val boxH = size.height
+    if (boxW <= 1f || boxH <= 1f) return@Canvas
+
+    if (quad != null) {
+      val srcAspect = quad.sourceAspectRatio.coerceAtLeast(0.1f)
+      val boxAspect = boxW / boxH
+      val drawW: Float
+      val drawH: Float
+      val offX: Float
+      val offY: Float
+      if (srcAspect > boxAspect) {
+        drawH = boxH
+        drawW = boxH * srcAspect
+        offX = (boxW - drawW) * 0.5f
+        offY = 0f
+      } else {
+        drawW = boxW
+        drawH = boxW / srcAspect
+        offX = 0f
+        offY = (boxH - drawH) * 0.5f
+      }
+      val mapped =
+        listOf(corner0, corner1, corner2, corner3).map { p ->
+          Offset(offX + p.x * drawW, offY + p.y * drawH)
+        }
+
+      // Dim outside detected quad
+      val outerAndHole =
+        Path().apply {
+          fillType = PathFillType.EvenOdd
+          addRect(Rect(0f, 0f, boxW, boxH))
+          moveTo(mapped[0].x, mapped[0].y)
+          lineTo(mapped[1].x, mapped[1].y)
+          lineTo(mapped[2].x, mapped[2].y)
+          lineTo(mapped[3].x, mapped[3].y)
+          close()
+        }
+      drawPath(outerAndHole, Color.Black.copy(alpha = 0.42f))
+
+      val quadPath =
+        Path().apply {
+          moveTo(mapped[0].x, mapped[0].y)
+          lineTo(mapped[1].x, mapped[1].y)
+          lineTo(mapped[2].x, mapped[2].y)
+          lineTo(mapped[3].x, mapped[3].y)
+          close()
+        }
+      drawPath(
+        path = quadPath,
+        color = strokeColor.copy(alpha = 0.92f),
+        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+      )
+
+      mapped.forEach { pt ->
+        drawCircle(
+          color = strokeColor,
+          radius = 6.dp.toPx(),
+          center = pt,
+        )
+      }
+    } else {
+      // Subtle resting card reticle in center
+      val guideW = boxW * 0.84f
+      val guideH = guideW / (5f / 3f)
+      val left = (boxW - guideW) * 0.5f
+      val top = (boxH - guideH) * 0.5f
+      val r = 18.dp.toPx()
+
+      val scrimPath =
+        Path().apply {
+          fillType = PathFillType.EvenOdd
+          addRect(Rect(0f, 0f, boxW, boxH))
+          addRoundRect(
+            RoundRect(
+              left = left,
+              top = top,
+              right = left + guideW,
+              bottom = top + guideH,
+              cornerRadius = CornerRadius(r, r),
+            ),
+          )
+        }
+      drawPath(scrimPath, Color.Black.copy(alpha = 0.46f))
+      drawRoundRect(
+        color = Color.White.copy(alpha = 0.50f),
+        topLeft = Offset(left, top),
+        size = Size(guideW, guideH),
+        cornerRadius = CornerRadius(r, r),
+        style =
+          Stroke(
+            width = 1.5.dp.toPx(),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 14f), 0f),
+          ),
+      )
+    }
+  }
+}
+
+/**
+ * Interactive 4-pointer rounded-corner perspective cropper with circular zoomed loupe and live
+ * `5:3` rounded preview so zero background leaks onto the card front.
+ */
+@Composable
+fun CardFourCornerCropDialog(
+  bitmap: Bitmap,
+  initialCorners: List<Offset>?,
+  onRetake: () -> Unit,
+  onCancel: () -> Unit,
+  onSaved: (imageId: String) -> Unit,
+) {
+  val context = LocalContext.current
+  val density = LocalDensity.current
+  val haptics = LocalHapticFeedback.current
+  val scope = rememberCoroutineScope()
+
+  var workingBitmap by remember(bitmap) { mutableStateOf(bitmap) }
+  val workingAspect =
+    remember(workingBitmap) {
+      workingBitmap.width.toFloat() / workingBitmap.height.coerceAtLeast(1).toFloat()
+    }
+  var corners by
+    remember(workingBitmap) {
+      mutableStateOf(
+        if (initialCorners != null && initialCorners.size == 4 && workingBitmap == bitmap) {
+          initialCorners
+        } else {
+          defaultCardCorners(workingAspect)
+        },
+      )
+    }
+
+  var activeCornerIndex by remember { mutableStateOf<Int?>(null) }
+  var isSaving by remember { mutableStateOf(false) }
+  var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+
+  // Live warped rounded-corner 5:3 preview
+  LaunchedEffect(workingBitmap, corners) {
+    delay(if (activeCornerIndex != null) 45L else 0L)
+    val preview =
+      withContext(Dispatchers.Default) {
+        warpCardQuad(workingBitmap, corners, 350, 210).asImageBitmap()
+      }
+    previewBitmap = preview
+  }
+
+  Dialog(
+    onDismissRequest = { if (!isSaving) onCancel() },
+    properties =
+      DialogProperties(
+        usePlatformDefaultWidth = false,
+        decorFitsSystemWindows = false,
+      ),
+  ) {
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Color(0xFF0A0A0D))
+          .statusBarsPadding()
+          .navigationBarsPadding(),
+    ) {
+      // Top navigation bar
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          modifier =
+            Modifier
+              .clip(CircleShape)
+              .background(Color(0xFF1A1A20))
+              .clickable(enabled = !isSaving) { onCancel() }
+              .padding(horizontal = 12.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(
+            imageVector = DeckIcons.ArrowLeft,
+            contentDescription = "Back",
+            tint = Color.White,
+            modifier = Modifier.size(16.dp),
+          )
+          Text(text = "Cancel", fontSize = 13.sp, color = Color.White)
+        }
+
+        Text(
+          text = "Align card corners",
+          fontSize = 15.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color.White,
+        )
+
+        Text(
+          text = "Reset",
+          fontSize = 13.sp,
+          fontWeight = FontWeight.Medium,
+          color = Color(0xFFD0D0D6),
+          modifier =
+            Modifier
+              .clip(CircleShape)
+              .background(Color(0xFF1A1A20))
+              .clickable(enabled = !isSaving) {
+                corners = defaultCardCorners(workingAspect)
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              }
+              .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
+      }
+
+      // Live rounded-corner preview strip + rotate button
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .width(120.dp)
+                .aspectRatio(5f / 3f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF1A1A20))
+                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+          ) {
+            val preview = previewBitmap
+            if (preview != null) {
+              Image(
+                bitmap = preview,
+                contentDescription = "Rounded card preview",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+              )
+            }
+          }
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "Card preview",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Medium,
+              color = Color.White,
+            )
+            Text(
+              text = "Drag handles to trim edges cleanly",
+              fontSize = 11.sp,
+              color = Color(0xFF8E8E95),
+            )
+          }
+        }
+
+        Row(
+          modifier =
+            Modifier
+              .clip(CircleShape)
+              .background(Color(0xFF1A1A20))
+              .clickable(enabled = !isSaving) {
+                val rotMatrix = AndroidMatrix().apply { postRotate(90f) }
+                workingBitmap =
+                  Bitmap.createBitmap(
+                    workingBitmap,
+                    0,
+                    0,
+                    workingBitmap.width,
+                    workingBitmap.height,
+                    rotMatrix,
+                    true,
+                  )
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              }
+              .padding(horizontal = 12.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(
+            imageVector = RotateCwIcon,
+            contentDescription = "Rotate 90 degrees",
+            tint = Color.White,
+            modifier = Modifier.size(15.dp),
+          )
+          Text(
+            text = "Rotate",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color.White,
+          )
+        }
+      }
+
+      // Main 4-pointer interactive canvas
+      val imageBitmap = remember(workingBitmap) { workingBitmap.asImageBitmap() }
+      var canvasSize by remember { mutableStateOf(IntSize.Zero) }
+      val touchRadiusPx = with(density) { 44.dp.toPx() }
+      val loupeSizePx = with(density) { 96.dp.toPx() }
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .onSizeChanged { canvasSize = it },
+      ) {
+        val drawRect =
+          remember(canvasSize, workingAspect) {
+            if (canvasSize.width <= 0 || canvasSize.height <= 0) {
+              Rect.Zero
+            } else {
+              val cw = canvasSize.width.toFloat()
+              val ch = canvasSize.height.toFloat()
+              val canvasAspect = cw / ch
+              val dw: Float
+              val dh: Float
+              if (workingAspect > canvasAspect) {
+                dw = cw
+                dh = cw / workingAspect
+              } else {
+                dh = ch
+                dw = ch * workingAspect
+              }
+              val left = (cw - dw) * 0.5f
+              val top = (ch - dh) * 0.5f
+              Rect(left, top, left + dw, top + dh)
+            }
+          }
+
+        Canvas(
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .then(
+                if (drawRect.width > 0f && !isSaving) {
+                  Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                  )
+                } else {
+                  Modifier
+                },
+              ),
+        ) {
+          if (drawRect.width <= 0f || drawRect.height <= 0f) return@Canvas
+
+          // Draw photo fitted cleanly
+          drawImage(
+            image = imageBitmap,
+            srcOffset = IntOffset.Zero,
+            srcSize = IntSize(imageBitmap.width, imageBitmap.height),
+            dstOffset = IntOffset(drawRect.left.roundToInt(), drawRect.top.roundToInt()),
+            dstSize = IntSize(drawRect.width.roundToInt(), drawRect.height.roundToInt()),
+          )
+
+          val pts =
+            corners.map { c ->
+              Offset(drawRect.left + c.x * drawRect.width, drawRect.top + c.y * drawRect.height)
+            }
+
+          // Rounded quad path so user sees exact card-corner trim instead of sharp background
+          val roundedQuadPath = buildRoundedQuadPath(pts, cornerFraction = 0.085f)
+
+          // Dim outside rounded card quad
+          val maskPath =
+            Path().apply {
+              fillType = PathFillType.EvenOdd
+              addRect(drawRect)
+              addPath(roundedQuadPath)
+            }
+          drawPath(maskPath, Color.Black.copy(alpha = 0.62f))
+
+          // Subtle interior rule-of-thirds grid
+          clipPath(roundedQuadPath) {
+            listOf(1f / 3f, 2f / 3f).forEach { t ->
+              drawLine(
+                color = Color.White.copy(alpha = 0.24f),
+                start = lerpOffset(pts[0], pts[1], t),
+                end = lerpOffset(pts[3], pts[2], t),
+                strokeWidth = 1.dp.toPx(),
+              )
+              drawLine(
+                color = Color.White.copy(alpha = 0.24f),
+                start = lerpOffset(pts[0], pts[3], t),
+                end = lerpOffset(pts[1], pts[2], t),
+                strokeWidth = 1.dp.toPx(),
+              )
+            }
+          }
+
+          // Rounded quad perimeter outline
+          drawPath(
+            path = roundedQuadPath,
+            color = Color.White,
+            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+          )
+
+          // 4 Corner pointers
+          pts.forEachIndexed { index, pt ->
+            val active = index == activeCornerIndex
+            val ringRadius = if (active) 16.dp.toPx() else 12.dp.toPx()
+            drawCircle(
+              color = if (active) Color(0xFF34C759) else Color.White,
+              radius = ringRadius,
+              center = pt,
+            )
+            drawCircle(
+              color = Color(0xFF101012),
+              radius = ringRadius - 3.dp.toPx(),
+              center = pt,
+            )
+            drawCircle(
+              color = if (active) Color(0xFF34C759) else Color.White,
+              radius = 3.dp.toPx(),
+              center = pt,
+            )
+          }
+
+          // Magnifier loupe on opposite top corner while dragging a pointer
+          val activeIdx = activeCornerIndex
+          if (activeIdx != null && activeIdx in 0..3) {
+            val activeNorm = corners[activeIdx]
+            val activePt = pts[activeIdx]
+            val loupeRadius = loupeSizePx * 0.5f
+            val loupeCenterX =
+              if (activePt.x < size.width * 0.5f) {
+                size.width - loupeRadius - 12.dp.toPx()
+              } else {
+                loupeRadius + 12.dp.toPx()
+              }
+            val loupeCenterY = loupeRadius + 12.dp.toPx()
+            val loupeCenter = Offset(loupeCenterX, loupeCenterY)
+
+            val loupeClip =
+              Path().apply {
+                addOval(
+                  Rect(
+                    loupeCenter.x - loupeRadius,
+                    loupeCenter.y - loupeRadius,
+                    loupeCenter.x + loupeRadius,
+                    loupeCenter.y + loupeRadius,
+                  ),
+                )
+              }
+
+            val zoom = 2.3f
+            val srcCenterX = (activeNorm.x * imageBitmap.width).roundToInt()
+            val srcCenterY = (activeNorm.y * imageBitmap.height).roundToInt()
+            val srcHalf = max(48f, min(imageBitmap.width, imageBitmap.height) / (2f * zoom)).roundToInt()
+            val srcLeft = (srcCenterX - srcHalf).coerceIn(0, max(0, imageBitmap.width - srcHalf * 2))
+            val srcTop = (srcCenterY - srcHalf).coerceIn(0, max(0, imageBitmap.height - srcHalf * 2))
+            val srcW = min(srcHalf * 2, imageBitmap.width - srcLeft)
+            val srcH = min(srcHalf * 2, imageBitmap.height - srcTop)
+
+            drawCircle(color = Color(0xFF101012), radius = loupeRadius, center = loupeCenter)
+            clipPath(loupeClip) {
+              if (srcW > 4 && srcH > 4) {
+                drawImage(
+                  image = imageBitmap,
+                  srcOffset = IntOffset(srcLeft, srcTop),
+                  srcSize = IntSize(srcW, srcH),
+                  dstOffset =
+                    IntOffset(
+                      (loupeCenter.x - loupeRadius).roundToInt(),
+                      (loupeCenter.y - loupeRadius).roundToInt(),
+                    ),
+                  dstSize = IntSize(loupeSizePx.roundToInt(), loupeSizePx.roundToInt()),
+                )
+              }
+              drawLine(
+                color = Color(0xFF34C759),
+                start = Offset(loupeCenter.x - 14.dp.toPx(), loupeCenter.y),
+                end = Offset(loupeCenter.x + 14.dp.toPx(), loupeCenter.y),
+                strokeWidth = 1.5.dp.toPx(),
+              )
+              drawLine(
+                color = Color(0xFF34C759),
+                start = Offset(loupeCenter.x, loupeCenter.y - 14.dp.toPx()),
+                end = Offset(loupeCenter.x, loupeCenter.y + 14.dp.toPx()),
+                strokeWidth = 1.5.dp.toPx(),
+              )
+            }
+            drawCircle(
+              color = Color.White,
+              radius = loupeRadius,
+              center = loupeCenter,
+              style = Stroke(width = 2.dp.toPx()),
+            )
+          }
+        }
+
+        // Pointer drag overlay
+        if (drawRect.width > 0f && drawRect.height > 0f && !isSaving) {
+          Box(
+            modifier =
+              Modifier
+                .fillMaxSize()
+                .pointerDragCorners(
+                  drawRect = drawRect,
+                  corners = corners,
+                  touchRadiusPx = touchRadiusPx,
+                  onPickCorner = { idx ->
+                    activeCornerIndex = idx
+                    if (idx != null) {
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                  },
+                  onMoveCorner = { idx, nextOffset ->
+                    corners =
+                      corners.toMutableList().apply {
+                        this[idx] = nextOffset
+                      }
+                  },
+                  onRelease = { activeCornerIndex = null },
+                ),
+          )
+        }
+      }
+
+      // Bottom action bar
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Button(
+          onClick = onRetake,
+          enabled = !isSaving,
+          shape = CircleShape,
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = Color(0xFF1A1A20),
+              contentColor = Color.White,
+            ),
+          modifier = Modifier.weight(1f).height(48.dp),
+        ) {
+          Text(text = "Retake", fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        }
+
+        Button(
+          onClick = {
+            if (!isSaving) {
+              isSaving = true
+              scope.launch {
+                val warped =
+                  withContext(Dispatchers.Default) {
+                    warpCardQuad(workingBitmap, corners)
+                  }
+                val savedId = CardImageVault.saveCardFront(context, warped)
+                isSaving = false
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onSaved(savedId)
+              }
+            }
+          },
+          enabled = !isSaving,
+          shape = CircleShape,
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = Color.White,
+              contentColor = Color(0xFF101012),
+            ),
+          modifier = Modifier.weight(1.5f).height(48.dp),
+        ) {
+          if (isSaving) {
+            CircularProgressIndicator(
+              color = Color(0xFF101012),
+              strokeWidth = 2.dp,
+              modifier = Modifier.size(18.dp),
+            )
+          } else {
+            Text(text = "Use card photo", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Modifier.pointerDragCorners(
+  drawRect: Rect,
+  corners: List<Offset>,
+  touchRadiusPx: Float,
+  onPickCorner: (Int?) -> Unit,
+  onMoveCorner: (Int, Offset) -> Unit,
+  onRelease: () -> Unit,
+): Modifier {
+  var draggingIndex by remember { mutableIntStateOf(-1) }
+  val latestCorners by rememberUpdatedState(corners)
+  return pointerInput(drawRect) {
+    detectDragGestures(
+      onDragStart = { start: Offset ->
+        var bestIdx = -1
+        var bestDist = touchRadiusPx
+        latestCorners.forEachIndexed { idx, c ->
+          val px = Offset(drawRect.left + c.x * drawRect.width, drawRect.top + c.y * drawRect.height)
+          val dist = hypot(start.x - px.x, start.y - px.y)
+          if (dist < bestDist) {
+            bestDist = dist
+            bestIdx = idx
+          }
+        }
+        draggingIndex = bestIdx
+        onPickCorner(if (bestIdx >= 0) bestIdx else null)
+      },
+      onDragEnd = {
+        draggingIndex = -1
+        onRelease()
+      },
+      onDragCancel = {
+        draggingIndex = -1
+        onRelease()
+      },
+      onDrag = { change: PointerInputChange, dragAmount: Offset ->
+        val idx = draggingIndex
+        if (idx in 0..3) {
+          change.consume()
+          val current = latestCorners[idx]
+          val nx = (current.x + dragAmount.x / drawRect.width).coerceIn(0f, 1f)
+          val ny = (current.y + dragAmount.y / drawRect.height).coerceIn(0f, 1f)
+          onMoveCorner(idx, Offset(nx, ny))
+        }
+      },
+    )
+  }
+}
+
+private fun lerpOffset(a: Offset, b: Offset, t: Float): Offset =
+  Offset(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+
+private fun buildRoundedQuadPath(
+  pts: List<Offset>,
+  cornerFraction: Float,
+): Path {
+  val path = Path()
+  if (pts.size != 4) return path
+  for (i in 0..3) {
+    val prev = pts[(i + 3) % 4]
+    val curr = pts[i]
+    val next = pts[(i + 1) % 4]
+    val start = lerpOffset(curr, prev, cornerFraction)
+    val end = lerpOffset(curr, next, cornerFraction)
+    if (i == 0) {
+      path.moveTo(start.x, start.y)
+    } else {
+      path.lineTo(start.x, start.y)
+    }
+    path.quadraticTo(curr.x, curr.y, end.x, end.y)
+  }
+  path.close()
+  return path
+}
+
+private val RotateCwIcon: ImageVector by lazy {
+  ImageVector.Builder(
+    name = "RotateCw",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+  ).apply {
+    path(
+      stroke = androidx.compose.ui.graphics.SolidColor(Color.Black),
+      strokeLineWidth = 1.6f,
+      strokeLineCap = StrokeCap.Round,
+      strokeLineJoin = StrokeJoin.Round,
+    ) {
+      moveTo(21f, 12f)
+      arcTo(9f, 9f, 0f, isMoreThanHalf = true, isPositiveArc = true, 18.36f, 5.64f)
+      moveTo(21f, 4f)
+      verticalLineTo(9f)
+      horizontalLineTo(16f)
+    }
+  }.build()
+}

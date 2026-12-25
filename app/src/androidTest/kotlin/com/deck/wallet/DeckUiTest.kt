@@ -36,49 +36,58 @@ class DeckUiTest {
   @get:Rule val composeTestRule = createComposeRule()
 
   @Test
-  fun onboarding_hasNoDemoOptionAndAdvancesStorySlides() {
+  fun onboarding_hasNoDemoOptionAndShowsProductShowcase() {
     composeTestRule.setContent { OnboardingIntroPreview() }
 
-    composeTestRule.onNodeWithText("Every card.\nOne stack.").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Skip").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Restore .deck backup").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Keep cards on top").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Offline · AES-256").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Restore encrypted backup").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Add your first card").assertIsDisplayed()
     composeTestRule.onNodeWithText("Try the demo deck →").assertDoesNotExist()
     composeTestRule.onNodeWithText("Load demo cards").assertDoesNotExist()
 
-    composeTestRule.onNodeWithText("Next").performClick()
-    composeTestRule.onNodeWithText("Float over\ncheckout.").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Next").performClick()
-    composeTestRule.onNodeWithText("Locked on\nyour phone.").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Add your first card").assertIsDisplayed()
+    composeTestRule.onRoot().performTouchInput {
+      swipe(start = Offset(900f, 500f), end = Offset(100f, 500f), durationMillis = 250)
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Every card, ready to flip").assertIsDisplayed()
+
+    composeTestRule.onRoot().performTouchInput {
+      swipe(start = Offset(900f, 500f), end = Offset(100f, 500f), durationMillis = 250)
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Locked on your device").assertIsDisplayed()
   }
 
   @Test
   fun onboarding_guidedMultiStepWalkthroughSavesFirstCard() {
     var savedCard: CardItem? = null
+    var savedBiometricLock = false
     composeTestRule.setContent {
       OnboardingExperience(
         hasCompletedOnboardingBefore = false,
-        onSaveFirstCard = { savedCard = it },
+        biometricAvailable = true,
+        onSaveFirstCard = { card, bio ->
+          savedCard = card
+          savedBiometricLock = bio
+        },
         onImportBackupCards = {},
         onOpenSettings = {},
       )
     }
 
-    // Story -> Step 1
-    composeTestRule.onNodeWithText("Skip").performClick()
-    composeTestRule.onNodeWithText("Add your first card").assertIsDisplayed()
-    composeTestRule.onNodeWithText("Enter manually").performClick()
+    // Welcome -> directly into Step 1 of 2 (Craft your card)
+    composeTestRule.onNodeWithText("Add your first card").performClick()
 
-    // Step 2: Style & Identity
-    composeTestRule.onNodeWithText("Make it yours").assertIsDisplayed()
-    composeTestRule.onNodeWithText("RuPay").performClick()
+    // Step 1 of 2: Look & Name
+    composeTestRule.onNodeWithText("Craft your card").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Color").assertIsDisplayed()
+    composeTestRule.onNodeWithText("Pattern").assertIsDisplayed()
     composeTestRule.onNodeWithContentDescription("Onboarding card name").performScrollTo().performClick()
     composeTestRule.onNodeWithContentDescription("Onboarding card name").performTextInput("HDFC Tata Neu")
-    composeTestRule.onNodeWithContentDescription("Onboarding cardholder").performScrollTo().performClick()
-    composeTestRule.onNodeWithContentDescription("Onboarding cardholder").performTextInput("Pruthviraj Mane")
-    composeTestRule.onNodeWithText("Continue").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Continue").performClick()
 
-    // Step 3: Card digits -> automatic 16-digit 3D flip -> Expiry & CVV -> Save
+    // Step 2 of 2: Card digits -> automatic 16-digit 3D flip -> Expiry & CVV -> Save
     composeTestRule.onNodeWithText("Card digits").assertIsDisplayed()
     val numField = composeTestRule.onNodeWithContentDescription("Onboarding card number")
     numField.performScrollTo().performClick()
@@ -94,7 +103,8 @@ class DeckUiTest {
     cvvField.performScrollTo().performClick()
     "314".forEach { ch -> cvvField.performTextInput(ch.toString()) }
 
-    composeTestRule.onNodeWithText("Save card").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Lock app with fingerprint").performScrollTo().performClick()
+    composeTestRule.onNodeWithText("Save to wallet").performClick()
     composeTestRule.waitUntil(timeoutMillis = 3_000) { savedCard != null }
 
     assertEquals("HDFC Tata Neu", savedCard?.nickname)
@@ -102,6 +112,7 @@ class DeckUiTest {
     assertEquals(CardNetwork.RUPAY, savedCard?.network)
     assertEquals("09/29", savedCard?.expiry)
     assertEquals("314", savedCard?.cvv)
+    assertTrue(savedBiometricLock)
   }
 
   @Test

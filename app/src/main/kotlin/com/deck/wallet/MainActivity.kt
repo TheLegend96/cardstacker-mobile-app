@@ -302,6 +302,10 @@ class MainActivity : FragmentActivity() {
             onOpenSettings = { activeSheet = ActiveSheet.Settings },
             onSaveFirstCard = viewModel::saveCard,
             onImportBackupCards = viewModel::importCards,
+            biometricAvailable = BiometricHelper.isDeviceAuthAvailable(this@MainActivity),
+            onEnableBiometricLock = { enabled ->
+              viewModel.updateSettings(state.settings.copy(requireBiometric = enabled))
+            },
             onActiveCardBoundsChanged = { rect -> activeCardBounds = rect },
             hiddenCardId = hiddenCardId,
             stackCollapsed = stackCollapsed,

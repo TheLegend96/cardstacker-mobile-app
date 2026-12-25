@@ -119,6 +119,7 @@ import com.deck.wallet.model.AppSettings
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.DeckFilter
+import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.DeckMotion
 import com.deck.wallet.ui.components.EmvChip
@@ -170,6 +171,8 @@ fun DeckMainScreen(
   onOpenSettings: () -> Unit,
   onSaveFirstCard: (CardItem) -> Unit = {},
   onImportBackupCards: (List<CardItem>) -> Unit = {},
+  biometricAvailable: Boolean = false,
+  onEnableBiometricLock: (Boolean) -> Unit = {},
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   hiddenCardId: String? = null,
   stackCollapsed: Boolean = false,
@@ -218,42 +221,83 @@ fun DeckMainScreen(
         Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
           OnboardingExperience(
             hasCompletedOnboardingBefore = settings.hasCompletedOnboarding,
-            onSaveFirstCard = onSaveFirstCard,
+            biometricAvailable = biometricAvailable,
+            initialBiometricLock = settings.requireBiometric,
+            onSaveFirstCard = { card, lockEnabled ->
+              if (biometricAvailable && lockEnabled != settings.requireBiometric) {
+                onEnableBiometricLock(lockEnabled)
+              }
+              onSaveFirstCard(card)
+            },
             onImportBackupCards = onImportBackupCards,
             onOpenSettings = onOpenSettings,
           )
         }
       }
     } else if (activeCard != null) {
-      CardStackStage(
-        allCards = cards,
-        cards = visibleCards,
-        filter = filter,
-        showFilters = showFilters,
-        creditCount = creditCount,
-        debitCount = cards.size - creditCount,
-        activeCard = activeCard,
-        isFlipped = isFlipped,
-        isNumberRevealed = isNumberRevealed,
-        copiedField = copiedField,
-        onSelectFilter = onSelectFilter,
-        onAddCard = { onOpenAdd() },
-        onSelectCard = onSelectCard,
-        onSelectCardAndFlip = onSelectCardAndFlip,
-        onToggleFlip = onToggleFlip,
-        onClearFlip = onClearFlip,
-        onToggleReveal = onToggleReveal,
-        onCopyNumber = { onCopyNumber(activeCard) },
-        onEdit = { onOpenEdit(activeCard) },
-        onOpenBankAccount = { onOpenBankAccount(activeCard) },
-        onOpenSettings = onOpenSettings,
-        onFloatPip = { onFloatPip(activeCard) },
-        hiddenCardId = hiddenCardId,
-        stackCollapsed = stackCollapsed,
-        stackHidden = stackHidden,
-        onActiveCardBoundsChanged = onActiveCardBoundsChanged,
-        modifier = Modifier.fillMaxSize(),
-      )
+      when (settings.viewMode) {
+        DeckViewMode.STACK -> {
+          CardStackStage(
+            allCards = cards,
+            cards = visibleCards,
+            filter = filter,
+            showFilters = showFilters,
+            creditCount = creditCount,
+            debitCount = cards.size - creditCount,
+            activeCard = activeCard,
+            isFlipped = isFlipped,
+            isNumberRevealed = isNumberRevealed,
+            copiedField = copiedField,
+            onSelectFilter = onSelectFilter,
+            onAddCard = { onOpenAdd() },
+            onSelectCard = onSelectCard,
+            onSelectCardAndFlip = onSelectCardAndFlip,
+            onToggleFlip = onToggleFlip,
+            onClearFlip = onClearFlip,
+            onToggleReveal = onToggleReveal,
+            onCopyNumber = { onCopyNumber(activeCard) },
+            onEdit = { onOpenEdit(activeCard) },
+            onOpenBankAccount = { onOpenBankAccount(activeCard) },
+            onOpenSettings = onOpenSettings,
+            onFloatPip = { onFloatPip(activeCard) },
+            hiddenCardId = hiddenCardId,
+            stackCollapsed = stackCollapsed,
+            stackHidden = stackHidden,
+            onActiveCardBoundsChanged = onActiveCardBoundsChanged,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+        DeckViewMode.GRID,
+        DeckViewMode.LIST -> {
+          CardCatalogStage(
+            viewMode = settings.viewMode,
+            allCards = cards,
+            cards = visibleCards,
+            filter = filter,
+            showFilters = showFilters,
+            creditCount = creditCount,
+            debitCount = cards.size - creditCount,
+            activeCard = activeCard,
+            isFlipped = isFlipped,
+            isNumberRevealed = isNumberRevealed,
+            copiedField = copiedField,
+            onSelectFilter = onSelectFilter,
+            onAddCard = { onOpenAdd() },
+            onSelectCardAndFlip = onSelectCardAndFlip,
+            onToggleFlip = onToggleFlip,
+            onClearFlip = onClearFlip,
+            onToggleReveal = onToggleReveal,
+            onCopyNumber = { card -> onCopyNumber(card) },
+            onEdit = { card -> onOpenEdit(card) },
+            onOpenBankAccount = { card -> onOpenBankAccount(card) },
+            onOpenSettings = onOpenSettings,
+            onFloatPip = { card -> onFloatPip(card) },
+            onActiveCardBoundsChanged = onActiveCardBoundsChanged,
+            hiddenCardId = hiddenCardId,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+      }
     }
   }
 }
@@ -1247,7 +1291,7 @@ private fun CardStackStage(
 }
 
 @Composable
-private fun MetallicWalletDockControls(
+internal fun MetallicWalletDockControls(
   walletTopDp: Float,
   walletHeightDp: Float,
   viewportHeightDp: Float,

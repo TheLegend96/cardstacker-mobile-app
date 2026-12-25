@@ -5,7 +5,9 @@ import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
+import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.ui.components.cardNumberVisualTransformation
+import com.deck.wallet.ui.components.defaultCardCorners
 import com.deck.wallet.ui.components.expiryVisualTransformation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -132,5 +134,33 @@ class CardFormatterTest {
     val partial = expiryVisualTransformation().filter(AnnotatedString("102"))
     assertEquals("10/2", partial.text.text)
     assertEquals(4, partial.offsetMapping.originalToTransformed(3))
+  }
+
+  @Test
+  fun deckViewMode_containsStackGridListInOrder() {
+    assertEquals(
+      listOf(DeckViewMode.STACK, DeckViewMode.GRID, DeckViewMode.LIST),
+      DeckViewMode.entries,
+    )
+    assertEquals(listOf("Stack", "Grid", "List"), DeckViewMode.entries.map { it.label })
+  }
+
+  @Test
+  fun defaultCardCorners_returnsOrderedClockwiseQuadWithinUnitBounds() {
+    listOf(0.56f, 0.75f, 1.33f, 1.78f).forEach { aspect ->
+      val corners = defaultCardCorners(aspect)
+      assertEquals(4, corners.size)
+      corners.forEach { pt ->
+        assertTrue(pt.x in 0.01f..0.99f)
+        assertTrue(pt.y in 0.01f..0.99f)
+      }
+      // Top-left -> Top-right -> Bottom-right -> Bottom-left clockwise ordering
+      assertTrue(corners[1].x > corners[0].x)
+      assertEquals(corners[0].y, corners[1].y, 0.001f)
+      assertTrue(corners[2].y > corners[1].y)
+      assertEquals(corners[1].x, corners[2].x, 0.001f)
+      assertEquals(corners[0].x, corners[3].x, 0.001f)
+      assertEquals(corners[2].y, corners[3].y, 0.001f)
+    }
   }
 }

@@ -192,9 +192,10 @@ enum class DeckFilter(val label: String) {
   DEBIT("Debit"),
 }
 
-enum class DeckViewMode {
-  STACK,
-  LIST,
+enum class DeckViewMode(val label: String) {
+  STACK("Stack"),
+  GRID("Grid"),
+  LIST("List"),
 }
 
 enum class ThemePreference(val label: String) {
@@ -216,6 +217,7 @@ data class CardItem(
   val cvv: String = "",
   val finishId: String = CardFinish.OBSIDIAN.id,
   val patternId: String? = null,
+  val customFrontImageId: String? = null,
   val note: String = "",
   val accountNumber: String = "",
   val ifscCode: String = "",

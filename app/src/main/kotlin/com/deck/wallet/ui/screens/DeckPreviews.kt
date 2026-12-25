@@ -31,11 +31,13 @@ import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.CardPattern
 import com.deck.wallet.model.DeckFilter
+import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.model.ThemePreference
 import com.deck.wallet.model.defaultPattern
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.CardFrontSurfaceCanvas
 import com.deck.wallet.ui.components.CardStyleTab
+import com.deck.wallet.ui.components.FinishSwatchRail
 import com.deck.wallet.ui.theme.DeckTheme
 
 internal object DeckPreviewFixtures {
@@ -44,7 +46,7 @@ internal object DeckPreviewFixtures {
 
 private val previewCards = DeckPreviewFixtures.sampleDeck()
 
-@Preview(name = "1. Onboarding Welcome", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "1. Onboarding Hero (PiP)", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun OnboardingIntroPreview() {
   DeckTheme(preference = ThemePreference.LIGHT) {
@@ -76,7 +78,7 @@ fun OnboardingIntroPreview() {
   }
 }
 
-@Preview(name = "1b. Onboarding Slide 2 (PiP)", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "1b. Onboarding Stack", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun OnboardingSlide2Preview() {
   DeckTheme(preference = ThemePreference.LIGHT) {
@@ -92,7 +94,7 @@ fun OnboardingSlide2Preview() {
     ) {
       OnboardingExperience(
         hasCompletedOnboardingBefore = false,
-        onSaveFirstCard = {},
+        onSaveFirstCard = { _, _ -> },
         onImportBackupCards = {},
         onOpenSettings = {},
         initialStep = OnboardingStep.WELCOME,
@@ -102,7 +104,7 @@ fun OnboardingSlide2Preview() {
   }
 }
 
-@Preview(name = "1b2. Onboarding Slide 3 (Vault)", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "1c. Onboarding Offline Lock", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun OnboardingSlide3Preview() {
   DeckTheme(preference = ThemePreference.LIGHT) {
@@ -118,7 +120,7 @@ fun OnboardingSlide3Preview() {
     ) {
       OnboardingExperience(
         hasCompletedOnboardingBefore = false,
-        onSaveFirstCard = {},
+        onSaveFirstCard = { _, _ -> },
         onImportBackupCards = {},
         onOpenSettings = {},
         initialStep = OnboardingStep.WELCOME,
@@ -128,7 +130,7 @@ fun OnboardingSlide3Preview() {
   }
 }
 
-@Preview(name = "1c. Onboarding Identity Step", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "1d. Onboarding Craft Card", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun OnboardingIdentityStepPreview() {
   DeckTheme(preference = ThemePreference.LIGHT) {
@@ -144,7 +146,7 @@ fun OnboardingIdentityStepPreview() {
     ) {
       OnboardingExperience(
         hasCompletedOnboardingBefore = false,
-        onSaveFirstCard = {},
+        onSaveFirstCard = { _, _ -> },
         onImportBackupCards = {},
         onOpenSettings = {},
         initialStep = OnboardingStep.CARD_IDENTITY,
@@ -153,32 +155,7 @@ fun OnboardingIdentityStepPreview() {
   }
 }
 
-@Preview(name = "1d. Onboarding Capture Step", showBackground = true, widthDp = 390, heightDp = 844)
-@Composable
-fun OnboardingCaptureStepPreview() {
-  DeckTheme(preference = ThemePreference.LIGHT) {
-    Box(
-      modifier =
-        Modifier
-          .fillMaxSize()
-          .background(
-            Brush.linearGradient(listOf(Color(0xFFEAEAEC), Color(0xFFE2E2E5), Color(0xFFDADADE))),
-          )
-          .statusBarsPadding()
-          .navigationBarsPadding(),
-    ) {
-      OnboardingExperience(
-        hasCompletedOnboardingBefore = false,
-        onSaveFirstCard = {},
-        onImportBackupCards = {},
-        onOpenSettings = {},
-        initialStep = OnboardingStep.CAPTURE_METHOD,
-      )
-    }
-  }
-}
-
-@Preview(name = "1e. Onboarding Numbers Step", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "1e. Onboarding Card Digits", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun OnboardingNumbersStepPreview() {
   DeckTheme(preference = ThemePreference.LIGHT) {
@@ -194,10 +171,38 @@ fun OnboardingNumbersStepPreview() {
     ) {
       OnboardingExperience(
         hasCompletedOnboardingBefore = false,
-        onSaveFirstCard = {},
+        onSaveFirstCard = { _, _ -> },
         onImportBackupCards = {},
         onOpenSettings = {},
         initialStep = OnboardingStep.CARD_NUMBERS,
+      )
+    }
+  }
+}
+
+@Preview(name = "1f. Onboarding Details & Lock", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun OnboardingNumbersBackStepPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(
+            Brush.linearGradient(listOf(Color(0xFFEAEAEC), Color(0xFFE2E2E5), Color(0xFFDADADE))),
+          )
+          .statusBarsPadding()
+          .navigationBarsPadding(),
+    ) {
+      OnboardingExperience(
+        hasCompletedOnboardingBefore = false,
+        onSaveFirstCard = { _, _ -> },
+        onImportBackupCards = {},
+        onOpenSettings = {},
+        biometricAvailable = true,
+        initialStep = OnboardingStep.CARD_NUMBERS,
+        initialKind = CardKind.DEBIT,
+        initialCardFlipped = true,
       )
     }
   }
@@ -756,6 +761,147 @@ fun CardPermutationMatrixPreview() {
           }
         }
       }
+    }
+  }
+}
+
+@Preview(name = "21. Settings & Backup", showBackground = true, widthDp = 390, heightDp = 880)
+@Composable
+fun SettingsSheetPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Box(
+      modifier =
+        Modifier
+          .background(Color.White)
+          .padding(top = 16.dp),
+    ) {
+      SettingsSheetContent(
+        settings = AppSettings(),
+        cards = previewCards,
+        biometricAvailable = true,
+        onUpdateSettings = {},
+        onImportCards = {},
+        onReplayOnboarding = {},
+        onClearAllCards = {},
+        onDismiss = {},
+      )
+    }
+  }
+}
+
+@Preview(name = "22. Wallet Grid Layout", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun WalletGridLayoutPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    DeckMainScreen(
+      cards = previewCards,
+      filter = DeckFilter.ALL,
+      activeCardId = previewCards.first().id,
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.GRID),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+    )
+  }
+}
+
+@Preview(name = "23. Wallet List Layout", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun WalletListLayoutPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    DeckMainScreen(
+      cards = previewCards,
+      filter = DeckFilter.ALL,
+      activeCardId = previewCards.first().id,
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.LIST),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+    )
+  }
+}
+
+@Preview(name = "24. Grid Card Focused Inspector", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun WalletGridFocusedInspectorPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    DeckMainScreen(
+      cards = previewCards,
+      filter = DeckFilter.ALL,
+      activeCardId = previewCards.first().id,
+      isFlipped = true,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.GRID),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+    )
+  }
+}
+
+@Preview(name = "25. Color Rail With Custom Photo Plus", showBackground = true, widthDp = 720)
+@Composable
+fun CustomPhotoColorRailPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .background(Color.White)
+          .padding(16.dp),
+    ) {
+      FinishSwatchRail(
+        selectedFinishId = CardFinish.NAVY_PRISM.id,
+        onSelectFinish = {},
+        customFrontImageId = null,
+        onAddCustomPhotoClick = {},
+      )
     }
   }
 }

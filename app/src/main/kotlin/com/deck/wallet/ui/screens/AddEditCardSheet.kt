@@ -74,6 +74,7 @@ import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.CardPattern
 import com.deck.wallet.model.defaultPattern
 import com.deck.wallet.ui.components.BestForPickerRow
+import com.deck.wallet.ui.components.CardKindAndNetworkRow
 import com.deck.wallet.ui.components.CardStyleCustomizer
 import com.deck.wallet.ui.components.CardStyleTab
 import com.deck.wallet.ui.components.CarrierSelectorRow
@@ -198,10 +199,11 @@ fun AddEditCardContent(
   var pinned by remember { mutableStateOf(existingCard?.pinned ?: false) }
   var finishId by remember { mutableStateOf(existingCard?.finishId ?: CardFinish.NAVY_PRISM.id) }
   var patternId by remember { mutableStateOf(existingCard?.patternId) }
+  var customFrontImageId by remember { mutableStateOf(existingCard?.customFrontImageId) }
+  var showPhotoSourceSheet by remember { mutableStateOf(false) }
   var chosenNetwork by remember { mutableStateOf(initialDetectedNetwork) }
   var networkManuallyChosen by remember { mutableStateOf(existingCard != null && existingCard.network != CardNetwork.OTHER) }
 
-  var showCarrierPicker by remember { mutableStateOf(false) }
   var validationError by remember { mutableStateOf<String?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
 
@@ -260,6 +262,7 @@ fun AddEditCardContent(
       cvv = cvv,
       finishId = finishId,
       patternId = patternId,
+      customFrontImageId = customFrontImageId,
       note = "",
       pinned = pinned,
     )
@@ -319,6 +322,7 @@ fun AddEditCardContent(
             cvv = cvv,
             finishId = finishId,
             patternId = patternId,
+            customFrontImageId = customFrontImageId,
             note = note.trim(),
             accountNumber = if (kind == CardKind.DEBIT) accountDigits else "",
             ifscCode = if (kind == CardKind.DEBIT) ifscCode else "",
@@ -472,6 +476,7 @@ fun AddEditCardContent(
             selectedPattern = selectedPattern,
             onSelectFinish = { id ->
               finishId = id
+              customFrontImageId = null
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
             onSelectPattern = { id ->
@@ -480,6 +485,26 @@ fun AddEditCardContent(
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
             initialTab = initialStyleTab,
+            customFrontImageId = customFrontImageId,
+            onAddCustomPhotoClick = {
+              cardFlipped = false
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              showPhotoSourceSheet = true
+            },
+          )
+
+          com.deck.wallet.ui.components.CardCustomPhotoCoordinator(
+            showSourceSheet = showPhotoSourceSheet,
+            hasCustomPhoto = !customFrontImageId.isNullOrBlank(),
+            onDismissSourceSheet = { showPhotoSourceSheet = false },
+            onCustomPhotoSaved = { savedId ->
+              customFrontImageId = savedId
+              cardFlipped = false
+            },
+            onRemoveCustomPhoto = {
+              customFrontImageId = null
+              cardFlipped = false
+            },
           )
         }
       }
@@ -495,80 +520,16 @@ fun AddEditCardContent(
           },
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-    // Type selector (Credit / Debit) + Pin toggle chip
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Row(
-        modifier =
-          Modifier
-            .clip(CircleShape)
-            .background(Color(0xFFF1F1F4))
-            .padding(3.dp),
-      ) {
-        CardKind.entries.forEach { option ->
-          val selected = kind == option
-          Box(
-            modifier =
-              Modifier
-                .height(34.dp)
-                .clip(CircleShape)
-                .then(
-                  if (selected) Modifier.shadow(1.dp, CircleShape).background(Color.White)
-                  else Modifier,
-                )
-                .clickable {
-                  kind = option
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                .padding(horizontal = 16.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Text(
-              text = option.label,
-              color = if (selected) Color(0xFF101012) else Color(0xFF69696E),
-              fontSize = 13.sp,
-              fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            )
-          }
-        }
-      }
-
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        Row(
-          modifier =
-            Modifier
-              .height(34.dp)
-              .clip(CircleShape)
-              .background(Color(0xFFF1F1F4))
-              .clickable {
-                focusManager.clearFocus(force = true)
-                keyboardController?.hide()
-                showCarrierPicker = true
-              }
-              .padding(horizontal = 12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Text(
-            text = activeNetwork.label,
-            color = Color(0xFF101012),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-          )
-          Icon(
-            imageVector = DeckIcons.ChevronDown,
-            contentDescription = "Choose card network",
-            tint = Color(0xFF545458),
-            modifier = Modifier.size(13.dp),
-          )
-        }
-
+    // Type selector (Credit / Debit) + Network picker + Favorite pill
+    CardKindAndNetworkRow(
+      kind = kind,
+      activeNetwork = activeNetwork,
+      onSelectKind = { kind = it },
+      onSelectNetwork = { net ->
+        chosenNetwork = net
+        networkManuallyChosen = true
+      },
+      trailingAction = {
         Box(
           modifier =
             Modifier
@@ -589,8 +550,8 @@ fun AddEditCardContent(
             fontWeight = FontWeight.Medium,
           )
         }
-      }
-    }
+      },
+    )
 
     // Grouped Form Container synchronized with Card Front vs Card Back (auto-flips at 16 digits)
     AnimatedContent(
@@ -889,72 +850,6 @@ fun AddEditCardContent(
           fontSize = 15.sp,
           fontWeight = FontWeight.SemiBold,
         )
-      }
-    }
-  }
-
-  if (showCarrierPicker) {
-    ModalBottomSheet(
-      onDismissRequest = { showCarrierPicker = false },
-      containerColor = Color.White,
-      contentColor = Color(0xFF101012),
-      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
-      Column(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 28.dp)
-            .navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Text(
-          text = "Card network",
-          fontSize = 18.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF101012),
-          modifier = Modifier.padding(bottom = 6.dp),
-        )
-        listOf(
-          CardNetwork.VISA,
-          CardNetwork.MASTERCARD,
-          CardNetwork.RUPAY,
-          CardNetwork.AMEX,
-        ).forEach { net ->
-          val isSelected = activeNetwork == net
-          Row(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (isSelected) Color(0xFF101012) else Color(0xFFF5F5F7))
-                .clickable {
-                  chosenNetwork = net
-                  networkManuallyChosen = true
-                  showCarrierPicker = false
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-          ) {
-            Text(
-              text = net.label,
-              color = if (isSelected) Color.White else Color(0xFF101012),
-              fontSize = 15.sp,
-              fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            )
-            if (isSelected) {
-              Icon(
-                imageVector = DeckIcons.Check,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(16.dp),
-              )
-            }
-          }
-        }
       }
     }
   }
