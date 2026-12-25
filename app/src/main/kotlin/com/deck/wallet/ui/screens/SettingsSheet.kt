@@ -1,11 +1,21 @@
 package com.deck.wallet.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +26,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,11 +61,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -66,11 +88,20 @@ import androidx.compose.ui.unit.sp
 import com.deck.wallet.data.DeckBackupHelper
 import com.deck.wallet.model.AppSettings
 import com.deck.wallet.model.CardItem
+import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private enum class SettingsPage(val title: String) {
+  ROOT("Settings"),
+  CHECKOUT("Checkout & clipboard"),
+  PRIVACY("Privacy & lock"),
+  FEEDBACK("Haptics & audio"),
+  BACKUP("Backup & data"),
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,16 +122,17 @@ fun SettingsSheet(
     sheetState = sheetState,
     containerColor = Color.White,
     contentColor = Color(0xFF101012),
-    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+    scrimColor = Color(0x5E0D0E12),
+    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     dragHandle = {
       Box(
         modifier =
           Modifier
-            .padding(vertical = 12.dp)
-            .width(38.dp)
+            .padding(vertical = 10.dp)
+            .width(36.dp)
             .height(4.dp)
             .clip(CircleShape)
-            .background(Color(0xFFD6D6D6)),
+            .background(Color(0xFFD4D4DA)),
       )
     },
   ) {
@@ -132,8 +164,10 @@ fun SettingsSheetContent(
 ) {
   val context = LocalContext.current
   val view = LocalView.current
+  val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
 
+  var currentPage by remember { mutableStateOf(SettingsPage.ROOT) }
   var confirmClear by remember { mutableStateOf(false) }
   var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
   var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -143,6 +177,10 @@ fun SettingsSheetContent(
   var backupMessage by remember { mutableStateOf<String?>(null) }
   var backupError by remember { mutableStateOf<String?>(null) }
   val holdProgress = remember { Animatable(0f) }
+
+  BackHandler(enabled = currentPage != SettingsPage.ROOT) {
+    currentPage = SettingsPage.ROOT
+  }
 
   val exportLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -181,33 +219,78 @@ fun SettingsSheetContent(
       }
     }
 
+  // Constrain sheet cleanly around ~66% of screen height so cards stay clearly visible behind
+  // with minimal empty space at the bottom across root and sub-pages.
   Column(
     modifier =
       Modifier
         .fillMaxWidth()
-        .verticalScroll(rememberScrollState())
-        .padding(horizontal = 24.dp)
-        .padding(bottom = 24.dp)
+        .fillMaxHeight(0.66f)
+        .padding(horizontal = 22.dp)
+        .padding(bottom = 20.dp)
         .navigationBarsPadding(),
-    verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
+    // Persistent Sheet Header: shows Settings title on root or Back <- Layer title inside sub-pages
     Row(
-      modifier = Modifier.fillMaxWidth(),
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(bottom = 18.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Text(
-        text = "Settings",
-        fontSize = 24.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = Color(0xFF101012),
-      )
+      if (currentPage == SettingsPage.ROOT) {
+        Text(
+          text = "Settings",
+          fontSize = 22.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFF101012),
+        )
+      } else {
+        Row(
+          modifier =
+            Modifier
+              .clip(CircleShape)
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+              ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                currentPage = SettingsPage.ROOT
+              },
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFF2F2F5)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = DeckIcons.ArrowLeft,
+              contentDescription = "Back to settings",
+              tint = Color(0xFF101012),
+              modifier = Modifier.size(16.dp),
+            )
+          }
+          Text(
+            text = currentPage.title,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFF101012),
+          )
+        }
+      }
+
       Box(
         modifier =
           Modifier
-            .size(38.dp)
+            .size(34.dp)
             .clip(CircleShape)
-            .background(Color(0xFFF1F1F4))
+            .background(Color(0xFFF2F2F5))
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.Center,
       ) {
@@ -215,209 +298,335 @@ fun SettingsSheetContent(
           imageVector = DeckIcons.Close,
           contentDescription = "Close",
           tint = Color(0xFF101012),
-          modifier = Modifier.size(16.dp),
+          modifier = Modifier.size(15.dp),
         )
       }
     }
 
-    SettingsSectionGroup(title = "Appearance") {
-      SettingsCardLayoutRow(
-        selectedMode = settings.viewMode,
-        onSelectMode = { mode ->
-          onUpdateSettings(settings.copy(viewMode = mode))
-        },
-      )
-    }
-
-    SettingsSectionGroup(title = "Checkout & clipboard") {
-      SettingsToggleRow(
-        title = "Float on app switch",
-        subtitle = "Opens floating card when switching apps",
-        checked = settings.autoPipOnDetails,
-        onCheckedChange = { onUpdateSettings(settings.copy(autoPipOnDetails = it)) },
-      )
-      HairlineDivider()
-      SettingsToggleRow(
-        title = "Auto-clear clipboard",
-        subtitle = "Wipes copied card numbers after 45s",
-        checked = settings.autoClearClipboard,
-        onCheckedChange = { onUpdateSettings(settings.copy(autoClearClipboard = it)) },
-      )
-    }
-
-    SettingsSectionGroup(title = "Security & privacy") {
-      SettingsToggleRow(
-        title = "Lock with fingerprint or PIN",
-        subtitle =
-          if (biometricAvailable) "Require device unlock to open wallet"
-          else "Set a screen lock in phone Settings first",
-        checked = settings.requireBiometric,
-        enabled = biometricAvailable,
-        onCheckedChange = { onUpdateSettings(settings.copy(requireBiometric = it)) },
-      )
-      HairlineDivider()
-      SettingsToggleRow(
-        title = "Hide in screenshots",
-        subtitle = "Block screenshots and recent app previews",
-        checked = settings.blockScreenshots,
-        onCheckedChange = { onUpdateSettings(settings.copy(blockScreenshots = it)) },
-      )
-    }
-
-    SettingsSectionGroup(title = "Touch & audio") {
-      SettingsToggleRow(
-        title = "Haptic feedback",
-        subtitle = "Subtle vibrations on scroll and actions",
-        checked = settings.enableHaptics,
-        onCheckedChange = { onUpdateSettings(settings.copy(enableHaptics = it)) },
-      )
-      HairlineDivider()
-      SettingsToggleRow(
-        title = "Sound effects",
-        subtitle = "Subtle audio cues on scroll and card delete",
-        checked = settings.enableSoundEffects,
-        onCheckedChange = { onUpdateSettings(settings.copy(enableSoundEffects = it)) },
-      )
-    }
-
-    Column(
-      modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      SettingsSectionGroup(title = "Backup & data") {
-        SettingsActionRow(
-          title = "Export cards",
-          subtitle =
-            if (cards.isEmpty()) "Add at least one card to export"
-            else "Save passphrase-locked .deck file",
-          enabled = cards.isNotEmpty(),
-          onClick = {
-            passphraseInput = ""
-            revealPassphrase = false
-            backupError = null
-            backupMessage = null
-            showExportPrompt = true
-          },
-        )
-        HairlineDivider()
-        SettingsActionRow(
-          title = "Restore from backup",
-          subtitle = "Import cards from a .deck file",
-          enabled = true,
-          onClick = {
-            backupError = null
-            backupMessage = null
-            importLauncher.launch(arrayOf("*/*"))
-          },
-        )
-      }
-      if (backupMessage != null) {
-        Text(
-          text = backupMessage!!,
-          color = Color(0xFF16A34A),
-          fontSize = 13.sp,
-          fontWeight = FontWeight.Medium,
-          modifier = Modifier.padding(horizontal = 4.dp),
-        )
-      }
-      if (backupError != null) {
-        Text(
-          text = backupError!!,
-          color = Color(0xFFDC2626),
-          fontSize = 13.sp,
-          fontWeight = FontWeight.Medium,
-          modifier = Modifier.padding(horizontal = 4.dp),
-        )
-      }
-    }
-
-      if (cards.isEmpty()) {
-        Box(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .height(48.dp)
-              .clip(RoundedCornerShape(14.dp))
-              .background(Color(0xFFF5F5F7))
-              .clickable {
-                onReplayOnboarding()
-                onDismiss()
+    AnimatedContent(
+      targetState = currentPage,
+      transitionSpec = {
+        val goingDeeper = targetState != SettingsPage.ROOT
+        val slideEnter =
+          slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { w ->
+            if (goingDeeper) w / 3 else -w / 3
+          } + fadeIn(tween(180))
+        val slideExit =
+          slideOutHorizontally(tween(180, easing = FastOutSlowInEasing)) { w ->
+            if (goingDeeper) -w / 4 else w / 4
+          } + fadeOut(tween(140))
+        slideEnter togetherWith slideExit
+      },
+      modifier = Modifier.weight(1f),
+      label = "settings_navigation_layer",
+    ) { page ->
+      when (page) {
+        SettingsPage.ROOT -> {
+          Column(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+          ) {
+            // Minimal visual card layout chooser (Stack / Grid / List) with zero text bloat
+            LayoutVisualPicker(
+              selectedMode = settings.viewMode,
+              onSelectMode = { mode ->
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onUpdateSettings(settings.copy(viewMode = mode))
               },
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "Replay welcome guide",
-            color = Color(0xFF101012),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-          )
-        }
-      } else {
-        val fill = holdProgress.value.coerceIn(0f, 1f)
-        val fireBrush =
-          if (fill > 0.58f) {
-            Brush.horizontalGradient(
-              colors = listOf(Color(0xFFB91C1C), Color(0xFFEA380A), Color(0xFFFF7A18), Color(0xFFFFC940)),
             )
-          } else {
-            Brush.horizontalGradient(
-              colors = listOf(Color(0xFFB91C1C), Color(0xFFDC2626)),
-            )
-          }
-        Box(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .height(48.dp)
-              .clip(RoundedCornerShape(14.dp))
-              .background(Color(0xFFFEF2F2))
-              .pointerInput(cards.size) {
-                awaitEachGesture {
-                  awaitFirstDown(requireUnconsumed = false)
-                  val fillJob =
-                    scope.launch {
-                      holdProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 1150, easing = LinearEasing),
-                      )
-                      DeckHaptics.playBurnIgnite(context, view)
-                      confirmClear = true
-                    }
-                  waitForUpOrCancellation()
-                  if (holdProgress.value < 0.99f) {
-                    fillJob.cancel()
-                    scope.launch {
-                      holdProgress.animateTo(0f, tween(200))
-                    }
-                  }
+
+            // Clean layered navigation list with current state values & trailing chevrons
+            SettingsCardContainer {
+              val checkoutSummary =
+                when {
+                  settings.autoPipOnDetails && settings.autoClearClipboard -> "On"
+                  settings.autoPipOnDetails -> "Float only"
+                  settings.autoClearClipboard -> "Clipboard"
+                  else -> "Off"
                 }
-              },
-          contentAlignment = Alignment.Center,
-        ) {
-          if (fill > 0.005f) {
-            Box(
-              modifier =
-                Modifier
-                  .align(Alignment.CenterStart)
-                  .fillMaxWidth(fill)
-                  .fillMaxHeight()
-                  .background(fireBrush),
-            )
+              SettingsDrillRow(
+                title = "Checkout & clipboard",
+                value = checkoutSummary,
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  currentPage = SettingsPage.CHECKOUT
+                },
+              )
+              HairlineDivider()
+
+              val privacySummary =
+                when {
+                  settings.requireBiometric && settings.blockScreenshots -> "Protected"
+                  settings.requireBiometric -> "Locked"
+                  settings.blockScreenshots -> "Hidden"
+                  else -> "Off"
+                }
+              SettingsDrillRow(
+                title = "Privacy & lock",
+                value = privacySummary,
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  currentPage = SettingsPage.PRIVACY
+                },
+              )
+              HairlineDivider()
+
+              val feedbackSummary =
+                when {
+                  settings.enableHaptics && settings.enableSoundEffects -> "Both"
+                  settings.enableHaptics -> "Haptics"
+                  settings.enableSoundEffects -> "Sound"
+                  else -> "Off"
+                }
+              SettingsDrillRow(
+                title = "Haptics & audio",
+                value = feedbackSummary,
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  currentPage = SettingsPage.FEEDBACK
+                },
+              )
+              HairlineDivider()
+
+              SettingsDrillRow(
+                title = "Backup & data",
+                value = if (cards.isEmpty()) "Empty" else "${cards.size} cards",
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  currentPage = SettingsPage.BACKUP
+                },
+              )
+            }
           }
-          Text(
-            text =
-              when {
-                fill > 0.62f -> "Burning..."
-                fill > 0.04f -> "Keep holding..."
-                else -> "Hold to clear all cards"
-              },
-            color = if (fill > 0.42f) Color.White else Color(0xFFB91C1C),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-          )
+        }
+
+        SettingsPage.CHECKOUT -> {
+          Column(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            SettingsCardContainer {
+              SettingsToggleRow(
+                title = "Float on app switch",
+                subtitle = "Open floating card when leaving a card detail",
+                checked = settings.autoPipOnDetails,
+                onCheckedChange = { onUpdateSettings(settings.copy(autoPipOnDetails = it)) },
+              )
+              HairlineDivider()
+              SettingsToggleRow(
+                title = "Auto-clear clipboard",
+                subtitle = "Remove copied card numbers after 45s",
+                checked = settings.autoClearClipboard,
+                onCheckedChange = { onUpdateSettings(settings.copy(autoClearClipboard = it)) },
+              )
+            }
+          }
+        }
+
+        SettingsPage.PRIVACY -> {
+          Column(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            SettingsCardContainer {
+              SettingsToggleRow(
+                title = "Lock with fingerprint or PIN",
+                subtitle =
+                  if (biometricAvailable) "Require device unlock to open wallet"
+                  else "Set a screen lock in phone Settings first",
+                checked = settings.requireBiometric,
+                enabled = biometricAvailable,
+                onCheckedChange = { onUpdateSettings(settings.copy(requireBiometric = it)) },
+              )
+              HairlineDivider()
+              SettingsToggleRow(
+                title = "Hide in screenshots",
+                subtitle = "Block screenshots and recent previews",
+                checked = settings.blockScreenshots,
+                onCheckedChange = { onUpdateSettings(settings.copy(blockScreenshots = it)) },
+              )
+            }
+          }
+        }
+
+        SettingsPage.FEEDBACK -> {
+          Column(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            SettingsCardContainer {
+              SettingsToggleRow(
+                title = "Haptic feedback",
+                subtitle = "Subtle vibrations on scroll and card actions",
+                checked = settings.enableHaptics,
+                onCheckedChange = { onUpdateSettings(settings.copy(enableHaptics = it)) },
+              )
+              HairlineDivider()
+              SettingsToggleRow(
+                title = "Sound effects",
+                subtitle = "Subtle audio cues on scroll and delete",
+                checked = settings.enableSoundEffects,
+                onCheckedChange = { onUpdateSettings(settings.copy(enableSoundEffects = it)) },
+              )
+            }
+          }
+        }
+
+        SettingsPage.BACKUP -> {
+          Column(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            SettingsCardContainer {
+              SettingsActionRow(
+                title = "Export cards",
+                subtitle =
+                  if (cards.isEmpty()) "Add a card first"
+                  else "Save passphrase-locked .deck file",
+                enabled = cards.isNotEmpty(),
+                onClick = {
+                  passphraseInput = ""
+                  revealPassphrase = false
+                  backupError = null
+                  backupMessage = null
+                  showExportPrompt = true
+                },
+              )
+              HairlineDivider()
+              SettingsActionRow(
+                title = "Restore from backup",
+                subtitle = "Import cards from a .deck file",
+                enabled = true,
+                onClick = {
+                  backupError = null
+                  backupMessage = null
+                  importLauncher.launch(arrayOf("*/*"))
+                },
+              )
+            }
+
+            if (backupMessage != null) {
+              Text(
+                text = backupMessage!!,
+                color = Color(0xFF16A34A),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 4.dp),
+              )
+            }
+            if (backupError != null) {
+              Text(
+                text = backupError!!,
+                color = Color(0xFFDC2626),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 4.dp),
+              )
+            }
+
+            Spacer(Modifier.height(4.dp))
+
+            if (cards.isEmpty()) {
+              Box(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFFF5F5F7))
+                    .clickable {
+                      onReplayOnboarding()
+                      onDismiss()
+                    },
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = "Replay welcome guide",
+                  color = Color(0xFF101012),
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+            } else {
+              val fill = holdProgress.value.coerceIn(0f, 1f)
+              val fireBrush =
+                if (fill > 0.58f) {
+                  Brush.horizontalGradient(
+                    colors = listOf(Color(0xFFB91C1C), Color(0xFFEA380A), Color(0xFFFF7A18), Color(0xFFFFC940)),
+                  )
+                } else {
+                  Brush.horizontalGradient(
+                    colors = listOf(Color(0xFFB91C1C), Color(0xFFDC2626)),
+                  )
+                }
+              Box(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFFFEF2F2))
+                    .pointerInput(cards.size) {
+                      awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        val fillJob =
+                          scope.launch {
+                            holdProgress.animateTo(
+                              targetValue = 1f,
+                              animationSpec = tween(durationMillis = 1150, easing = LinearEasing),
+                            )
+                            DeckHaptics.playBurnIgnite(context, view)
+                            confirmClear = true
+                          }
+                        waitForUpOrCancellation()
+                        if (holdProgress.value < 0.99f) {
+                          fillJob.cancel()
+                          scope.launch {
+                            holdProgress.animateTo(0f, tween(200))
+                          }
+                        }
+                      }
+                    },
+                contentAlignment = Alignment.Center,
+              ) {
+                if (fill > 0.005f) {
+                  Box(
+                    modifier =
+                      Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(fill)
+                        .fillMaxHeight()
+                        .background(fireBrush),
+                  )
+                }
+                Text(
+                  text = if (fill > 0.1f) "Keep holding..." else "Hold to clear all cards",
+                  color = if (fill > 0.45f) Color.White else Color(0xFFDC2626),
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+            }
+          }
         }
       }
     }
+  }
 
   if (showExportPrompt) {
     BackupPassphraseSheet(
@@ -561,6 +770,183 @@ fun SettingsSheetContent(
 }
 
 @Composable
+private fun SettingsCardContainer(
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  Column(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .background(Color(0xFFF5F5F7)),
+    content = content,
+  )
+}
+
+/**
+ * Compact 3-tile visual wireframe picker (`Stack`, `Grid`, `List`) with zero unnecessary text.
+ */
+@Composable
+private fun LayoutVisualPicker(
+  selectedMode: DeckViewMode,
+  onSelectMode: (DeckViewMode) -> Unit,
+) {
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    DeckViewMode.entries.forEach { mode ->
+      val selected = mode == selectedMode
+      val bg by
+        animateColorAsState(
+          targetValue = if (selected) Color.White else Color(0xFFF5F5F7),
+          label = "layout_card_bg",
+        )
+      val borderColor by
+        animateColorAsState(
+          targetValue = if (selected) Color(0xFF101012) else Color.Black.copy(alpha = 0.06f),
+          label = "layout_card_border",
+        )
+      val glyphInk = if (selected) Color(0xFF101012) else Color(0xFF8A8A93)
+
+      Column(
+        modifier =
+          Modifier
+            .weight(1f)
+            .then(
+              if (selected) Modifier.shadow(3.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x12000000))
+              else Modifier,
+            )
+            .clip(RoundedCornerShape(16.dp))
+            .background(bg)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+            ) { onSelectMode(mode) }
+            .padding(vertical = 14.dp, horizontal = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        LayoutSchematicGlyph(
+          mode = mode,
+          tint = glyphInk,
+          modifier = Modifier.size(width = 48.dp, height = 34.dp),
+        )
+        Text(
+          text = mode.label,
+          fontSize = 13.sp,
+          fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+          color = if (selected) Color(0xFF101012) else Color(0xFF5A5A62),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun LayoutSchematicGlyph(
+  mode: DeckViewMode,
+  tint: Color,
+  modifier: Modifier = Modifier,
+) {
+  Canvas(modifier = modifier) {
+    val w = size.width
+    val h = size.height
+    val r = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+    when (mode) {
+      DeckViewMode.STACK -> {
+        drawRoundRect(
+          color = tint.copy(alpha = 0.24f),
+          topLeft = Offset(w * 0.20f, 0f),
+          size = Size(w * 0.60f, h * 0.34f),
+          cornerRadius = r,
+        )
+        drawRoundRect(
+          color = tint.copy(alpha = 0.48f),
+          topLeft = Offset(w * 0.14f, h * 0.20f),
+          size = Size(w * 0.72f, h * 0.36f),
+          cornerRadius = r,
+        )
+        drawRoundRect(
+          color = tint,
+          topLeft = Offset(w * 0.08f, h * 0.42f),
+          size = Size(w * 0.84f, h * 0.54f),
+          cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+        )
+      }
+      DeckViewMode.GRID -> {
+        val gap = 4.dp.toPx()
+        val cellW = (w - gap) * 0.5f
+        val cellH = (h - gap) * 0.5f
+        drawRoundRect(color = tint, topLeft = Offset(0f, 0f), size = Size(cellW, cellH), cornerRadius = r)
+        drawRoundRect(color = tint.copy(alpha = 0.68f), topLeft = Offset(cellW + gap, 0f), size = Size(cellW, cellH), cornerRadius = r)
+        drawRoundRect(color = tint.copy(alpha = 0.55f), topLeft = Offset(0f, cellH + gap), size = Size(cellW, cellH), cornerRadius = r)
+        drawRoundRect(color = tint.copy(alpha = 0.38f), topLeft = Offset(cellW + gap, cellH + gap), size = Size(cellW, cellH), cornerRadius = r)
+      }
+      DeckViewMode.LIST -> {
+        val rowH = (h - 6.dp.toPx()) / 3f
+        listOf(1f, 0.72f, 0.48f).forEachIndexed { i, alpha ->
+          val y = i * (rowH + 3.dp.toPx())
+          drawRoundRect(
+            color = tint.copy(alpha = alpha),
+            topLeft = Offset(0f, y),
+            size = Size(rowH * 1.45f, rowH),
+            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+          )
+          drawRoundRect(
+            color = tint.copy(alpha = alpha * 0.58f),
+            topLeft = Offset(rowH * 1.45f + 5.dp.toPx(), y + rowH * 0.25f),
+            size = Size(w - rowH * 1.45f - 5.dp.toPx(), rowH * 0.50f),
+            cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SettingsDrillRow(
+  title: String,
+  value: String,
+  onClick: () -> Unit,
+) {
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onClick,
+        )
+        .padding(horizontal = 16.dp, vertical = 16.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Text(
+      text = title,
+      fontSize = 15.sp,
+      fontWeight = FontWeight.Medium,
+      color = Color(0xFF101012),
+      modifier = Modifier.weight(1f),
+    )
+    Text(
+      text = value,
+      fontSize = 13.sp,
+      color = Color(0xFF787880),
+    )
+    Icon(
+      imageVector = SettingsChevronRightIcon,
+      contentDescription = null,
+      tint = Color(0xFF9A9AA2),
+      modifier = Modifier.size(15.dp),
+    )
+  }
+}
+
+@Composable
 private fun SettingsActionRow(
   title: String,
   subtitle: String,
@@ -598,10 +984,10 @@ private fun SettingsActionRow(
       )
     }
     Icon(
-      imageVector = DeckIcons.ArrowRight,
+      imageVector = SettingsChevronRightIcon,
       contentDescription = null,
-      tint = if (enabled) Color(0xFF69696E) else Color(0xFFC4C4CA),
-      modifier = Modifier.size(16.dp),
+      tint = if (enabled) Color(0xFF9A9AA2) else Color(0xFFC4C4CA),
+      modifier = Modifier.size(15.dp),
     )
   }
 }
@@ -742,127 +1128,6 @@ fun BackupPassphraseSheet(
 }
 
 @Composable
-private fun SettingsSectionGroup(
-  title: String,
-  content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
-) {
-  Column(
-    modifier = Modifier.fillMaxWidth(),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Text(
-      text = title,
-      fontSize = 13.sp,
-      fontWeight = FontWeight.Medium,
-      color = Color(0xFF69696E),
-      modifier = Modifier.padding(horizontal = 4.dp),
-    )
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(16.dp))
-          .background(Color(0xFFF5F5F7)),
-      content = content,
-    )
-  }
-}
-
-@Composable
-private fun SettingsCardLayoutRow(
-  selectedMode: com.deck.wallet.model.DeckViewMode,
-  onSelectMode: (com.deck.wallet.model.DeckViewMode) -> Unit,
-) {
-  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-  Column(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 16.dp, vertical = 14.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-  ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-      Text(
-        text = "Card layout",
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Medium,
-        color = Color(0xFF101012),
-      )
-      Text(
-        text = "Choose how cards appear on your home screen",
-        fontSize = 12.sp,
-        color = Color(0xFF69696E),
-      )
-    }
-    Row(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(12.dp))
-          .background(Color(0xFFE7E7EC))
-          .padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      com.deck.wallet.model.DeckViewMode.entries.forEach { mode ->
-        val selected = mode == selectedMode
-        val pillBg by
-          androidx.compose.animation.animateColorAsState(
-            targetValue = if (selected) Color.White else Color.Transparent,
-            label = "layout_pill_bg",
-          )
-        val contentTint by
-          androidx.compose.animation.animateColorAsState(
-            targetValue = if (selected) Color(0xFF101012) else Color(0xFF69696E),
-            label = "layout_pill_tint",
-          )
-        val icon =
-          when (mode) {
-            com.deck.wallet.model.DeckViewMode.STACK -> com.deck.wallet.ui.theme.DeckIcons.StackLayers
-            com.deck.wallet.model.DeckViewMode.GRID -> com.deck.wallet.ui.theme.DeckIcons.GridTiles
-            com.deck.wallet.model.DeckViewMode.LIST -> com.deck.wallet.ui.theme.DeckIcons.ListRows
-          }
-        Row(
-          modifier =
-            Modifier
-              .weight(1f)
-              .height(36.dp)
-              .clip(RoundedCornerShape(8.dp))
-              .background(pillBg)
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-              ) {
-                if (!selected) {
-                  haptics.performHapticFeedback(
-                    androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove,
-                  )
-                  onSelectMode(mode)
-                }
-              },
-          horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          androidx.compose.material3.Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = contentTint,
-            modifier = Modifier.size(16.dp),
-          )
-          Text(
-            text = mode.label,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = contentTint,
-            maxLines = 1,
-          )
-        }
-      }
-    }
-  }
-}
-
-@Composable
 private fun SettingsToggleRow(
   title: String,
   subtitle: String,
@@ -924,4 +1189,25 @@ private fun HairlineDivider() {
         .height(1.dp)
         .background(Color(0xFFE5E5EA)),
   )
+}
+
+private val SettingsChevronRightIcon: ImageVector by lazy {
+  ImageVector.Builder(
+    name = "SettingsChevronRight",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f,
+  ).apply {
+    path(
+      stroke = SolidColor(Color.Black),
+      strokeLineWidth = 1.8f,
+      strokeLineCap = StrokeCap.Round,
+      strokeLineJoin = StrokeJoin.Round,
+    ) {
+      moveTo(9f, 6f)
+      lineTo(15f, 12f)
+      lineTo(9f, 18f)
+    }
+  }.build()
 }

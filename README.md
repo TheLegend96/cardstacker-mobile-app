@@ -20,8 +20,8 @@ Offline Android card wallet with floating Picture-in-Picture checkout.
         <strong>Download for Android 9+</strong>
       </p>
       <p>
-        <a href="https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.23-demo.9/Deck-Demo-v0.2.23-demo.9.apk">
-          <img src="docs/assets/btn-latest-preview.svg" width="265" alt="This is the latest preview — Android APK v0.2.23-demo.9" />
+        <a href="https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.23-demo.10/Deck-Demo-v0.2.23-demo.10.apk">
+          <img src="docs/assets/btn-latest-preview.svg" width="265" alt="This is the latest preview — Android APK v0.2.23-demo.10" />
         </a>
         &nbsp;
         <a href="https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.22/CardStacker-mobile-app-v0.2.22.apk">
@@ -32,7 +32,7 @@ Offline Android card wallet with floating Picture-in-Picture checkout.
         <strong>Android only</strong> — No iOS or web version. Soon available to download on <strong>Google Play</strong>; install directly via APK in the meantime.
       </p>
       <p>
-        <code>v0.2.23-demo.9</code> (4.2 MB) adds clean Stack / Grid / List modes with spatial lift-and-flip transitions, floating `Credit / Savings` dock, custom front card photos with adaptive floating card titles, and grouped Settings. <code>v0.2.22</code> (10.6 MB) is the earlier baseline release.
+        <code>v0.2.23-demo.10</code> (4.2 MB) adds Stack / Grid / List modes with spatial lift-and-flip transitions, floating `Credit / Savings` dock, custom front card photos with adaptive floating titles, and layered chevron Settings. <code>v0.2.22</code> (10.6 MB) is the earlier baseline release.
       </p>
     </td>
     <td align="left" width="270" valign="top">
@@ -161,7 +161,7 @@ Tap the flame mascot at the top of the wallet to open **Settings**. CardStacker 
 
 ## Quick start
 
-1. **Install on Android 9+** — Tap **This is the latest preview** ([`Deck-Demo-v0.2.23-demo.9.apk`](https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.23-demo.9/Deck-Demo-v0.2.23-demo.9.apk)) for all preview features including Stack / Grid / List spatial flip, custom card photo capture, and `Credit / Savings` filters, or **This is the stable app release** ([`CardStacker-mobile-app-v0.2.22.apk`](https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.22/CardStacker-mobile-app-v0.2.22.apk)), or see all builds on [GitHub Releases](https://github.com/TheLegend96/cardstacker-mobile-app/releases) (Google Play listing coming soon).
+1. **Install on Android 9+** — Tap **This is the latest preview** ([`Deck-Demo-v0.2.23-demo.10.apk`](https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.23-demo.10/Deck-Demo-v0.2.23-demo.10.apk)) for all preview features including Stack / Grid / List spatial flip, custom card photo capture, `Credit / Savings` filters, and layered Settings, or **This is the stable app release** ([`CardStacker-mobile-app-v0.2.22.apk`](https://github.com/TheLegend96/cardstacker-mobile-app/releases/download/v0.2.22/CardStacker-mobile-app-v0.2.22.apk)), or see all builds on [GitHub Releases](https://github.com/TheLegend96/cardstacker-mobile-app/releases) (Google Play listing coming soon).
 2. **Add your first card** — Tap `+` on the dock, enter card name and 16 digits, select Credit or Debit, pick a finish and pattern, then flip to add expiry, CVV, `Best for`, or bank details.
 3. **Float at checkout** — Tap a card to flip it, tap `Float over apps`, and open Chrome or any payment app with the number on your clipboard and Expiry + CVV floating on screen.
 
@@ -172,7 +172,7 @@ Tap the flame mascot at the top of the wallet to open **Settings**. CardStacker 
 | Layer | Implementation |
 | --- | --- |
 | Encryption at rest | Local file `deck_cards_v1.enc` encrypted with `AES/GCM/NoPadding` using a 256-bit key stored in `AndroidKeyStore` |
-| Declared permissions | `v0.2.23-demo.9` (`demo/wallet-launch`): `CAMERA` (optional photo snap), `USE_BIOMETRIC`, `USE_FINGERPRINT`, and `VIBRATE` (`allowBackup="false"`, zero `INTERNET`) |
+| Declared permissions | `v0.2.23-demo.10` (`demo/wallet-launch`): `CAMERA` (optional photo snap), `USE_BIOMETRIC`, `USE_FINGERPRINT`, and `VIBRATE` (`allowBackup="false"`, zero `INTERNET`) |
 | Screen protection | Optional app-wide `FLAG_SECURE` plus automatic `FLAG_SECURE` when unlocked bank account details are open |
 | Stack | Kotlin, Jetpack Compose, Material 3, Android Picture-in-Picture, `minSdk 28`, `targetSdk 36` |
 
