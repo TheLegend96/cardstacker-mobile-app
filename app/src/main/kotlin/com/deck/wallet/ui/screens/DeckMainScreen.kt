@@ -124,10 +124,12 @@ import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.DeckMotion
 import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.FlippableCard
+import com.deck.wallet.ui.components.LiquidGlassCircleButton
 import com.deck.wallet.ui.components.WalletDeckQuickSearchOverlay
 import com.deck.wallet.ui.components.WalletDeckTopHeader
 import com.deck.wallet.ui.components.WalletFloatingBottomDock
 import com.deck.wallet.ui.components.WalletHardwareMetrics
+import com.deck.wallet.ui.components.liquidGlassCapsule
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckSoundEffects
@@ -1158,10 +1160,9 @@ private fun CardStackStage(
           Row(
             modifier =
               Modifier
-                .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x24000000))
+                .shadow(6.dp, CircleShape, ambientColor = Color(0x18101624), spotColor = Color(0x220D1522))
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.96f))
-                .border(1.dp, Color(0x12000000), CircleShape)
+                .liquidGlassCapsule(darkGlass = false)
                 .clickable {
                   haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                   onFloatPip()
@@ -1218,21 +1219,34 @@ private fun LockScreen(
     verticalArrangement = Arrangement.Center,
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Image(
-      painter = painterResource(id = R.drawable.deck_lock_mascot),
-      contentDescription = null,
-      contentScale = ContentScale.Fit,
-      modifier = Modifier.size(188.dp),
-    )
-    Spacer(Modifier.height(14.dp))
+    Box(
+      modifier = Modifier.size(116.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      Image(
+        painter = painterResource(id = R.drawable.walletdeck_emblem),
+        contentDescription = "WalletDeck locked",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.size(96.dp),
+      )
+      LiquidGlassCircleButton(
+        icon = DeckIcons.Lock,
+        contentDescription = "Locked",
+        onClick = onUnlock,
+        sizeDp = 40.dp,
+        iconSizeDp = 18.dp,
+        modifier = Modifier.align(Alignment.BottomEnd),
+      )
+    }
+    Spacer(Modifier.height(20.dp))
     Text(
-      text = "Deck is locked",
+      text = "WalletDeck is locked",
       style = MaterialTheme.typography.headlineMedium,
       color = colors.textPrimary,
     )
     Spacer(Modifier.height(6.dp))
     Text(
-      text = error ?: "Verify with biometrics or device PIN to view your cards.",
+      text = error ?: "Use fingerprint or device PIN to view cards",
       style = MaterialTheme.typography.bodyMedium,
       color = if (error != null) colors.negative else colors.textSecondary,
       textAlign = TextAlign.Center,
@@ -1248,7 +1262,7 @@ private fun LockScreen(
         ),
       modifier = Modifier.height(48.dp),
     ) {
-      Text("Unlock", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+      Text("Unlock wallet", fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
   }
 }

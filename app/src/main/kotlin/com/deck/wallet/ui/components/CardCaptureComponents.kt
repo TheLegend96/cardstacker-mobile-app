@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -120,28 +121,57 @@ fun CleanRowInput(
   modifier: Modifier = Modifier,
   keyboardActions: KeyboardActions = KeyboardActions.Default,
   visualTransformation: VisualTransformation = VisualTransformation.None,
+  errorMessage: String? = null,
+  onFocusChange: (Boolean) -> Unit = {},
 ) {
+  val hasError = !errorMessage.isNullOrBlank()
   Column(
     modifier = modifier.fillMaxWidth().padding(vertical = 11.dp),
     verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
-    Text(
-      text = label,
-      color = Color(0xFF69696E),
-      fontSize = 12.sp,
-      fontWeight = FontWeight.Medium,
-    )
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Text(
+        text = label,
+        color = if (hasError) Color(0xFFDC2626) else Color(0xFF69696E),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+      )
+      if (hasError) {
+        Box(
+          modifier =
+            Modifier
+              .size(15.dp)
+              .clip(CircleShape)
+              .background(Color(0xFFDC2626)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "!",
+            color = Color.White,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+          )
+        }
+      }
+    }
 
     BasicTextField(
       value = value,
       onValueChange = onValueChange,
       singleLine = true,
       textStyle = textStyle,
-      cursorBrush = SolidColor(Color(0xFF101012)),
+      cursorBrush = SolidColor(if (hasError) Color(0xFFDC2626) else Color(0xFF101012)),
       keyboardOptions = keyboardOptions,
       keyboardActions = keyboardActions,
       visualTransformation = visualTransformation,
-      modifier = Modifier.fillMaxWidth().semantics { contentDescription = fieldDescription },
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .onFocusChanged { onFocusChange(it.isFocused) }
+          .semantics { contentDescription = fieldDescription },
       decorationBox = { innerTextField ->
         Box(modifier = Modifier.fillMaxWidth()) {
           if (value.isEmpty()) {
@@ -154,7 +184,32 @@ fun CleanRowInput(
         }
       },
     )
+
+    if (hasError) {
+      Text(
+        text = errorMessage.orEmpty(),
+        color = Color(0xFFDC2626),
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+      )
+    }
   }
+}
+
+internal fun expiryFieldError(
+  expiryDigits: String,
+  isFocused: Boolean,
+): String? {
+  if (expiryDigits.isEmpty()) return null
+  if (expiryDigits.length >= 2) {
+    val month = expiryDigits.take(2).toIntOrNull() ?: 0
+    if (month !in 1..12) return "Enter month 01–12"
+  }
+  if (expiryDigits.length < 4) {
+    return if (!isFocused) "Finish MM/YY" else null
+  }
+  val formatted = com.deck.wallet.model.CardFormatter.formatExpiryInput(expiryDigits)
+  return if (com.deck.wallet.model.CardFormatter.isValidExpiry(formatted)) null else "Use MM/YY"
 }
 
 private val BEST_FOR_CATEGORIES =

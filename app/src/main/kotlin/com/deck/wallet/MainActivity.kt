@@ -16,12 +16,33 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -222,7 +243,16 @@ class MainActivity : FragmentActivity() {
             cvvVisible = state.pipCvvVisible,
           )
         } else {
-          DeckMainScreen(
+          var showBrandLaunch by rememberSaveable { mutableStateOf(true) }
+          LaunchedEffect(Unit) {
+            if (showBrandLaunch) {
+              delay(380L)
+              showBrandLaunch = false
+            }
+          }
+
+          Box(modifier = Modifier.fillMaxSize()) {
+            DeckMainScreen(
             cards = state.cards,
             filter = state.filter,
             activeCardId = state.activeCardId,
@@ -417,10 +447,55 @@ class MainActivity : FragmentActivity() {
               },
             )
           }
+
+          AnimatedVisibility(
+            visible = showBrandLaunch,
+            exit = fadeOut(tween(240)),
+          ) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxSize()
+                  .background(Color(0xFFEAEAEF)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+              ) {
+                Image(
+                  painter = painterResource(id = R.drawable.walletdeck_emblem),
+                  contentDescription = "WalletDeck",
+                  contentScale = ContentScale.Fit,
+                  modifier = Modifier.size(86.dp),
+                )
+                Column(
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Text(
+                    text = "WalletDeck",
+                    fontFamily = FontFamily.SansSerif,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.4.sp,
+                    color = Color(0xFF101012),
+                  )
+                  Text(
+                    text = "Offline card wallet",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Normal,
+                    color = Color(0xFF6B6B72),
+                  )
+                }
+              }
+            }
+          }
         }
       }
     }
   }
+}
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)

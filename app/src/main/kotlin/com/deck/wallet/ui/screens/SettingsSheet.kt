@@ -806,22 +806,22 @@ private fun LayoutVisualPicker(
       val selected = mode == selectedMode
       val bg by
         animateColorAsState(
-          targetValue = if (selected) Color.White else Color(0xFFF5F5F7),
+          targetValue = if (selected) Color(0xFFFFF8F6) else Color(0xFFF5F5F7),
           label = "layout_card_bg",
         )
       val borderColor by
         animateColorAsState(
-          targetValue = if (selected) Color(0xFF101012) else Color.Black.copy(alpha = 0.06f),
+          targetValue = if (selected) Color(0xFFF44D27) else Color.Black.copy(alpha = 0.06f),
           label = "layout_card_border",
         )
-      val glyphInk = if (selected) Color(0xFF101012) else Color(0xFF8A8A93)
+      val glyphInk = if (selected) Color(0xFFF44D27) else Color(0xFF8A8A93)
 
       Column(
         modifier =
           Modifier
             .weight(1f)
             .then(
-              if (selected) Modifier.shadow(3.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x12000000))
+              if (selected) Modifier.shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x1AF44D27), spotColor = Color(0x20F44D27))
               else Modifier,
             )
             .clip(RoundedCornerShape(16.dp))
@@ -1178,7 +1178,8 @@ private fun SettingsToggleRow(
       colors =
         SwitchDefaults.colors(
           checkedThumbColor = Color.White,
-          checkedTrackColor = Color(0xFF101012),
+          checkedTrackColor = Color(0xFFF44D27),
+          checkedBorderColor = Color(0xFFF44D27),
           uncheckedThumbColor = Color.White,
           uncheckedTrackColor = Color(0xFFD1D1D6),
         ),

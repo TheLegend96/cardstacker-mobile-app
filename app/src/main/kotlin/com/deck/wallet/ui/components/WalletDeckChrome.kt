@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -114,108 +115,144 @@ internal fun WalletDeckTopHeader(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      LiquidGlassPlusButton(
+      LiquidGlassCircleButton(
+        icon = DeckIcons.Plus,
+        contentDescription = "Add card",
         onClick = {
           haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
           onAddCard()
         },
       )
 
-      Box(
-        modifier =
-          Modifier
-            .size(38.dp)
-            .shadow(4.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x1E000000))
-            .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.96f))
-            .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
-            .combinedClickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null,
-              onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onOpenSettings()
-              },
-              onLongClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onOpenSettings()
-              },
-            ),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-          imageVector = DeckIcons.SettingsCog,
-          contentDescription = "Settings",
-          tint = Color(0xFF101012),
-          modifier = Modifier.size(18.dp),
-        )
-      }
+      LiquidGlassCircleButton(
+        icon = DeckIcons.SettingsCog,
+        contentDescription = "Settings",
+        onClick = {
+          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onOpenSettings()
+        },
+        onLongClick = {
+          haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+          onOpenSettings()
+        },
+      )
     }
   }
 }
 
-/**
- * Tactile circular Liquid Glass '+' button with translucent depth, diagonal chromatic rim
- * refraction, and an upper meniscus specular reflection.
- */
+internal fun Modifier.liquidGlassCapsule(darkGlass: Boolean = false): Modifier =
+  this
+    .background(
+      if (darkGlass) {
+        Brush.verticalGradient(
+          0.0f to Color(0xFF2B2C32).copy(alpha = 0.92f),
+          0.50f to Color(0xFF16171B).copy(alpha = 0.88f),
+          1.0f to Color(0xFF222329).copy(alpha = 0.94f),
+        )
+      } else {
+        Brush.verticalGradient(
+          0.0f to Color.White.copy(alpha = 0.90f),
+          0.48f to Color(0xFFEEF1F8).copy(alpha = 0.64f),
+          1.0f to Color.White.copy(alpha = 0.82f),
+        )
+      },
+    )
+    .border(
+      width = 1.25.dp,
+      brush =
+        if (darkGlass) {
+          Brush.linearGradient(
+            0.0f to Color.White.copy(alpha = 0.45f),
+            0.38f to Color(0xFFAEC8FF).copy(alpha = 0.22f),
+            0.72f to Color(0xFFFFC5B3).copy(alpha = 0.16f),
+            1.0f to Color.White.copy(alpha = 0.30f),
+          )
+        } else {
+          Brush.linearGradient(
+            0.0f to Color.White.copy(alpha = 0.98f),
+            0.32f to Color(0xFFD8E6FF).copy(alpha = 0.62f),
+            0.68f to Color(0xFFFFDFD4).copy(alpha = 0.45f),
+            1.0f to Color.White.copy(alpha = 0.90f),
+          )
+        },
+      shape = CircleShape,
+    )
+
 @Composable
 internal fun LiquidGlassPlusButton(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   sizeDp: androidx.compose.ui.unit.Dp = 40.dp,
 ) {
+  LiquidGlassCircleButton(
+    icon = DeckIcons.Plus,
+    contentDescription = "Add card",
+    onClick = onClick,
+    modifier = modifier,
+    sizeDp = sizeDp,
+  )
+}
+
+/**
+ * Tactile circular Liquid Glass button with translucent depth, diagonal chromatic rim
+ * refraction, and an upper meniscus specular reflection.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun LiquidGlassCircleButton(
+  icon: ImageVector,
+  contentDescription: String?,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  onLongClick: (() -> Unit)? = null,
+  darkGlass: Boolean = false,
+  sizeDp: androidx.compose.ui.unit.Dp = 40.dp,
+  iconSizeDp: androidx.compose.ui.unit.Dp = 18.dp,
+) {
   Box(
     modifier =
       modifier
         .size(sizeDp)
         .shadow(
-          elevation = 5.dp,
+          elevation = if (darkGlass) 8.dp else 5.dp,
           shape = CircleShape,
-          ambientColor = Color(0x14101624),
-          spotColor = Color(0x1E0D1522),
+          ambientColor = Color(0x16101624),
+          spotColor = Color(0x220D1522),
         )
         .clip(CircleShape)
-        .background(
-          Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = 0.90f),
-            0.48f to Color(0xFFEEF1F8).copy(alpha = 0.64f),
-            1.0f to Color.White.copy(alpha = 0.82f),
-          ),
-        )
-        .border(
-          width = 1.25.dp,
-          brush =
-            Brush.linearGradient(
-              0.0f to Color.White.copy(alpha = 0.98f),
-              0.32f to Color(0xFFD8E6FF).copy(alpha = 0.62f),
-              0.68f to Color(0xFFFFDFD4).copy(alpha = 0.45f),
-              1.0f to Color.White.copy(alpha = 0.90f),
-            ),
-          shape = CircleShape,
-        )
-        .clickable(onClick = onClick),
+        .liquidGlassCapsule(darkGlass = darkGlass)
+        .then(
+          if (onLongClick != null) {
+            Modifier.combinedClickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+              onClick = onClick,
+              onLongClick = onLongClick,
+            )
+          } else {
+            Modifier.clickable(onClick = onClick)
+          },
+        ),
     contentAlignment = Alignment.Center,
   ) {
     Canvas(modifier = Modifier.fillMaxSize()) {
       val w = size.width
       val h = size.height
-      // Upper curved convex glass meniscus specular sheen
       drawOval(
         brush =
           Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = 0.85f),
+            0.0f to Color.White.copy(alpha = if (darkGlass) 0.26f else 0.85f),
             1.0f to Color.White.copy(alpha = 0.0f),
           ),
         topLeft = Offset(w * 0.16f, h * 0.07f),
         size = Size(w * 0.68f, h * 0.36f),
       )
-      // Subtle lower-edge caustic light bounce
       drawArc(
         brush =
           Brush.horizontalGradient(
             listOf(
               Color.Transparent,
-              Color.White.copy(alpha = 0.72f),
+              Color.White.copy(alpha = if (darkGlass) 0.24f else 0.72f),
               Color.Transparent,
             ),
           ),
@@ -228,10 +265,10 @@ internal fun LiquidGlassPlusButton(
       )
     }
     Icon(
-      imageVector = DeckIcons.Plus,
-      contentDescription = "Add card",
-      tint = Color(0xFF101012),
-      modifier = Modifier.size(18.dp),
+      imageVector = icon,
+      contentDescription = contentDescription,
+      tint = if (darkGlass) Color.White else Color(0xFF101012),
+      modifier = Modifier.size(iconSizeDp),
     )
   }
 }
@@ -300,10 +337,9 @@ internal fun WalletFloatingBottomDock(
       Box(
         modifier =
           Modifier
-            .shadow(10.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x28000000))
+            .shadow(10.dp, CircleShape, ambientColor = Color(0x18101624), spotColor = Color(0x240D1522))
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.96f))
-            .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+            .liquidGlassCapsule(darkGlass = false)
             .padding(pillPadding)
             .pointerInput(segments, counts) {
               detectHorizontalDragGestures(
@@ -403,26 +439,17 @@ internal fun WalletFloatingBottomDock(
       }
     }
 
-    Box(
-      modifier =
-        Modifier
-          .size(48.dp)
-          .shadow(10.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x2E000000))
-          .clip(CircleShape)
-          .background(Color(0xFF171718))
-          .clickable {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onOpenSearch()
-          },
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        imageVector = DeckIcons.Search,
-        contentDescription = "Search cards",
-        tint = Color.White,
-        modifier = Modifier.size(19.dp),
-      )
-    }
+    LiquidGlassCircleButton(
+      icon = DeckIcons.Search,
+      contentDescription = "Search cards",
+      darkGlass = true,
+      sizeDp = 48.dp,
+      iconSizeDp = 19.dp,
+      onClick = {
+        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        onOpenSearch()
+      },
+    )
   }
 }
 
@@ -773,27 +800,18 @@ internal fun WalletDeckQuickSearchOverlay(
           }
         }
 
-        Box(
-          modifier =
-            Modifier
-              .size(48.dp)
-              .shadow(10.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x2E000000))
-              .clip(CircleShape)
-              .background(Color(0xFF171718))
-              .clickable {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                keyboardController?.hide()
-                onDismiss()
-              },
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = DeckIcons.Close,
-            contentDescription = "Close search",
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
-          )
-        }
+        LiquidGlassCircleButton(
+          icon = DeckIcons.Close,
+          contentDescription = "Close search",
+          darkGlass = true,
+          sizeDp = 48.dp,
+          iconSizeDp = 18.dp,
+          onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            keyboardController?.hide()
+            onDismiss()
+          },
+        )
       }
     }
   }

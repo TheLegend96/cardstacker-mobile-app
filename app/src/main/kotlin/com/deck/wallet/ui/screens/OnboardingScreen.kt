@@ -113,6 +113,7 @@ import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.FlippableCard
 import com.deck.wallet.ui.components.SheetDivider
 import com.deck.wallet.ui.components.cardNumberVisualTransformation
+import com.deck.wallet.ui.components.expiryFieldError
 import com.deck.wallet.ui.components.expiryVisualTransformation
 import com.deck.wallet.ui.theme.DeckIcons
 import java.util.UUID
@@ -1553,6 +1554,8 @@ private fun CardNumbersStage(
                 .border(1.dp, Color(0x10000000), RoundedCornerShape(16.dp))
                 .padding(horizontal = 16.dp),
           ) {
+            var expiryFocused by remember { mutableStateOf(false) }
+            val expiryErr = expiryFieldError(expiryDigits, expiryFocused)
             Row(
               modifier = Modifier.fillMaxWidth(),
               verticalAlignment = Alignment.CenterVertically,
@@ -1575,6 +1578,8 @@ private fun CardNumbersStage(
                 },
                 placeholder = "MM/YY",
                 fieldDescription = "Onboarding expiry",
+                errorMessage = expiryErr,
+                onFocusChange = { expiryFocused = it },
                 textStyle =
                   TextStyle(
                     color = Color(0xFF101012),

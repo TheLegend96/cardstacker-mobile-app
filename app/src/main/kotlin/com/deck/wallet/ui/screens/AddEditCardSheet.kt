@@ -82,6 +82,7 @@ import com.deck.wallet.ui.components.CleanRowInput
 import com.deck.wallet.ui.components.FlippableCard
 import com.deck.wallet.ui.components.SheetDivider
 import com.deck.wallet.ui.components.cardNumberVisualTransformation
+import com.deck.wallet.ui.components.expiryFieldError
 import com.deck.wallet.ui.components.expiryVisualTransformation
 import com.deck.wallet.ui.theme.DeckIcons
 import java.util.UUID
@@ -671,6 +672,8 @@ fun AddEditCardContent(
               .background(Color(0xFFF5F5F7))
               .padding(horizontal = 16.dp),
         ) {
+          var expiryFocused by remember { mutableStateOf(false) }
+          val expiryErr = expiryFieldError(expiryDigits, expiryFocused)
           Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -695,6 +698,8 @@ fun AddEditCardContent(
               },
               placeholder = "MM/YY",
               fieldDescription = "Expiry",
+              errorMessage = expiryErr,
+              onFocusChange = { expiryFocused = it },
               textStyle =
                 TextStyle(
                   color = Color(0xFF101012),

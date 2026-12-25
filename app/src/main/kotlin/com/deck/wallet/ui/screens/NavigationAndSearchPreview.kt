@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +33,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -1646,6 +1649,576 @@ private fun HeaderPreviewRow(
             modifier = Modifier.size(18.dp),
           )
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun LiquidGlassChromeButton(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  contentDescription: String?,
+  modifier: Modifier = Modifier,
+  darkGlass: Boolean = false,
+  sizeDp: Dp = 40.dp,
+  iconSizeDp: Dp = 18.dp,
+) {
+  Box(
+    modifier =
+      modifier
+        .size(sizeDp)
+        .shadow(
+          elevation = if (darkGlass) 8.dp else 5.dp,
+          shape = CircleShape,
+          ambientColor = Color(0x18101624),
+          spotColor = Color(0x260D1522),
+        )
+        .clip(CircleShape)
+        .background(
+          if (darkGlass) {
+            Brush.verticalGradient(
+              0.0f to Color(0xFF2B2C32).copy(alpha = 0.92f),
+              0.50f to Color(0xFF16171B).copy(alpha = 0.88f),
+              1.0f to Color(0xFF222329).copy(alpha = 0.94f),
+            )
+          } else {
+            Brush.verticalGradient(
+              0.0f to Color.White.copy(alpha = 0.90f),
+              0.48f to Color(0xFFEEF1F8).copy(alpha = 0.64f),
+              1.0f to Color.White.copy(alpha = 0.82f),
+            )
+          },
+        )
+        .border(
+          width = 1.25.dp,
+          brush =
+            if (darkGlass) {
+              Brush.linearGradient(
+                0.0f to Color.White.copy(alpha = 0.45f),
+                0.38f to Color(0xFFAEC8FF).copy(alpha = 0.22f),
+                0.72f to Color(0xFFFFC5B3).copy(alpha = 0.16f),
+                1.0f to Color.White.copy(alpha = 0.30f),
+              )
+            } else {
+              Brush.linearGradient(
+                0.0f to Color.White.copy(alpha = 0.98f),
+                0.32f to Color(0xFFD8E6FF).copy(alpha = 0.62f),
+                0.68f to Color(0xFFFFDFD4).copy(alpha = 0.45f),
+                1.0f to Color.White.copy(alpha = 0.90f),
+              )
+            },
+          shape = CircleShape,
+        ),
+    contentAlignment = Alignment.Center,
+  ) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+      val w = size.width
+      val h = size.height
+      drawOval(
+        brush =
+          Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = if (darkGlass) 0.26f else 0.85f),
+            1.0f to Color.White.copy(alpha = 0.0f),
+          ),
+        topLeft = Offset(w * 0.16f, h * 0.07f),
+        size = Size(w * 0.68f, h * 0.36f),
+      )
+      drawArc(
+        brush =
+          Brush.horizontalGradient(
+            listOf(
+              Color.Transparent,
+              Color.White.copy(alpha = if (darkGlass) 0.24f else 0.72f),
+              Color.Transparent,
+            ),
+          ),
+        startAngle = 20f,
+        sweepAngle = 140f,
+        useCenter = false,
+        topLeft = Offset(w * 0.08f, h * 0.08f),
+        size = Size(w * 0.84f, h * 0.84f),
+        style = Stroke(width = 1.3.dp.toPx()),
+      )
+    }
+    Icon(
+      imageVector = icon,
+      contentDescription = contentDescription,
+      tint = if (darkGlass) Color.White else Color(0xFF101012),
+      modifier = Modifier.size(iconSizeDp),
+    )
+  }
+}
+
+@Preview(name = "33. Full Liquid Glass Chrome — H2 Stack + Frosted Dock", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun LiquidGlassChromeFullPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    val canvasColor = DeckPalette.colors.background
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(canvasColor),
+    ) {
+      PreviewClassicDeckStack(
+        cards = navPreviewCards,
+        modifier = Modifier.fillMaxSize(),
+      )
+
+      // Top bar: H2 clean sans WalletDeck + matching Liquid Glass '+' and Cogwheel
+      Row(
+        modifier =
+          Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .height(56.dp)
+            .padding(horizontal = 18.dp)
+            .zIndex(920f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = "WalletDeck",
+          fontFamily = FontFamily.SansSerif,
+          fontSize = 22.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.4.sp,
+          color = Color(0xFF101012),
+        )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          LiquidGlassChromeButton(icon = DeckIcons.Plus, contentDescription = "Add card")
+          LiquidGlassChromeButton(icon = DeckIcons.SettingsCog, contentDescription = "Settings")
+        }
+      }
+
+      // Bottom dock: Liquid Glass filter capsule + dark Liquid Glass Search lens
+      Row(
+        modifier =
+          Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .zIndex(960f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .shadow(10.dp, CircleShape, ambientColor = Color(0x18101624), spotColor = Color(0x240D1522))
+              .clip(CircleShape)
+              .background(
+                Brush.verticalGradient(
+                  0.0f to Color.White.copy(alpha = 0.88f),
+                  0.5f to Color(0xFFEEF1F8).copy(alpha = 0.64f),
+                  1.0f to Color.White.copy(alpha = 0.80f),
+                ),
+              )
+              .border(
+                width = 1.25.dp,
+                brush =
+                  Brush.linearGradient(
+                    0.0f to Color.White.copy(alpha = 0.96f),
+                    0.4f to Color(0xFFD8E6FF).copy(alpha = 0.55f),
+                    0.75f to Color(0xFFFFDFD4).copy(alpha = 0.40f),
+                    1.0f to Color.White.copy(alpha = 0.88f),
+                  ),
+                shape = CircleShape,
+              )
+              .padding(4.dp),
+        ) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            listOf(Triple("All", 8, true), Triple("Credit", 5, false), Triple("Savings", 3, false)).forEach { (lbl, cnt, selected) ->
+              Row(
+                modifier =
+                  Modifier
+                    .width(76.dp)
+                    .height(40.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) Color(0xFF171718) else Color.Transparent),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+              ) {
+                Text(
+                  text = lbl,
+                  color = if (selected) Color.White else Color(0xFF3E3E44),
+                  fontSize = 13.sp,
+                  fontWeight = FontWeight.Medium,
+                )
+                if (selected) {
+                  Text(
+                    text = cnt.toString(),
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 11.sp,
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        LiquidGlassChromeButton(
+          icon = DeckIcons.Search,
+          contentDescription = "Search",
+          darkGlass = true,
+          sizeDp = 48.dp,
+          iconSizeDp = 19.dp,
+        )
+      }
+    }
+  }
+}
+
+@Preview(name = "34. Coral-Accented Settings — Selected Tile & Toggle", showBackground = true, widthDp = 390, heightDp = 580)
+@Composable
+fun CoralAccentedSettingsPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    val coral = Color(0xFFF44D27)
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Color.White)
+          .padding(horizontal = 22.dp, vertical = 20.dp),
+      verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = "Settings",
+          fontSize = 22.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFF101012),
+        )
+        LiquidGlassChromeButton(
+          icon = DeckIcons.Close,
+          contentDescription = "Close",
+          sizeDp = 34.dp,
+          iconSizeDp = 15.dp,
+        )
+      }
+
+      // 3-Tile Layout Picker with surgical Coral Orange (#F44D27) active accent
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        listOf(
+          Triple(DeckViewMode.STACK, "Stack", true),
+          Triple(DeckViewMode.GRID, "Grid", false),
+          Triple(DeckViewMode.LIST, "List", false),
+        ).forEach { (mode, label, selected) ->
+          val glyphInk = if (selected) coral else Color(0xFF8A8A93)
+          Column(
+            modifier =
+              Modifier
+                .weight(1f)
+                .shadow(
+                  elevation = if (selected) 4.dp else 0.dp,
+                  shape = RoundedCornerShape(16.dp),
+                  ambientColor = Color(0x1AF44D27),
+                  spotColor = Color(0x20F44D27),
+                )
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (selected) Color(0xFFFFF8F6) else Color(0xFFF5F5F7))
+                .border(
+                  width = if (selected) 1.5.dp else 1.dp,
+                  color = if (selected) coral else Color.Black.copy(alpha = 0.06f),
+                  shape = RoundedCornerShape(16.dp),
+                )
+                .padding(vertical = 14.dp, horizontal = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Canvas(modifier = Modifier.size(width = 48.dp, height = 34.dp)) {
+              val w = size.width
+              val h = size.height
+              val r = CornerRadius(3.dp.toPx(), 3.dp.toPx())
+              when (mode) {
+                DeckViewMode.STACK -> {
+                  drawRoundRect(glyphInk.copy(alpha = 0.28f), Offset(w * 0.20f, 0f), Size(w * 0.60f, h * 0.34f), r)
+                  drawRoundRect(glyphInk.copy(alpha = 0.56f), Offset(w * 0.14f, h * 0.20f), Size(w * 0.72f, h * 0.36f), r)
+                  drawRoundRect(glyphInk, Offset(w * 0.08f, h * 0.42f), Size(w * 0.84f, h * 0.54f), CornerRadius(4.dp.toPx(), 4.dp.toPx()))
+                }
+                DeckViewMode.GRID -> {
+                  val gap = 4.dp.toPx()
+                  val cw = (w - gap) * 0.5f
+                  val ch = (h - gap) * 0.5f
+                  drawRoundRect(glyphInk, Offset(0f, 0f), Size(cw, ch), r)
+                  drawRoundRect(glyphInk.copy(alpha = 0.68f), Offset(cw + gap, 0f), Size(cw, ch), r)
+                  drawRoundRect(glyphInk.copy(alpha = 0.55f), Offset(0f, ch + gap), Size(cw, ch), r)
+                  drawRoundRect(glyphInk.copy(alpha = 0.38f), Offset(cw + gap, ch + gap), Size(cw, ch), r)
+                }
+                DeckViewMode.LIST -> {
+                  val rh = (h - 6.dp.toPx()) / 3f
+                  listOf(1f, 0.72f, 0.48f).forEachIndexed { i, alpha ->
+                    val y = i * (rh + 3.dp.toPx())
+                    drawRoundRect(glyphInk.copy(alpha = alpha), Offset(0f, y), Size(rh * 1.45f, rh), CornerRadius(2.dp.toPx(), 2.dp.toPx()))
+                    drawRoundRect(glyphInk.copy(alpha = alpha * 0.58f), Offset(rh * 1.45f + 5.dp.toPx(), y + rh * 0.25f), Size(w - rh * 1.45f - 5.dp.toPx(), rh * 0.50f), r)
+                  }
+                }
+              }
+            }
+            Text(
+              text = label,
+              fontSize = 13.sp,
+              fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+              color = if (selected) Color(0xFF101012) else Color(0xFF5A5A62),
+            )
+          }
+        }
+      }
+
+      // Layered Settings Rows
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFFF5F5F7)),
+      ) {
+        listOf(
+          Pair("Checkout & clipboard", "On"),
+          Pair("Privacy & lock", "Off"),
+          Pair("Haptics & audio", "Haptics"),
+          Pair("Backup & data", "8 cards"),
+        ).forEachIndexed { idx, (title, value) ->
+          if (idx > 0) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 16.dp)
+                  .height(1.dp)
+                  .background(Color.Black.copy(alpha = 0.06f)),
+            )
+          }
+          Row(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(text = title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFF101012))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text(text = value, fontSize = 13.sp, color = Color(0xFF6B6B72))
+              Icon(imageVector = DeckIcons.ArrowRight, contentDescription = null, tint = Color(0xFF9A9AA2), modifier = Modifier.size(14.dp))
+            }
+          }
+        }
+      }
+
+      // Example Coral-Accented Active Switch Row
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+          text = "Sub-page switch accent preview",
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Medium,
+          color = Color(0xFF8A8A93),
+        )
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .clip(RoundedCornerShape(16.dp))
+              .background(Color(0xFFF5F5F7))
+              .padding(horizontal = 16.dp, vertical = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(text = "Float on app switch", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color(0xFF101012))
+            Text(text = "Open floating card when leaving a card detail", fontSize = 12.sp, color = Color(0xFF6B6B72))
+          }
+          Switch(
+            checked = true,
+            onCheckedChange = {},
+            colors =
+              SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = coral,
+                checkedBorderColor = coral,
+              ),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Preview(name = "35. Branded Cold-Launch Reveal (~400ms)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun BrandedLaunchRevealPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(DeckPalette.colors.background),
+      contentAlignment = Alignment.Center,
+    ) {
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        Image(
+          painter = painterResource(id = R.drawable.walletdeck_emblem),
+          contentDescription = "WalletDeck",
+          contentScale = ContentScale.Fit,
+          modifier = Modifier.size(86.dp),
+        )
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = "WalletDeck",
+            fontFamily = FontFamily.SansSerif,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp,
+            color = Color(0xFF101012),
+          )
+          Text(
+            text = "Offline card wallet",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Normal,
+            color = Color(0xFF6B6B72),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Preview(name = "36. Android Circular & Adaptive Launcher Shapes", showBackground = true, widthDp = 390, heightDp = 210)
+@Composable
+fun AndroidAdaptiveIconPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Row(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Color(0xFFEAEAEF))
+          .padding(horizontal = 20.dp, vertical = 20.dp),
+      horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      listOf(
+        Triple("Circle (Pixel)", CircleShape, 0.72f),
+        Triple("Squircle", RoundedCornerShape(28.dp), 0.72f),
+        Triple("Rounded Square", RoundedCornerShape(22.dp), 0.72f),
+      ).forEach { (label, shape, artRatio) ->
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .size(96.dp)
+                .shadow(6.dp, shape, ambientColor = Color(0x14000000), spotColor = Color(0x22000000))
+                .clip(shape)
+                .background(
+                  Brush.verticalGradient(
+                    listOf(Color(0xFFFFFFFF), Color(0xFFF3F4F8)),
+                  ),
+                )
+                .border(1.dp, Color.Black.copy(alpha = 0.06f), shape),
+            contentAlignment = Alignment.Center,
+          ) {
+            Image(
+              painter = painterResource(id = R.drawable.walletdeck_emblem),
+              contentDescription = null,
+              contentScale = ContentScale.Fit,
+              modifier = Modifier.size((96 * artRatio).dp),
+            )
+          }
+          Text(
+            text = label,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(0xFF5A5A62),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Preview(name = "37. Lock Screen Concept — Locked Wallet + Liquid Glass Lock", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun WalletDeckLockScreenConceptPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(DeckPalette.colors.background)
+          .padding(horizontal = 24.dp),
+      verticalArrangement = Arrangement.Center,
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Box(
+        modifier = Modifier.size(116.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Image(
+          painter = painterResource(id = R.drawable.walletdeck_emblem),
+          contentDescription = "WalletDeck locked",
+          contentScale = ContentScale.Fit,
+          modifier = Modifier.size(96.dp),
+        )
+        LiquidGlassChromeButton(
+          icon = DeckIcons.Lock,
+          contentDescription = "Locked",
+          sizeDp = 40.dp,
+          iconSizeDp = 18.dp,
+          modifier = Modifier.align(Alignment.BottomEnd),
+        )
+      }
+      Spacer(Modifier.height(20.dp))
+      Text(
+        text = "WalletDeck is locked",
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.2.sp,
+        color = Color(0xFF101012),
+      )
+      Spacer(Modifier.height(6.dp))
+      Text(
+        text = "Use fingerprint or device PIN to view cards",
+        fontSize = 14.sp,
+        color = Color(0xFF6B6B72),
+      )
+      Spacer(Modifier.height(24.dp))
+      Box(
+        modifier =
+          Modifier
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF171718))
+            .padding(horizontal = 28.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Unlock wallet",
+          color = Color.White,
+          fontSize = 15.sp,
+          fontWeight = FontWeight.SemiBold,
+        )
       }
     }
   }
