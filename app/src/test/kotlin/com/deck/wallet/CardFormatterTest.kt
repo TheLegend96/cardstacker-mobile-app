@@ -6,6 +6,7 @@ import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.DeckViewMode
+import com.deck.wallet.model.resolveCardBackAppearance
 import com.deck.wallet.ui.components.cardNumberVisualTransformation
 import com.deck.wallet.ui.components.defaultCardCorners
 import com.deck.wallet.ui.components.expiryVisualTransformation
@@ -162,5 +163,20 @@ class CardFormatterTest {
       assertEquals(corners[0].x, corners[3].x, 0.001f)
       assertEquals(corners[2].y, corners[3].y, 0.001f)
     }
+  }
+
+  @Test
+  fun resolveCardBackAppearance_adaptsInkContrastForCustomDominantColors() {
+    val darkBack = resolveCardBackAppearance(CardFinish.SANDSTONE, 0xFF102A43L)
+    assertTrue(darkBack.isCustomColor)
+    assertFalse(darkBack.darkInkOnCard)
+
+    val lightBack = resolveCardBackAppearance(CardFinish.OBSIDIAN, 0xFFF3EFE6L)
+    assertTrue(lightBack.isCustomColor)
+    assertTrue(lightBack.darkInkOnCard)
+
+    val fallback = resolveCardBackAppearance(CardFinish.EMERALD, null)
+    assertFalse(fallback.isCustomColor)
+    assertEquals(CardFinish.EMERALD.baseColor, fallback.baseColor)
   }
 }

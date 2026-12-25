@@ -838,12 +838,14 @@ fun CardBrushedMetalSurface(
   modifier: Modifier = Modifier,
   backStyle: CardBackStyle = CardBackStyle.BRUSHED_METAL,
   cornerRadius: Dp = 16.dp,
+  customBackColorArgb: Long? = null,
 ) {
-  val isSwiggyWarm = finish == CardFinish.COPPER
-  val isLightInkSurface = finish.darkInkOnCard || isSwiggyWarm
+  val appearance = com.deck.wallet.model.resolveCardBackAppearance(finish, customBackColorArgb)
+  val isSwiggyWarm = !appearance.isCustomColor && finish == CardFinish.COPPER
+  val isLightInkSurface = appearance.darkInkOnCard
   val ink = if (isLightInkSurface) Color(0xFF140C08) else Color.White
 
-  Box(modifier = modifier.background(finish.baseColor)) {
+  Box(modifier = modifier.background(appearance.baseColor)) {
     Canvas(modifier = Modifier.fillMaxSize()) {
       if (isSwiggyWarm) {
         drawRect(
@@ -855,7 +857,14 @@ fun CardBrushedMetalSurface(
             ),
         )
       } else {
-        drawFinishBaseGradient(finish)
+        drawRect(
+          brush =
+            Brush.linearGradient(
+              colors = listOf(appearance.secondaryColor, appearance.baseColor),
+              start = Offset(0f, 0f),
+              end = Offset(size.width, size.height),
+            ),
+        )
       }
 
       when (backStyle) {
@@ -863,7 +872,7 @@ fun CardBrushedMetalSurface(
           drawCircle(
             brush =
               Brush.radialGradient(
-                colors = listOf(finish.accentColor.copy(alpha = 0.28f), Color.Transparent),
+                colors = listOf(appearance.accentColor.copy(alpha = 0.28f), Color.Transparent),
                 center = Offset(size.width * 0.94f, size.height * 0.06f),
                 radius = size.maxDimension * 0.72f,
               ),
@@ -917,7 +926,7 @@ fun CardBrushedMetalSurface(
           drawCircle(
             brush =
               Brush.radialGradient(
-                colors = listOf(finish.accentColor.copy(alpha = 0.20f), Color.Transparent),
+                colors = listOf(appearance.accentColor.copy(alpha = 0.20f), Color.Transparent),
                 center = Offset(size.width * 0.88f, size.height * 0.14f),
                 radius = size.maxDimension * 0.60f,
               ),
@@ -952,9 +961,8 @@ fun CardBackFace(
   showCardActions: Boolean = true,
   onOpenBankAccount: () -> Unit = {},
 ) {
-  val finish = card.finish
-  val isSwiggyWarm = finish == CardFinish.COPPER
-  val isLightInkSurface = finish.darkInkOnCard || isSwiggyWarm
+  val backAppearance = card.resolveBackAppearance()
+  val isLightInkSurface = backAppearance.darkInkOnCard
   val ink = if (isLightInkSurface) Color(0xFF140C08) else Color.White
   val mutedInk = ink.copy(alpha = 0.72f)
   val chipBg = if (isLightInkSurface) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.12f)
@@ -977,9 +985,10 @@ fun CardBackFace(
         ),
   ) {
     CardBrushedMetalSurface(
-      finish = finish,
+      finish = backAppearance.presetFinish,
       backStyle = backStyle,
       cornerRadius = 16.dp,
+      customBackColorArgb = card.customBackColorArgb,
       modifier = Modifier.fillMaxSize(),
     )
 

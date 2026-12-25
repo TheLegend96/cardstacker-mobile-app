@@ -10,7 +10,9 @@ import android.graphics.Paint
 import android.net.Uri
 import androidx.camera.core.ImageProxy
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.exifinterface.media.ExifInterface
+import com.deck.wallet.model.CardFormatter
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -18,10 +20,113 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Target width/height (`5:3`) matching `CardFrontFace` proportions. */
 const val WARPED_CARD_WIDTH = 1000
 const val WARPED_CARD_HEIGHT = 600
+
+/**
+ * Dominant back-color result extracted from a warped card photo:
+ * - [matchedFinishId]: nearest [com.deck.wallet.model.CardFinish] preset
+ * - [dominantColorArgb]: exact cluster ARGB color when `>= 72%` (`80-90%` single-color cards) shares
+ *   one dominant color; `null` for multi-color graphic cards
+ */
+data class CapturedCardColorAnalysis(
+  val matchedFinishId: String,
+  val dominantColorArgb: Long?,
+  val dominantRatio: Float,
+  val previewColorArgb: Long,
+)
+
+/**
+ * Samples the interior of a warped card bitmap (`1000x600`), clusters nearby pixels, and determines
+ * whether `>= 72%` of the card is a single dominant color vs multi-color artwork.
+ */
+fun analyzeCapturedCardColor(bitmap: Bitmap): CapturedCardColorAnalysis {
+  val w = bitmap.width
+  val h = bitmap.height
+  if (w < 8 || h < 8) {
+    return CapturedCardColorAnalysis("obsidian", null, 0f, 0xFF151414L)
+  }
+
+  val cols = 28
+  val rows = 16
+  val samples = ArrayList<Int>(cols * rows)
+  for (ry in 0 until rows) {
+    val y = ((0.12f + 0.76f * (ry + 0.5f) / rows) * h).toInt().coerceIn(0, h - 1)
+    for (cx in 0 until cols) {
+      val x = ((0.10f + 0.80f * (cx + 0.5f) / cols) * w).toInt().coerceIn(0, w - 1)
+      samples.add(bitmap.getPixel(x, y))
+    }
+  }
+
+  val matchedPreset = CardFormatter.matchFinishFromRgbSamples(samples)
+  if (samples.isEmpty()) {
+    val fallback = matchedPreset.baseColor.toArgb().toLong() and 0xFFFFFFFFL
+    return CapturedCardColorAnalysis(matchedPreset.id, null, 0f, fallback)
+  }
+
+  data class ColorCluster(
+    var sumR: Long = 0,
+    var sumG: Long = 0,
+    var sumB: Long = 0,
+    var count: Int = 0,
+  ) {
+    fun centerR(): Float = sumR.toFloat() / count.coerceAtLeast(1)
+    fun centerG(): Float = sumG.toFloat() / count.coerceAtLeast(1)
+    fun centerB(): Float = sumB.toFloat() / count.coerceAtLeast(1)
+  }
+
+  val clusters = ArrayList<ColorCluster>()
+  val threshold = 44f
+  for (pixel in samples) {
+    val r = (pixel shr 16) and 0xFF
+    val g = (pixel shr 8) and 0xFF
+    val b = pixel and 0xFF
+
+    var bestCluster: ColorCluster? = null
+    var bestDist = threshold
+    for (c in clusters) {
+      val dr = r - c.centerR()
+      val dg = g - c.centerG()
+      val db = b - c.centerB()
+      val d = sqrt(dr * dr + dg * dg + db * db)
+      if (d < bestDist) {
+        bestDist = d
+        bestCluster = c
+      }
+    }
+    if (bestCluster != null) {
+      bestCluster.sumR += r
+      bestCluster.sumG += g
+      bestCluster.sumB += b
+      bestCluster.count++
+    } else {
+      clusters.add(ColorCluster(r.toLong(), g.toLong(), b.toLong(), 1))
+    }
+  }
+
+  val top = clusters.maxByOrNull { it.count }
+  val ratio = if (top != null) top.count.toFloat() / samples.size.toFloat() else 0f
+  val dominantArgb =
+    if (top != null) {
+      val r = top.centerR().roundToInt().coerceIn(0, 255).toLong()
+      val g = top.centerG().roundToInt().coerceIn(0, 255).toLong()
+      val b = top.centerB().roundToInt().coerceIn(0, 255).toLong()
+      0xFF000000L or (r shl 16) or (g shl 8) or b
+    } else {
+      0xFF151414L
+    }
+
+  val isSingleDominantColor = ratio >= 0.72f
+  return CapturedCardColorAnalysis(
+    matchedFinishId = matchedPreset.id,
+    dominantColorArgb = if (isSingleDominantColor) dominantArgb else null,
+    dominantRatio = ratio,
+    previewColorArgb = dominantArgb,
+  )
+}
 
 /**
  * Result of analyzing a live camera Y-plane frame for a physical payment card.

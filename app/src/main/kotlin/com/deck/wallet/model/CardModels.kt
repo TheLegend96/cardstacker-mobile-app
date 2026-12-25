@@ -218,6 +218,8 @@ data class CardItem(
   val finishId: String = CardFinish.OBSIDIAN.id,
   val patternId: String? = null,
   val customFrontImageId: String? = null,
+  val backFinishId: String? = null,
+  val customBackColorArgb: Long? = null,
   val note: String = "",
   val accountNumber: String = "",
   val ifscCode: String = "",
@@ -227,8 +229,17 @@ data class CardItem(
   val finish: CardFinish
     get() = CardFinish.entries.firstOrNull { it.id == finishId } ?: CardFinish.OBSIDIAN
 
+  val backFinish: CardFinish
+    get() = CardFinish.entries.firstOrNull { it.id == backFinishId } ?: finish
+
   val pattern: CardPattern
     get() = CardPattern.entries.firstOrNull { it.id == patternId } ?: finish.defaultPattern
+
+  fun resolveBackAppearance(): CardBackAppearance =
+    resolveCardBackAppearance(
+      finish = backFinish,
+      customBackColorArgb = customBackColorArgb,
+    )
 
   val hasBankDetails: Boolean
     get() = kind == CardKind.DEBIT && (accountNumber.isNotBlank() || ifscCode.isNotBlank())
@@ -241,6 +252,71 @@ data class CardItem(
 
   val hasFullNumber: Boolean
     get() = digitsOnly.length >= 13
+}
+
+/** Resolved brushed metallic surface colors for the back of a card and PiP card. */
+data class CardBackAppearance(
+  val baseColor: Color,
+  val secondaryColor: Color,
+  val accentColor: Color,
+  val darkInkOnCard: Boolean,
+  val presetFinish: CardFinish,
+  val isCustomColor: Boolean,
+)
+
+fun resolveCardBackAppearance(
+  finish: CardFinish,
+  customBackColorArgb: Long?,
+): CardBackAppearance {
+  if (customBackColorArgb != null) {
+    val base = Color(customBackColorArgb)
+    val luminance = 0.299f * base.red + 0.587f * base.green + 0.114f * base.blue
+    val darkInk = luminance > 0.54f
+    val secondary =
+      if (darkInk) {
+        Color(
+          red = (base.red * 0.90f).coerceIn(0f, 1f),
+          green = (base.green * 0.90f).coerceIn(0f, 1f),
+          blue = (base.blue * 0.90f).coerceIn(0f, 1f),
+        )
+      } else {
+        Color(
+          red = (base.red + (1f - base.red) * 0.16f).coerceIn(0f, 1f),
+          green = (base.green + (1f - base.green) * 0.16f).coerceIn(0f, 1f),
+          blue = (base.blue + (1f - base.blue) * 0.16f).coerceIn(0f, 1f),
+        )
+      }
+    val accent =
+      if (darkInk) {
+        Color(
+          red = (base.red * 0.70f).coerceIn(0f, 1f),
+          green = (base.green * 0.70f).coerceIn(0f, 1f),
+          blue = (base.blue * 0.70f).coerceIn(0f, 1f),
+        )
+      } else {
+        Color(
+          red = (base.red + (1f - base.red) * 0.34f).coerceIn(0f, 1f),
+          green = (base.green + (1f - base.green) * 0.34f).coerceIn(0f, 1f),
+          blue = (base.blue + (1f - base.blue) * 0.34f).coerceIn(0f, 1f),
+        )
+      }
+    return CardBackAppearance(
+      baseColor = base,
+      secondaryColor = secondary,
+      accentColor = accent,
+      darkInkOnCard = darkInk,
+      presetFinish = finish,
+      isCustomColor = true,
+    )
+  }
+  return CardBackAppearance(
+    baseColor = finish.baseColor,
+    secondaryColor = finish.secondaryColor,
+    accentColor = finish.accentColor,
+    darkInkOnCard = finish.darkInkOnCard || finish == CardFinish.COPPER,
+    presetFinish = finish,
+    isCustomColor = false,
+  )
 }
 
 data class AppSettings(

@@ -50,9 +50,8 @@ fun PipReadingOverlay(
     return
   }
 
-  val finish = card.finish
-  val isSwiggyWarm = finish == CardFinish.COPPER
-  val darkInk = finish.darkInkOnCard || isSwiggyWarm
+  val backAppearance = card.resolveBackAppearance()
+  val darkInk = backAppearance.darkInkOnCard
   val primaryInk = if (darkInk) Color(0xFF140C08) else Color.White
   val secondaryInk = primaryInk.copy(alpha = 0.72f)
 
@@ -70,9 +69,10 @@ fun PipReadingOverlay(
     val metaSize = if (compact) 12.sp else 14.sp
 
     CardBrushedMetalSurface(
-      finish = finish,
+      finish = backAppearance.presetFinish,
       backStyle = CardBackStyle.BRUSHED_METAL,
       cornerRadius = 0.dp,
+      customBackColorArgb = card.customBackColorArgb,
       modifier = Modifier.fillMaxSize(),
     )
 

@@ -1254,7 +1254,7 @@ private fun OnboardingVaultHero() {
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       SecurityProofRow(icon = DeckIcons.ShieldCheck, label = "AES-256 hardware keystore")
-      SecurityProofRow(icon = DeckIcons.Lock, label = "Zero internet or camera access")
+      SecurityProofRow(icon = DeckIcons.Lock, label = "100% offline · zero network access")
       SecurityProofRow(icon = DeckIcons.EyeOff, label = "Screenshot block & clipboard wipe")
     }
   }

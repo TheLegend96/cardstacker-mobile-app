@@ -200,6 +200,9 @@ fun AddEditCardContent(
   var finishId by remember { mutableStateOf(existingCard?.finishId ?: CardFinish.NAVY_PRISM.id) }
   var patternId by remember { mutableStateOf(existingCard?.patternId) }
   var customFrontImageId by remember { mutableStateOf(existingCard?.customFrontImageId) }
+  var backFinishId by remember { mutableStateOf(existingCard?.backFinishId) }
+  var customBackColorArgb by remember { mutableStateOf(existingCard?.customBackColorArgb) }
+  var matchedPhotoColorArgb by remember { mutableStateOf(existingCard?.customBackColorArgb) }
   var showPhotoSourceSheet by remember { mutableStateOf(false) }
   var chosenNetwork by remember { mutableStateOf(initialDetectedNetwork) }
   var networkManuallyChosen by remember { mutableStateOf(existingCard != null && existingCard.network != CardNetwork.OTHER) }
@@ -263,6 +266,8 @@ fun AddEditCardContent(
       finishId = finishId,
       patternId = patternId,
       customFrontImageId = customFrontImageId,
+      backFinishId = backFinishId,
+      customBackColorArgb = customBackColorArgb,
       note = "",
       pinned = pinned,
     )
@@ -323,6 +328,8 @@ fun AddEditCardContent(
             finishId = finishId,
             patternId = patternId,
             customFrontImageId = customFrontImageId,
+            backFinishId = backFinishId,
+            customBackColorArgb = customBackColorArgb,
             note = note.trim(),
             accountNumber = if (kind == CardKind.DEBIT) accountDigits else "",
             ifscCode = if (kind == CardKind.DEBIT) ifscCode else "",
@@ -477,6 +484,7 @@ fun AddEditCardContent(
             onSelectFinish = { id ->
               finishId = id
               customFrontImageId = null
+              cardFlipped = false
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
             onSelectPattern = { id ->
@@ -491,18 +499,46 @@ fun AddEditCardContent(
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
               showPhotoSourceSheet = true
             },
+            backFinishId = backFinishId,
+            customBackColorArgb = customBackColorArgb,
+            matchedPhotoColorArgb = matchedPhotoColorArgb,
+            onSelectBackFinish = { id ->
+              backFinishId = id
+              cardFlipped = true
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            },
+            onSelectCustomBackColor = { argb ->
+              customBackColorArgb = argb
+              cardFlipped = true
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            },
+            onTabChanged = { tab ->
+              cardFlipped = tab == CardStyleTab.BACK
+            },
           )
 
           com.deck.wallet.ui.components.CardCustomPhotoCoordinator(
             showSourceSheet = showPhotoSourceSheet,
             hasCustomPhoto = !customFrontImageId.isNullOrBlank(),
             onDismissSourceSheet = { showPhotoSourceSheet = false },
-            onCustomPhotoSaved = { savedId ->
+            onCustomPhotoSaved = { savedId, colorAnalysis ->
               customFrontImageId = savedId
+              finishId = colorAnalysis.matchedFinishId
+              matchedPhotoColorArgb = colorAnalysis.dominantColorArgb
+              if (colorAnalysis.dominantColorArgb != null) {
+                customBackColorArgb = colorAnalysis.dominantColorArgb
+                backFinishId = null
+              } else {
+                customBackColorArgb = null
+                backFinishId = colorAnalysis.matchedFinishId
+              }
               cardFlipped = false
             },
             onRemoveCustomPhoto = {
               customFrontImageId = null
+              matchedPhotoColorArgb = null
+              customBackColorArgb = null
+              backFinishId = null
               cardFlipped = false
             },
           )

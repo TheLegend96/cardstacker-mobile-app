@@ -36,6 +36,7 @@ import com.deck.wallet.model.ThemePreference
 import com.deck.wallet.model.defaultPattern
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.CardFrontSurfaceCanvas
+import com.deck.wallet.ui.components.CardStyleCustomizer
 import com.deck.wallet.ui.components.CardStyleTab
 import com.deck.wallet.ui.components.FinishSwatchRail
 import com.deck.wallet.ui.theme.DeckTheme
@@ -885,7 +886,7 @@ fun WalletGridFocusedInspectorPreview() {
   }
 }
 
-@Preview(name = "25. Color Rail With Custom Photo Plus", showBackground = true, widthDp = 720)
+@Preview(name = "25. Color Rail With Custom Photo First", showBackground = true, widthDp = 390)
 @Composable
 fun CustomPhotoColorRailPreview() {
   DeckTheme(preference = ThemePreference.LIGHT) {
@@ -901,6 +902,32 @@ fun CustomPhotoColorRailPreview() {
         onSelectFinish = {},
         customFrontImageId = null,
         onAddCustomPhotoClick = {},
+      )
+    }
+  }
+}
+
+@Preview(name = "26. Back Card Color Customizer", showBackground = true, widthDp = 390)
+@Composable
+fun BackCardColorCustomizerPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .background(Color.White)
+          .padding(16.dp),
+    ) {
+      CardStyleCustomizer(
+        finish = CardFinish.NAVY_PRISM,
+        selectedPattern = CardPattern.PRISM,
+        onSelectFinish = {},
+        onSelectPattern = {},
+        initialTab = CardStyleTab.BACK,
+        matchedPhotoColorArgb = 0xFF1F4D3AL,
+        customBackColorArgb = 0xFF1F4D3AL,
+        onSelectBackFinish = {},
+        onSelectCustomBackColor = {},
       )
     }
   }

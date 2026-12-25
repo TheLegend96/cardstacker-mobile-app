@@ -1,6 +1,7 @@
 package com.deck.wallet.ui.components
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -20,7 +21,6 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -69,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -94,7 +95,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -104,8 +105,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.deck.wallet.R
 import com.deck.wallet.data.CardImageVault
+import com.deck.wallet.model.CardFinish
 import com.deck.wallet.ui.theme.DeckIcons
 import java.util.concurrent.Executors
 import kotlin.math.hypot
@@ -117,18 +122,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private val DeckCanvasStone = Color(0xFFEAEAEF)
+private val DeckSurfaceWhite = Color(0xFFFFFFFF)
+private val DeckInkDark = Color(0xFF141518)
+private val DeckMutedGrey = Color(0xFF6B6B72)
+
 /**
- * Coordinates the `+` custom front photo action inside Add / Edit card:
- * 1. Source chooser sheet (`Take photo`, `Choose from gallery`, optional `Remove custom photo`)
- * 2. Live Adobe-Scan-style CameraX auto-detector + shutter
- * 3. 4-corner rounded card perspective cropper -> encrypted `CardImageVault` save
+ * Coordinates the optional custom front card photo flow:
+ * 1. Source sheet (`Take photo`, `Choose from gallery`, optional `Remove photo`)
+ * 2. Deck-styled CameraX live auto-frame viewfinder
+ * 3. Deck-styled 4-pointer rounded cropper with automatic dominant back-color extraction
  */
 @Composable
 fun CardCustomPhotoCoordinator(
   showSourceSheet: Boolean,
   hasCustomPhoto: Boolean,
   onDismissSourceSheet: () -> Unit,
-  onCustomPhotoSaved: (imageId: String) -> Unit,
+  onCustomPhotoSaved: (imageId: String, colorAnalysis: CapturedCardColorAnalysis) -> Unit,
   onRemoveCustomPhoto: () -> Unit,
 ) {
   val context = LocalContext.current
@@ -152,7 +162,7 @@ fun CardCustomPhotoCoordinator(
             pendingCorners = null
             pendingBitmap = decoded
           } else {
-            Toast.makeText(context, "Could not open selected image", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Could not open image", Toast.LENGTH_SHORT).show()
           }
         }
       }
@@ -183,7 +193,7 @@ fun CardCustomPhotoCoordinator(
       properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
       Box(
-        modifier = Modifier.fillMaxSize().background(Color(0x99000000)),
+        modifier = Modifier.fillMaxSize().background(Color(0x88101114)),
         contentAlignment = Alignment.Center,
       ) {
         CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp)
@@ -220,10 +230,10 @@ fun CardCustomPhotoCoordinator(
         pendingBitmap = null
         pendingCorners = null
       },
-      onSaved = { savedId ->
+      onSaved = { savedId, colorAnalysis ->
         pendingBitmap = null
         pendingCorners = null
-        onCustomPhotoSaved(savedId)
+        onCustomPhotoSaved(savedId, colorAnalysis)
       },
     )
   }
@@ -261,15 +271,15 @@ fun CardPhotoSourceSheet(
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(
-            text = "Custom card photo",
+            text = "Card photo",
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF101012),
+            color = DeckInkDark,
           )
           Text(
-            text = "Use your own front card photo, stored encrypted on device",
+            text = "Optional front photo, stored encrypted on device",
             fontSize = 12.sp,
-            color = Color(0xFF69696E),
+            color = DeckMutedGrey,
           )
         }
         Box(
@@ -284,7 +294,7 @@ fun CardPhotoSourceSheet(
           Icon(
             imageVector = DeckIcons.Close,
             contentDescription = "Close",
-            tint = Color(0xFF101012),
+            tint = DeckInkDark,
             modifier = Modifier.size(16.dp),
           )
         }
@@ -300,8 +310,8 @@ fun CardPhotoSourceSheet(
         PhotoSourceActionRow(
           icon = DeckIcons.Camera,
           title = "Take photo",
-          subtitle = "Auto-detects card edges on camera",
-          tint = Color(0xFF101012),
+          subtitle = "Auto-frames card edges",
+          tint = DeckInkDark,
           onClick = onTakePhoto,
         )
         Box(
@@ -315,8 +325,8 @@ fun CardPhotoSourceSheet(
         PhotoSourceActionRow(
           icon = DeckIcons.Photo,
           title = "Choose from gallery",
-          subtitle = "Adjust 4 corners with rounded card trim",
-          tint = Color(0xFF101012),
+          subtitle = "Pick photo and trim corners",
+          tint = DeckInkDark,
           onClick = onPickGallery,
         )
         if (hasCustomPhoto) {
@@ -330,8 +340,8 @@ fun CardPhotoSourceSheet(
           )
           PhotoSourceActionRow(
             icon = DeckIcons.Trash,
-            title = "Remove custom photo",
-            subtitle = "Return to preset card colors",
+            title = "Remove photo",
+            subtitle = "Use preset card finish",
             tint = Color(0xFFB42318),
             onClick = onRemove,
           )
@@ -386,7 +396,7 @@ private fun PhotoSourceActionRow(
       Text(
         text = subtitle,
         fontSize = 12.sp,
-        color = Color(0xFF69696E),
+        color = DeckMutedGrey,
       )
     }
   }
@@ -418,10 +428,10 @@ fun CardAutoSnapCameraDialog(
       hasPermission = granted
       requestedOnce = true
       if (!granted) {
-        val activity = context as? android.app.Activity
+        val activity = context as? Activity
         permanentlyDenied =
           activity != null &&
-            !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+            !ActivityCompat.shouldShowRequestPermissionRationale(
               activity,
               Manifest.permission.CAMERA,
             )
@@ -496,7 +506,6 @@ fun CardAutoSnapCameraDialog(
     )
   }
 
-  // Trigger auto-snap slightly after lock-in stays steady
   LaunchedEffect(steadyProgress, autoSnapEnabled, detectedQuad) {
     if (autoSnapEnabled &&
       !autoCaptureTriggered &&
@@ -518,181 +527,20 @@ fun CardAutoSnapCameraDialog(
         decorFitsSystemWindows = false,
       ),
   ) {
-    Box(
+    Column(
       modifier =
         Modifier
           .fillMaxSize()
-          .background(Color(0xFF0A0A0D)),
+          .background(DeckCanvasStone)
+          .statusBarsPadding()
+          .navigationBarsPadding(),
     ) {
-      if (!hasPermission) {
-        Column(
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .padding(horizontal = 28.dp),
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.Center,
-        ) {
-          Box(
-            modifier =
-              Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF1A1A1E)),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector = DeckIcons.Camera,
-              contentDescription = null,
-              tint = Color.White,
-              modifier = Modifier.size(28.dp),
-            )
-          }
-          Spacer(modifier = Modifier.height(16.dp))
-          Text(
-            text = "Camera permission needed",
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White,
-            textAlign = TextAlign.Center,
-          )
-          Spacer(modifier = Modifier.height(8.dp))
-          Text(
-            text = "Allow camera access to auto-frame your card, or pick a photo from your gallery.",
-            fontSize = 13.sp,
-            color = Color(0xFF9E9EA6),
-            textAlign = TextAlign.Center,
-          )
-          Spacer(modifier = Modifier.height(24.dp))
-          Button(
-            onClick = {
-              if (!permanentlyDenied) {
-                permissionLauncher.launch(Manifest.permission.CAMERA)
-              } else {
-                val intent =
-                  Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.fromParts("package", context.packageName, null)
-                  }
-                runCatching { context.startActivity(intent) }.onFailure {
-                  permissionLauncher.launch(Manifest.permission.CAMERA)
-                }
-              }
-            },
-            shape = CircleShape,
-            colors =
-              ButtonDefaults.buttonColors(
-                containerColor = Color.White,
-                contentColor = Color(0xFF101012),
-              ),
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-          ) {
-            Text(
-              text = if (permanentlyDenied) "Open camera settings" else "Allow camera access",
-              fontSize = 14.sp,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
-          Spacer(modifier = Modifier.height(10.dp))
-          Button(
-            onClick = onSwitchToGallery,
-            shape = CircleShape,
-            colors =
-              ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF1E1E24),
-                contentColor = Color.White,
-              ),
-            modifier = Modifier.fillMaxWidth().height(48.dp),
-          ) {
-            Text(text = "Choose from gallery", fontSize = 14.sp, fontWeight = FontWeight.Medium)
-          }
-        }
-      } else {
-        val previewView =
-          remember {
-            PreviewView(context).apply {
-              scaleType = PreviewView.ScaleType.FILL_CENTER
-              implementationMode = PreviewView.ImplementationMode.COMPATIBLE
-            }
-          }
-
-        LaunchedEffect(previewView, lifecycleOwner) {
-          val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-          cameraProviderFuture.addListener(
-            {
-              val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrNull()
-                ?: return@addListener
-
-              val preview =
-                Preview.Builder().build().also {
-                  it.setSurfaceProvider(previewView.surfaceProvider)
-                }
-              val capture =
-                ImageCapture.Builder()
-                  .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                  .build()
-              val analysis =
-                ImageAnalysis.Builder()
-                  .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                  .build()
-                  .also { analyzerUseCase ->
-                    analyzerUseCase.setAnalyzer(analysisExecutor) { imageProxy ->
-                      try {
-                        val nowNs = System.nanoTime()
-                        if (nowNs - lastAnalysisNs >= 65_000_000L && !isCapturing) {
-                          lastAnalysisNs = nowNs
-                          val (quad, steady) =
-                            detector.analyze(imageProxy, System.currentTimeMillis())
-                          mainExecutor.execute {
-                            detectedQuad = quad
-                            steadyProgress = steady
-                          }
-                        }
-                      } finally {
-                        imageProxy.close()
-                      }
-                    }
-                  }
-
-              runCatching {
-                cameraProvider.unbindAll()
-                val camera =
-                  cameraProvider.bindToLifecycle(
-                    lifecycleOwner,
-                    CameraSelector.DEFAULT_BACK_CAMERA,
-                    preview,
-                    capture,
-                    analysis,
-                  )
-                boundCamera = camera
-                imageCapture = capture
-              }
-            },
-            mainExecutor,
-          )
-        }
-
-        AndroidView(
-          factory = { previewView },
-          modifier = Modifier.fillMaxSize(),
-        )
-
-        // Live card edge overlay
-        CameraQuadOverlay(
-          quad = detectedQuad,
-          steadyProgress = steadyProgress,
-          autoSnapEnabled = autoSnapEnabled,
-          modifier = Modifier.fillMaxSize(),
-        )
-      }
-
-      // Top camera bar
+      // Deck-branded header bar
       Row(
         modifier =
           Modifier
             .fillMaxWidth()
-            .align(Alignment.TopCenter)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -700,51 +548,61 @@ fun CardAutoSnapCameraDialog(
           modifier =
             Modifier
               .size(40.dp)
+              .shadow(2.dp, CircleShape, ambientColor = Color(0x14000000))
               .clip(CircleShape)
-              .background(Color(0x88121216))
+              .background(DeckSurfaceWhite)
+              .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
               .clickable { onDismiss() },
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = DeckIcons.Close,
             contentDescription = "Close camera",
-            tint = Color.White,
-            modifier = Modifier.size(18.dp),
+            tint = DeckInkDark,
+            modifier = Modifier.size(16.dp),
           )
         }
 
         val statusLabel =
           when {
-            !hasPermission -> "Camera"
-            isCapturing -> "Capturing card"
+            !hasPermission -> "Camera permission"
+            isCapturing -> "Snapping"
             detectedQuad != null && autoSnapEnabled && steadyProgress > 0.15f -> "Hold steady"
-            detectedQuad != null -> "Card detected"
-            else -> "Frame card inside guide"
+            detectedQuad != null -> "Card locked"
+            else -> "Aim at card"
           }
         val statusDotColor by
           animateColorAsState(
             targetValue =
               when {
-                detectedQuad != null && steadyProgress >= 0.45f -> Color(0xFF34C759)
-                detectedQuad != null -> Color.White
-                else -> Color(0xFF8E8E95)
+                detectedQuad != null && steadyProgress >= 0.45f -> Color(0xFF16803C)
+                detectedQuad != null -> DeckInkDark
+                else -> Color(0xFF9A9AA2)
               },
-            label = "cam_dot",
+            label = "cam_status_dot",
           )
 
         Row(
           modifier =
             Modifier
+              .shadow(2.dp, CircleShape, ambientColor = Color(0x12000000))
               .clip(CircleShape)
-              .background(Color(0xAA121216))
-              .padding(horizontal = 14.dp, vertical = 8.dp),
+              .background(DeckSurfaceWhite)
+              .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+              .padding(horizontal = 12.dp, vertical = 8.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          Image(
+            painter = painterResource(id = R.drawable.deck_flame),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.height(18.dp),
+          )
           Box(
             modifier =
               Modifier
-                .size(7.dp)
+                .size(6.dp)
                 .clip(CircleShape)
                 .background(statusDotColor),
           )
@@ -752,7 +610,7 @@ fun CardAutoSnapCameraDialog(
             text = statusLabel,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.White,
+            color = DeckInkDark,
           )
         }
 
@@ -760,88 +618,273 @@ fun CardAutoSnapCameraDialog(
           modifier =
             Modifier
               .size(40.dp)
+              .shadow(2.dp, CircleShape, ambientColor = Color(0x14000000))
               .clip(CircleShape)
-              .background(if (torchEnabled) Color.White else Color(0x88121216))
+              .background(if (torchEnabled) DeckInkDark else DeckSurfaceWhite)
+              .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
               .clickable(enabled = hasPermission) { torchEnabled = !torchEnabled },
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = DeckIcons.Torch,
-            contentDescription = "Flashlight",
-            tint = if (torchEnabled) Color(0xFF101012) else Color.White,
-            modifier = Modifier.size(18.dp),
+            contentDescription = "Flash",
+            tint = if (torchEnabled) Color.White else DeckInkDark,
+            modifier = Modifier.size(17.dp),
           )
         }
       }
 
-      // Bottom camera controls
-      if (hasPermission) {
-        Row(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .align(Alignment.BottomCenter)
-              .navigationBarsPadding()
-              .padding(horizontal = 24.dp, vertical = 28.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+      // Framed rounded camera stage inside Deck's stone shell
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .weight(1f)
+            .padding(horizontal = 16.dp)
+            .shadow(8.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x1A000000))
+            .clip(RoundedCornerShape(24.dp))
+            .background(Color(0xFF15161A))
+            .border(1.dp, Color.Black.copy(alpha = 0.10f), RoundedCornerShape(24.dp)),
+      ) {
+        if (!hasPermission) {
           Column(
             modifier =
               Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0x88121216))
-                .clickable { onSwitchToGallery() }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .fillMaxSize()
+                .background(Color(0xFFF6F6F8))
+                .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.Center,
           ) {
-            Icon(
-              imageVector = DeckIcons.Photo,
-              contentDescription = "Gallery",
-              tint = Color.White,
-              modifier = Modifier.size(18.dp),
-            )
+            Box(
+              modifier =
+                Modifier
+                  .size(60.dp)
+                  .clip(CircleShape)
+                  .background(DeckCanvasStone),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = DeckIcons.Camera,
+                contentDescription = null,
+                tint = DeckInkDark,
+                modifier = Modifier.size(26.dp),
+              )
+            }
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
-              text = "Gallery",
-              fontSize = 11.sp,
-              fontWeight = FontWeight.Medium,
-              color = Color.White,
+              text = "Camera access needed",
+              fontSize = 17.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = DeckInkDark,
+              textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+              text = "Snap your card front or choose a photo from gallery.",
+              fontSize = 13.sp,
+              color = DeckMutedGrey,
+              textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(22.dp))
+            Button(
+              onClick = {
+                if (!permanentlyDenied) {
+                  permissionLauncher.launch(Manifest.permission.CAMERA)
+                } else {
+                  val intent =
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                      data = Uri.fromParts("package", context.packageName, null)
+                    }
+                  runCatching { context.startActivity(intent) }.onFailure {
+                    permissionLauncher.launch(Manifest.permission.CAMERA)
+                  }
+                }
+              },
+              shape = CircleShape,
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = DeckInkDark,
+                  contentColor = Color.White,
+                ),
+              modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+              Text(
+                text = if (permanentlyDenied) "Open settings" else "Allow camera",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+              )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+              onClick = onSwitchToGallery,
+              shape = CircleShape,
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = Color.White,
+                  contentColor = DeckInkDark,
+                ),
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .height(48.dp)
+                  .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape),
+            ) {
+              Text(
+                text = "Choose from gallery",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+              )
+            }
+          }
+        } else {
+          val previewView =
+            remember {
+              PreviewView(context).apply {
+                scaleType = PreviewView.ScaleType.FILL_CENTER
+                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+              }
+            }
+
+          LaunchedEffect(previewView, lifecycleOwner) {
+            val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+            cameraProviderFuture.addListener(
+              {
+                val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrNull()
+                  ?: return@addListener
+
+                val preview =
+                  Preview.Builder().build().also {
+                    it.setSurfaceProvider(previewView.surfaceProvider)
+                  }
+                val capture =
+                  ImageCapture.Builder()
+                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                    .build()
+                val analysis =
+                  ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                    .also { analyzerUseCase ->
+                      analyzerUseCase.setAnalyzer(analysisExecutor) { imageProxy ->
+                        try {
+                          val nowNs = System.nanoTime()
+                          if (nowNs - lastAnalysisNs >= 65_000_000L && !isCapturing) {
+                            lastAnalysisNs = nowNs
+                            val (quad, steady) =
+                              detector.analyze(imageProxy, System.currentTimeMillis())
+                            mainExecutor.execute {
+                              detectedQuad = quad
+                              steadyProgress = steady
+                            }
+                          }
+                        } finally {
+                          imageProxy.close()
+                        }
+                      }
+                    }
+
+                runCatching {
+                  cameraProvider.unbindAll()
+                  val camera =
+                    cameraProvider.bindToLifecycle(
+                      lifecycleOwner,
+                      CameraSelector.DEFAULT_BACK_CAMERA,
+                      preview,
+                      capture,
+                      analysis,
+                    )
+                  boundCamera = camera
+                  imageCapture = capture
+                }
+              },
+              mainExecutor,
             )
           }
 
-          // Manual shutter button
-          Box(
-            modifier =
-              Modifier
-                .size(76.dp)
-                .clip(CircleShape)
-                .border(3.dp, Color.White, CircleShape)
-                .padding(6.dp)
-                .clip(CircleShape)
-                .background(if (isCapturing) Color(0xFF9E9EA6) else Color.White)
-                .clickable(enabled = !isCapturing) {
-                  triggerCapture(detectedQuad?.corners)
-                },
+          AndroidView(
+            factory = { previewView },
+            modifier = Modifier.fillMaxSize(),
           )
 
-          Row(
-            modifier =
-              Modifier
-                .clip(CircleShape)
-                .background(if (autoSnapEnabled) Color.White else Color(0x88121216))
-                .clickable { autoSnapEnabled = !autoSnapEnabled }
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Text(
-              text = if (autoSnapEnabled) "Auto on" else "Auto off",
-              fontSize = 12.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = if (autoSnapEnabled) Color(0xFF101012) else Color.White,
-            )
-          }
+          CameraQuadOverlay(
+            quad = detectedQuad,
+            steadyProgress = steadyProgress,
+            autoSnapEnabled = autoSnapEnabled,
+            modifier = Modifier.fillMaxSize(),
+          )
+        }
+      }
+
+      // Deck tactile bottom control deck
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          modifier =
+            Modifier
+              .shadow(2.dp, CircleShape, ambientColor = Color(0x14000000))
+              .clip(CircleShape)
+              .background(DeckSurfaceWhite)
+              .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+              .clickable { onSwitchToGallery() }
+              .padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(
+            imageVector = DeckIcons.Photo,
+            contentDescription = "Gallery",
+            tint = DeckInkDark,
+            modifier = Modifier.size(16.dp),
+          )
+          Text(
+            text = "Gallery",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = DeckInkDark,
+          )
+        }
+
+        // Tactile circular shutter clasp (mirrors Deck's signature clasp)
+        Box(
+          modifier =
+            Modifier
+              .size(68.dp)
+              .shadow(6.dp, CircleShape, ambientColor = Color(0x22000000))
+              .clip(CircleShape)
+              .background(DeckSurfaceWhite)
+              .border(3.dp, DeckInkDark, CircleShape)
+              .padding(6.dp)
+              .clip(CircleShape)
+              .background(if (isCapturing || !hasPermission) Color(0xFFD0D0D6) else DeckInkDark)
+              .clickable(enabled = !isCapturing && hasPermission) {
+                triggerCapture(detectedQuad?.corners)
+              },
+        )
+
+        Row(
+          modifier =
+            Modifier
+              .shadow(2.dp, CircleShape, ambientColor = Color(0x14000000))
+              .clip(CircleShape)
+              .background(if (autoSnapEnabled) DeckInkDark else DeckSurfaceWhite)
+              .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+              .clickable(enabled = hasPermission) { autoSnapEnabled = !autoSnapEnabled }
+              .padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = if (autoSnapEnabled) "Auto on" else "Manual",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (autoSnapEnabled) Color.White else DeckInkDark,
+          )
         }
       }
     }
@@ -885,7 +928,7 @@ private fun CameraQuadOverlay(
         when {
           quad != null && autoSnapEnabled && steadyProgress >= 0.45f -> Color(0xFF34C759)
           quad != null -> Color.White
-          else -> Color.White.copy(alpha = 0.48f)
+          else -> Color.White.copy(alpha = 0.56f)
         },
       label = "quad_stroke",
     )
@@ -918,47 +961,29 @@ private fun CameraQuadOverlay(
           Offset(offX + p.x * drawW, offY + p.y * drawH)
         }
 
-      // Dim outside detected quad
+      val roundedPath = buildRoundedQuadPath(mapped, cornerFraction = 0.08f)
       val outerAndHole =
         Path().apply {
           fillType = PathFillType.EvenOdd
           addRect(Rect(0f, 0f, boxW, boxH))
-          moveTo(mapped[0].x, mapped[0].y)
-          lineTo(mapped[1].x, mapped[1].y)
-          lineTo(mapped[2].x, mapped[2].y)
-          lineTo(mapped[3].x, mapped[3].y)
-          close()
+          addPath(roundedPath)
         }
-      drawPath(outerAndHole, Color.Black.copy(alpha = 0.42f))
-
-      val quadPath =
-        Path().apply {
-          moveTo(mapped[0].x, mapped[0].y)
-          lineTo(mapped[1].x, mapped[1].y)
-          lineTo(mapped[2].x, mapped[2].y)
-          lineTo(mapped[3].x, mapped[3].y)
-          close()
-        }
+      drawPath(outerAndHole, Color.Black.copy(alpha = 0.40f))
       drawPath(
-        path = quadPath,
-        color = strokeColor.copy(alpha = 0.92f),
+        path = roundedPath,
+        color = strokeColor.copy(alpha = 0.94f),
         style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
       )
 
       mapped.forEach { pt ->
-        drawCircle(
-          color = strokeColor,
-          radius = 6.dp.toPx(),
-          center = pt,
-        )
+        drawCircle(color = strokeColor, radius = 6.dp.toPx(), center = pt)
       }
     } else {
-      // Subtle resting card reticle in center
-      val guideW = boxW * 0.84f
+      val guideW = boxW * 0.86f
       val guideH = guideW / (5f / 3f)
       val left = (boxW - guideW) * 0.5f
       val top = (boxH - guideH) * 0.5f
-      val r = 18.dp.toPx()
+      val r = 16.dp.toPx()
 
       val scrimPath =
         Path().apply {
@@ -974,9 +999,9 @@ private fun CameraQuadOverlay(
             ),
           )
         }
-      drawPath(scrimPath, Color.Black.copy(alpha = 0.46f))
+      drawPath(scrimPath, Color.Black.copy(alpha = 0.42f))
       drawRoundRect(
-        color = Color.White.copy(alpha = 0.50f),
+        color = Color.White.copy(alpha = 0.62f),
         topLeft = Offset(left, top),
         size = Size(guideW, guideH),
         cornerRadius = CornerRadius(r, r),
@@ -991,8 +1016,8 @@ private fun CameraQuadOverlay(
 }
 
 /**
- * Interactive 4-pointer rounded-corner perspective cropper with circular zoomed loupe and live
- * `5:3` rounded preview so zero background leaks onto the card front.
+ * Deck-styled 4-pointer rounded-corner cropper showing live front card preview and the
+ * auto-detected card back background color before saving.
  */
 @Composable
 fun CardFourCornerCropDialog(
@@ -1000,7 +1025,7 @@ fun CardFourCornerCropDialog(
   initialCorners: List<Offset>?,
   onRetake: () -> Unit,
   onCancel: () -> Unit,
-  onSaved: (imageId: String) -> Unit,
+  onSaved: (imageId: String, colorAnalysis: CapturedCardColorAnalysis) -> Unit,
 ) {
   val context = LocalContext.current
   val density = LocalDensity.current
@@ -1026,15 +1051,17 @@ fun CardFourCornerCropDialog(
   var activeCornerIndex by remember { mutableStateOf<Int?>(null) }
   var isSaving by remember { mutableStateOf(false) }
   var previewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+  var liveColorAnalysis by remember { mutableStateOf<CapturedCardColorAnalysis?>(null) }
 
-  // Live warped rounded-corner 5:3 preview
   LaunchedEffect(workingBitmap, corners) {
-    delay(if (activeCornerIndex != null) 45L else 0L)
-    val preview =
+    delay(if (activeCornerIndex != null) 55L else 0L)
+    val (previewImg, analysis) =
       withContext(Dispatchers.Default) {
-        warpCardQuad(workingBitmap, corners, 350, 210).asImageBitmap()
+        val warped = warpCardQuad(workingBitmap, corners, 350, 210)
+        warped.asImageBitmap() to analyzeCapturedCardColor(warped)
       }
-    previewBitmap = preview
+    previewBitmap = previewImg
+    liveColorAnalysis = analysis
   }
 
   Dialog(
@@ -1049,11 +1076,11 @@ fun CardFourCornerCropDialog(
       modifier =
         Modifier
           .fillMaxSize()
-          .background(Color(0xFF0A0A0D))
+          .background(DeckCanvasStone)
           .statusBarsPadding()
           .navigationBarsPadding(),
     ) {
-      // Top navigation bar
+      // Deck light-stone top navigation bar
       Row(
         modifier =
           Modifier
@@ -1062,110 +1089,136 @@ fun CardFourCornerCropDialog(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Row(
+        Box(
           modifier =
             Modifier
+              .size(40.dp)
+              .shadow(2.dp, CircleShape, ambientColor = Color(0x14000000))
               .clip(CircleShape)
-              .background(Color(0xFF1A1A20))
-              .clickable(enabled = !isSaving) { onCancel() }
-              .padding(horizontal = 12.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+              .background(DeckSurfaceWhite)
+              .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+              .clickable(enabled = !isSaving) { onCancel() },
+          contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = DeckIcons.ArrowLeft,
             contentDescription = "Back",
-            tint = Color.White,
+            tint = DeckInkDark,
             modifier = Modifier.size(16.dp),
           )
-          Text(text = "Cancel", fontSize = 13.sp, color = Color.White)
         }
 
         Text(
-          text = "Align card corners",
+          text = "Trim card corners",
           fontSize = 15.sp,
           fontWeight = FontWeight.SemiBold,
-          color = Color.White,
+          color = DeckInkDark,
         )
 
-        Text(
-          text = "Reset",
-          fontSize = 13.sp,
-          fontWeight = FontWeight.Medium,
-          color = Color(0xFFD0D0D6),
+        Row(
           modifier =
             Modifier
+              .shadow(2.dp, CircleShape, ambientColor = Color(0x12000000))
               .clip(CircleShape)
-              .background(Color(0xFF1A1A20))
+              .background(DeckSurfaceWhite)
+              .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
               .clickable(enabled = !isSaving) {
                 corners = defaultCardCorners(workingAspect)
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
               }
-              .padding(horizontal = 12.dp, vertical = 8.dp),
-        )
+              .padding(horizontal = 14.dp, vertical = 9.dp),
+        ) {
+          Text(
+            text = "Reset",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = DeckInkDark,
+          )
+        }
       }
 
-      // Live rounded-corner preview strip + rotate button
+      // Live card front preview + matched back color indicator + rotate pill
       Row(
         modifier =
           Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(DeckSurfaceWhite)
+            .border(1.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+            .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Row(
-          modifier = Modifier.weight(1f),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+          modifier =
+            Modifier
+              .width(104.dp)
+              .aspectRatio(5f / 3f)
+              .clip(RoundedCornerShape(10.dp))
+              .background(Color(0xFFE7E7EC))
+              .border(0.75.dp, Color.Black.copy(alpha = 0.10f), RoundedCornerShape(10.dp)),
+          contentAlignment = Alignment.Center,
         ) {
-          Box(
-            modifier =
-              Modifier
-                .width(116.dp)
-                .aspectRatio(5f / 3f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF1A1A20))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center,
-          ) {
-            val preview = previewBitmap
-            if (preview != null) {
-              Image(
-                bitmap = preview,
-                contentDescription = "Rounded card preview",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-              )
-            }
-          }
-          Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-          ) {
-            Text(
-              text = "Card preview",
-              fontSize = 13.sp,
-              fontWeight = FontWeight.Medium,
-              color = Color.White,
-              maxLines = 1,
-            )
-            Text(
-              text = "Drag corners to trim edges",
-              fontSize = 11.sp,
-              color = Color(0xFF8E8E95),
-              maxLines = 2,
+          val preview = previewBitmap
+          if (preview != null) {
+            Image(
+              bitmap = preview,
+              contentDescription = "Rounded card preview",
+              contentScale = ContentScale.Crop,
+              modifier = Modifier.fillMaxSize(),
             )
           }
         }
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Text(
+            text = "Card front preview",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = DeckInkDark,
+            maxLines = 1,
+          )
+          val analysis = liveColorAnalysis
+          val backColor =
+            if (analysis?.dominantColorArgb != null) {
+              Color(analysis.dominantColorArgb)
+            } else {
+              CardFinish.entries.firstOrNull { it.id == analysis?.matchedFinishId }?.baseColor
+                ?: CardFinish.OBSIDIAN.baseColor
+            }
+          val backLabel =
+            if (analysis?.dominantColorArgb != null) "Back auto-matched"
+            else "Suggested card back"
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier
+                  .size(12.dp)
+                  .clip(CircleShape)
+                  .background(backColor)
+                  .border(0.75.dp, Color.Black.copy(alpha = 0.18f), CircleShape),
+            )
+            Text(
+              text = backLabel,
+              fontSize = 11.sp,
+              color = DeckMutedGrey,
+              maxLines = 1,
+            )
+          }
+        }
 
         Row(
           modifier =
             Modifier
               .clip(CircleShape)
-              .background(Color(0xFF1A1A20))
+              .background(Color(0xFFF3F3F6))
               .clickable(enabled = !isSaving) {
                 val rotMatrix = AndroidMatrix().apply { postRotate(90f) }
                 workingBitmap =
@@ -1182,26 +1235,26 @@ fun CardFourCornerCropDialog(
               }
               .padding(horizontal = 12.dp, vertical = 8.dp),
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
           Icon(
             imageVector = RotateCwIcon,
             contentDescription = "Rotate 90 degrees",
-            tint = Color.White,
-            modifier = Modifier.size(15.dp),
+            tint = DeckInkDark,
+            modifier = Modifier.size(14.dp),
           )
           Text(
             text = "Rotate",
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            color = Color.White,
+            color = DeckInkDark,
             maxLines = 1,
             softWrap = false,
           )
         }
       }
 
-      // Main 4-pointer interactive canvas
+      // Main 4-pointer crop workspace inside rounded matte tray
       val imageBitmap = remember(workingBitmap) { workingBitmap.asImageBitmap() }
       var canvasSize by remember { mutableStateOf(IntSize.Zero) }
       val touchRadiusPx = with(density) { 44.dp.toPx() }
@@ -1212,7 +1265,12 @@ fun CardFourCornerCropDialog(
           Modifier
             .fillMaxWidth()
             .weight(1f)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .shadow(6.dp, RoundedCornerShape(20.dp), ambientColor = Color(0x16000000))
+            .clip(RoundedCornerShape(20.dp))
+            .background(Color(0xFF15161A))
+            .border(1.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+            .padding(10.dp)
             .onSizeChanged { canvasSize = it },
       ) {
         val drawRect =
@@ -1238,25 +1296,9 @@ fun CardFourCornerCropDialog(
             }
           }
 
-        Canvas(
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .then(
-                if (drawRect.width > 0f && !isSaving) {
-                  Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                  )
-                } else {
-                  Modifier
-                },
-              ),
-        ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
           if (drawRect.width <= 0f || drawRect.height <= 0f) return@Canvas
 
-          // Draw photo fitted cleanly
           drawImage(
             image = imageBitmap,
             srcOffset = IntOffset.Zero,
@@ -1269,20 +1311,16 @@ fun CardFourCornerCropDialog(
             corners.map { c ->
               Offset(drawRect.left + c.x * drawRect.width, drawRect.top + c.y * drawRect.height)
             }
-
-          // Rounded quad path so user sees exact card-corner trim instead of sharp background
           val roundedQuadPath = buildRoundedQuadPath(pts, cornerFraction = 0.085f)
 
-          // Dim outside rounded card quad
           val maskPath =
             Path().apply {
               fillType = PathFillType.EvenOdd
               addRect(drawRect)
               addPath(roundedQuadPath)
             }
-          drawPath(maskPath, Color.Black.copy(alpha = 0.62f))
+          drawPath(maskPath, Color.Black.copy(alpha = 0.58f))
 
-          // Subtle interior rule-of-thirds grid
           clipPath(roundedQuadPath) {
             listOf(1f / 3f, 2f / 3f).forEach { t ->
               drawLine(
@@ -1300,14 +1338,12 @@ fun CardFourCornerCropDialog(
             }
           }
 
-          // Rounded quad perimeter outline
           drawPath(
             path = roundedQuadPath,
             color = Color.White,
             style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
           )
 
-          // 4 Corner pointers
           pts.forEachIndexed { index, pt ->
             val active = index == activeCornerIndex
             val ringRadius = if (active) 16.dp.toPx() else 12.dp.toPx()
@@ -1317,7 +1353,7 @@ fun CardFourCornerCropDialog(
               center = pt,
             )
             drawCircle(
-              color = Color(0xFF101012),
+              color = DeckInkDark,
               radius = ringRadius - 3.dp.toPx(),
               center = pt,
             )
@@ -1328,7 +1364,6 @@ fun CardFourCornerCropDialog(
             )
           }
 
-          // Magnifier loupe on opposite top corner while dragging a pointer
           val activeIdx = activeCornerIndex
           if (activeIdx != null && activeIdx in 0..3) {
             val activeNorm = corners[activeIdx]
@@ -1364,7 +1399,7 @@ fun CardFourCornerCropDialog(
             val srcW = min(srcHalf * 2, imageBitmap.width - srcLeft)
             val srcH = min(srcHalf * 2, imageBitmap.height - srcTop)
 
-            drawCircle(color = Color(0xFF101012), radius = loupeRadius, center = loupeCenter)
+            drawCircle(color = DeckInkDark, radius = loupeRadius, center = loupeCenter)
             clipPath(loupeClip) {
               if (srcW > 4 && srcH > 4) {
                 drawImage(
@@ -1401,7 +1436,6 @@ fun CardFourCornerCropDialog(
           }
         }
 
-        // Pointer drag overlay
         if (drawRect.width > 0f && drawRect.height > 0f && !isSaving) {
           Box(
             modifier =
@@ -1429,12 +1463,12 @@ fun CardFourCornerCropDialog(
         }
       }
 
-      // Bottom action bar
+      // Deck modal footer CTAs
       Row(
         modifier =
           Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -1444,10 +1478,14 @@ fun CardFourCornerCropDialog(
           shape = CircleShape,
           colors =
             ButtonDefaults.buttonColors(
-              containerColor = Color(0xFF1A1A20),
-              contentColor = Color.White,
+              containerColor = DeckSurfaceWhite,
+              contentColor = DeckInkDark,
             ),
-          modifier = Modifier.weight(1f).height(48.dp),
+          modifier =
+            Modifier
+              .weight(1f)
+              .height(48.dp)
+              .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape),
         ) {
           Text(text = "Retake", fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
@@ -1457,14 +1495,15 @@ fun CardFourCornerCropDialog(
             if (!isSaving) {
               isSaving = true
               scope.launch {
-                val warped =
+                val (warped, analysis) =
                   withContext(Dispatchers.Default) {
-                    warpCardQuad(workingBitmap, corners)
+                    val out = warpCardQuad(workingBitmap, corners)
+                    out to analyzeCapturedCardColor(out)
                   }
                 val savedId = CardImageVault.saveCardFront(context, warped)
                 isSaving = false
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onSaved(savedId)
+                onSaved(savedId, analysis)
               }
             }
           },
@@ -1472,19 +1511,19 @@ fun CardFourCornerCropDialog(
           shape = CircleShape,
           colors =
             ButtonDefaults.buttonColors(
-              containerColor = Color.White,
-              contentColor = Color(0xFF101012),
+              containerColor = DeckInkDark,
+              contentColor = Color.White,
             ),
-          modifier = Modifier.weight(1.5f).height(48.dp),
+          modifier = Modifier.weight(1.45f).height(48.dp),
         ) {
           if (isSaving) {
             CircularProgressIndicator(
-              color = Color(0xFF101012),
+              color = Color.White,
               strokeWidth = 2.dp,
               modifier = Modifier.size(18.dp),
             )
           } else {
-            Text(text = "Use card photo", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = "Use photo", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
           }
         }
       }
