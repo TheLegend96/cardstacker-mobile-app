@@ -11,8 +11,8 @@ android {
     applicationId = "com.deck.wallet.demo"
     minSdk = 28
     targetSdk = 36
-    versionCode = 36
-    versionName = "0.2.23-demo.6"
+    versionCode = 37
+    versionName = "0.2.23-demo.7"
   }
 
   buildTypes {
@@ -62,6 +62,7 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.biometric)
+  implementation(libs.androidx.fragment.ktx)
   implementation(libs.androidx.camera.core)
   implementation(libs.androidx.camera.camera2)
   implementation(libs.androidx.camera.lifecycle)

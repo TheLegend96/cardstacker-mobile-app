@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="288" height="58" viewBox="0 0 288 58" role="img" aria-label="This is the latest preview — Download Android APK v0.2.23-demo.6">
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="58" viewBox="0 0 288 58" role="img" aria-label="This is the latest preview — Download Android APK v0.2.23-demo.7">
   <rect x="1" y="1" width="286" height="56" rx="8" fill="#0E0E0F" stroke="#52525B" stroke-width="1.2" />
 
   <!-- Classic flat Android symbol directly on dark surface -->
@@ -15,6 +15,6 @@
     <rect x="17.7" y="9.8" width="2.0" height="5.8" rx="1.0" fill="#78C257" />
   </g>
 
-  <text x="56" y="23" fill="#A1A1AA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="400">Android APK · v0.2.23-demo.6 (4.2 MB)</text>
+  <text x="56" y="23" fill="#A1A1AA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="400">Android APK · v0.2.23-demo.7 (4.2 MB)</text>
   <text x="56" y="42" fill="#FAFAFA" font-family="ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="500">This is the latest preview</text>
 </svg>

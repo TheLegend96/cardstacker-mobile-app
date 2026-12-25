@@ -7,8 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.Matrix as AndroidMatrix
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -141,7 +141,7 @@ fun CardCustomPhotoCoordinator(
 
   val galleryLauncher =
     rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.PickVisualMedia(),
+      contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
       if (uri != null) {
         isDecodingUri = true
@@ -151,6 +151,8 @@ fun CardCustomPhotoCoordinator(
           if (decoded != null) {
             pendingCorners = null
             pendingBitmap = decoded
+          } else {
+            Toast.makeText(context, "Could not open selected image", Toast.LENGTH_SHORT).show()
           }
         }
       }
@@ -166,9 +168,7 @@ fun CardCustomPhotoCoordinator(
       },
       onPickGallery = {
         onDismissSourceSheet()
-        galleryLauncher.launch(
-          PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-        )
+        galleryLauncher.launch("image/*")
       },
       onRemove = {
         onDismissSourceSheet()
@@ -196,9 +196,7 @@ fun CardCustomPhotoCoordinator(
       onDismiss = { showCameraCapture = false },
       onSwitchToGallery = {
         showCameraCapture = false
-        galleryLauncher.launch(
-          PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-        )
+        galleryLauncher.launch("image/*")
       },
       onCaptured = { capturedBitmap, detectedCorners ->
         showCameraCapture = false
@@ -411,6 +409,7 @@ fun CardAutoSnapCameraDialog(
     )
   }
   var requestedOnce by remember { mutableStateOf(false) }
+  var permanentlyDenied by remember { mutableStateOf(false) }
 
   val permissionLauncher =
     rememberLauncherForActivityResult(
@@ -418,6 +417,17 @@ fun CardAutoSnapCameraDialog(
     ) { granted ->
       hasPermission = granted
       requestedOnce = true
+      if (!granted) {
+        val activity = context as? android.app.Activity
+        permanentlyDenied =
+          activity != null &&
+            !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+              activity,
+              Manifest.permission.CAMERA,
+            )
+      } else {
+        permanentlyDenied = false
+      }
     }
 
   LaunchedEffect(Unit) {
@@ -556,12 +566,16 @@ fun CardAutoSnapCameraDialog(
           Spacer(modifier = Modifier.height(24.dp))
           Button(
             onClick = {
-              val intent =
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                  data = Uri.fromParts("package", context.packageName, null)
-                }
-              runCatching { context.startActivity(intent) }.onFailure {
+              if (!permanentlyDenied) {
                 permissionLauncher.launch(Manifest.permission.CAMERA)
+              } else {
+                val intent =
+                  Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", context.packageName, null)
+                  }
+                runCatching { context.startActivity(intent) }.onFailure {
+                  permissionLauncher.launch(Manifest.permission.CAMERA)
+                }
               }
             },
             shape = CircleShape,
@@ -572,7 +586,11 @@ fun CardAutoSnapCameraDialog(
               ),
             modifier = Modifier.fillMaxWidth().height(48.dp),
           ) {
-            Text(text = "Open camera settings", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+              text = if (permanentlyDenied) "Open camera settings" else "Allow camera access",
+              fontSize = 14.sp,
+              fontWeight = FontWeight.SemiBold,
+            )
           }
           Spacer(modifier = Modifier.height(10.dp))
           Button(
@@ -589,70 +607,73 @@ fun CardAutoSnapCameraDialog(
           }
         }
       } else {
-        AndroidView(
-          factory = { viewCtx ->
-            PreviewView(viewCtx).apply {
+        val previewView =
+          remember {
+            PreviewView(context).apply {
               scaleType = PreviewView.ScaleType.FILL_CENTER
               implementationMode = PreviewView.ImplementationMode.COMPATIBLE
             }
-          },
-          modifier = Modifier.fillMaxSize(),
-          update = { previewView ->
-            val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
-            cameraProviderFuture.addListener(
-              {
-                val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrNull()
-                  ?: return@addListener
-                if (boundCamera != null) return@addListener
+          }
 
-                val preview =
-                  Preview.Builder().build().also {
-                    it.setSurfaceProvider(previewView.surfaceProvider)
-                  }
-                val capture =
-                  ImageCapture.Builder()
-                    .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
-                    .build()
-                val analysis =
-                  ImageAnalysis.Builder()
-                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .build()
-                    .also { analyzerUseCase ->
-                      analyzerUseCase.setAnalyzer(analysisExecutor) { imageProxy ->
-                        try {
-                          val nowNs = System.nanoTime()
-                          if (nowNs - lastAnalysisNs >= 65_000_000L && !isCapturing) {
-                            lastAnalysisNs = nowNs
-                            val (quad, steady) =
-                              detector.analyze(imageProxy, System.currentTimeMillis())
-                            mainExecutor.execute {
-                              detectedQuad = quad
-                              steadyProgress = steady
-                            }
+        LaunchedEffect(previewView, lifecycleOwner) {
+          val cameraProviderFuture = ProcessCameraProvider.getInstance(context)
+          cameraProviderFuture.addListener(
+            {
+              val cameraProvider = runCatching { cameraProviderFuture.get() }.getOrNull()
+                ?: return@addListener
+
+              val preview =
+                Preview.Builder().build().also {
+                  it.setSurfaceProvider(previewView.surfaceProvider)
+                }
+              val capture =
+                ImageCapture.Builder()
+                  .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                  .build()
+              val analysis =
+                ImageAnalysis.Builder()
+                  .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                  .build()
+                  .also { analyzerUseCase ->
+                    analyzerUseCase.setAnalyzer(analysisExecutor) { imageProxy ->
+                      try {
+                        val nowNs = System.nanoTime()
+                        if (nowNs - lastAnalysisNs >= 65_000_000L && !isCapturing) {
+                          lastAnalysisNs = nowNs
+                          val (quad, steady) =
+                            detector.analyze(imageProxy, System.currentTimeMillis())
+                          mainExecutor.execute {
+                            detectedQuad = quad
+                            steadyProgress = steady
                           }
-                        } finally {
-                          imageProxy.close()
                         }
+                      } finally {
+                        imageProxy.close()
                       }
                     }
+                  }
 
-                runCatching {
-                  cameraProvider.unbindAll()
-                  val camera =
-                    cameraProvider.bindToLifecycle(
-                      lifecycleOwner,
-                      CameraSelector.DEFAULT_BACK_CAMERA,
-                      preview,
-                      capture,
-                      analysis,
-                    )
-                  boundCamera = camera
-                  imageCapture = capture
-                }
-              },
-              mainExecutor,
-            )
-          },
+              runCatching {
+                cameraProvider.unbindAll()
+                val camera =
+                  cameraProvider.bindToLifecycle(
+                    lifecycleOwner,
+                    CameraSelector.DEFAULT_BACK_CAMERA,
+                    preview,
+                    capture,
+                    analysis,
+                  )
+                boundCamera = camera
+                imageCapture = capture
+              }
+            },
+            mainExecutor,
+          )
+        }
+
+        AndroidView(
+          factory = { previewView },
+          modifier = Modifier.fillMaxSize(),
         )
 
         // Live card edge overlay
@@ -1094,13 +1115,14 @@ fun CardFourCornerCropDialog(
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
         Row(
+          modifier = Modifier.weight(1f),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
           Box(
             modifier =
               Modifier
-                .width(120.dp)
+                .width(116.dp)
                 .aspectRatio(5f / 3f)
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xFF1A1A20))
@@ -1117,20 +1139,27 @@ fun CardFourCornerCropDialog(
               )
             }
           }
-          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
             Text(
               text = "Card preview",
               fontSize = 13.sp,
               fontWeight = FontWeight.Medium,
               color = Color.White,
+              maxLines = 1,
             )
             Text(
-              text = "Drag handles to trim edges cleanly",
+              text = "Drag corners to trim edges",
               fontSize = 11.sp,
               color = Color(0xFF8E8E95),
+              maxLines = 2,
             )
           }
         }
+
+        Spacer(modifier = Modifier.width(8.dp))
 
         Row(
           modifier =
@@ -1166,6 +1195,8 @@ fun CardFourCornerCropDialog(
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             color = Color.White,
+            maxLines = 1,
+            softWrap = false,
           )
         }
       }

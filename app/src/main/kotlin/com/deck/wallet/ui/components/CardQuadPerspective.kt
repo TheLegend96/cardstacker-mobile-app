@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.net.Uri
@@ -59,39 +60,71 @@ fun decodeOrientedBitmap(
   uri: Uri,
   maxDim: Int = 2048,
 ): Bitmap? {
-  val exifOrientation =
+  // Single-pass platform ImageDecoder (API 28+): reads once, respects EXIF orientation, avoids
+  // double-opening restricted content provider streams.
+  val platformDecoded =
     runCatching {
-      context.contentResolver.openInputStream(uri)?.use { stream ->
-        ExifInterface(stream).getAttributeInt(
-          ExifInterface.TAG_ORIENTATION,
-          ExifInterface.ORIENTATION_NORMAL,
-        )
+      val source = ImageDecoder.createSource(context.contentResolver, uri)
+      ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+        decoder.isMutableRequired = false
+        val srcW = info.size.width
+        val srcH = info.size.height
+        val longest = max(srcW, srcH)
+        if (longest > maxDim && longest > 0) {
+          val scale = maxDim.toFloat() / longest.toFloat()
+          decoder.setTargetSize(
+            max(1, (srcW * scale).roundToInt()),
+            max(1, (srcH * scale).roundToInt()),
+          )
+        }
       }
-    }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
-
-  val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-  context.contentResolver.openInputStream(uri)?.use { stream ->
-    BitmapFactory.decodeStream(stream, null, bounds)
-  } ?: return null
-  if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-  var sampleSize = 1
-  val longest = max(bounds.outWidth, bounds.outHeight)
-  while (longest / sampleSize > maxDim * 2) {
-    sampleSize *= 2
+    }.getOrNull()
+  if (platformDecoded != null) {
+    return if (platformDecoded.config == Bitmap.Config.ARGB_8888) {
+      platformDecoded
+    } else {
+      val copy = platformDecoded.copy(Bitmap.Config.ARGB_8888, false)
+      platformDecoded.recycle()
+      copy
+    }
   }
 
-  val decodeOpts =
-    BitmapFactory.Options().apply {
-      inSampleSize = sampleSize
-      inPreferredConfig = Bitmap.Config.ARGB_8888
-    }
-  val raw =
-    context.contentResolver.openInputStream(uri)?.use { stream ->
-      BitmapFactory.decodeStream(stream, null, decodeOpts)
-    } ?: return null
+  return runCatching {
+    val exifOrientation =
+      runCatching {
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+          ExifInterface(stream).getAttributeInt(
+            ExifInterface.TAG_ORIENTATION,
+            ExifInterface.ORIENTATION_NORMAL,
+          )
+        }
+      }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
 
-  return applyExifAndScale(raw, exifOrientation, maxDim)
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { stream ->
+      BitmapFactory.decodeStream(stream, null, bounds)
+    } ?: return null
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+    var sampleSize = 1
+    val longest = max(bounds.outWidth, bounds.outHeight)
+    while (longest / sampleSize > maxDim * 2) {
+      sampleSize *= 2
+    }
+
+    val decodeOpts =
+      BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+      }
+    val raw =
+      context.contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, decodeOpts)
+      } ?: return null
+
+    applyExifAndScale(raw, exifOrientation, maxDim)
+  }.getOrNull()
 }
 
 /** Decodes an in-memory JPEG [ImageProxy] from CameraX `ImageCapture` with upright orientation. */
