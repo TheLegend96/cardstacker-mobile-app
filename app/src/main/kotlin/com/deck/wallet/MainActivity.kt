@@ -59,8 +59,11 @@ import com.deck.wallet.ui.components.CardBurnDisintegrationOverlay
 import com.deck.wallet.ui.screens.AddEditCardSheet
 import com.deck.wallet.ui.screens.BankAccountDetailsSheet
 import com.deck.wallet.ui.screens.DeckMainScreen
+import com.deck.wallet.ui.screens.PaywallPricingDisplay
 import com.deck.wallet.ui.screens.PipReadingOverlay
 import com.deck.wallet.ui.screens.SettingsSheet
+import com.deck.wallet.ui.screens.WalletDeckProPlan
+import com.deck.wallet.ui.screens.WalletDeckProSheet
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckSoundEffects
 import com.deck.wallet.ui.theme.DeckTheme
@@ -72,6 +75,7 @@ private sealed interface ActiveSheet {
   data object Add : ActiveSheet
   data class Edit(val card: CardItem) : ActiveSheet
   data object Settings : ActiveSheet
+  data object ProPaywall : ActiveSheet
 }
 
 private data class CardAddedTransition(
@@ -133,6 +137,7 @@ class MainActivity : FragmentActivity() {
           celebratingCard == null &&
           burningCard == null &&
           state.settings.autoPipOnDetails &&
+          (state.isProUnlocked || state.freePipFloatsRemaining > 0) &&
           activeCard != null &&
           (state.isFlipped || state.isNumberRevealed)
 
@@ -322,6 +327,10 @@ class MainActivity : FragmentActivity() {
               }
             },
             onFloatPip = { card ->
+              if (!viewModel.consumeFreePipFloat()) {
+                activeSheet = ActiveSheet.ProPaywall
+                return@DeckMainScreen
+              }
               viewModel.prepareForPip(card)
               if (card.hasFullNumber) {
                 copySensitive(
@@ -368,6 +377,8 @@ class MainActivity : FragmentActivity() {
             stackCollapsed = stackCollapsed,
             stackHidden = stackHidden,
             suppressEmptyOnboarding = burningCard != null,
+            freePipFloatsRemaining =
+              if (state.isProUnlocked) null else state.freePipFloatsRemaining,
           )
 
           when (val sheet = activeSheet) {
@@ -421,6 +432,44 @@ class MainActivity : FragmentActivity() {
                 onLoadSampleDeck = { viewModel.loadSampleDeck(starterOnly = true) },
                 onClearSampleCards = { burnSampleCardsTogether() },
                 onClearAllCards = viewModel::clearAllCards,
+                onDismiss = { activeSheet = null },
+                isProUnlocked = state.isProUnlocked,
+                proPlanType = state.proPlanType,
+                freePipFloatsRemaining = state.freePipFloatsRemaining,
+                onOpenProPaywall = { activeSheet = ActiveSheet.ProPaywall },
+                onResetProTrial = {
+                  viewModel.resetProDemoTrial()
+                  Toast.makeText(
+                    this@MainActivity,
+                    "5 free floats restored for testing",
+                    Toast.LENGTH_SHORT,
+                  ).show()
+                },
+              )
+            is ActiveSheet.ProPaywall ->
+              WalletDeckProSheet(
+                freeFloatsRemaining = state.freePipFloatsRemaining,
+                freeFloatsTotal = com.deck.wallet.ui.DeckUiState.FREE_PIP_FLOAT_ALLOWANCE,
+                initialPlan = state.proPlanType ?: WalletDeckProPlan.LIFETIME,
+                pricing = PaywallPricingDisplay.forRegion(state.settings.region),
+                onContinue = { plan ->
+                  viewModel.unlockProDemo(plan)
+                  activeSheet = null
+                  Toast.makeText(
+                    this@MainActivity,
+                    "WalletDeck Pro (${plan.name.lowercase()}) unlocked in demo mode",
+                    Toast.LENGTH_SHORT,
+                  ).show()
+                },
+                onRestorePurchase = {
+                  viewModel.unlockProDemo(WalletDeckProPlan.LIFETIME)
+                  activeSheet = null
+                  Toast.makeText(
+                    this@MainActivity,
+                    "Pro access restored in demo mode",
+                    Toast.LENGTH_SHORT,
+                  ).show()
+                },
                 onDismiss = { activeSheet = null },
               )
             null -> Unit

@@ -123,6 +123,7 @@ fun CardCatalogStage(
   onOpenBankAccount: (CardItem) -> Unit,
   onOpenSettings: () -> Unit,
   onFloatPip: (CardItem) -> Unit,
+  freePipFloatsRemaining: Int? = null,
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   bottomDockContent: @Composable BoxScope.() -> Unit,
   hiddenCardId: String? = null,
@@ -305,6 +306,7 @@ fun CardCatalogStage(
         onEdit = { onEdit(currentHero) },
         onOpenBankAccount = { onOpenBankAccount(currentHero) },
         onFloatPip = { onFloatPip(currentHero) },
+        freePipFloatsRemaining = freePipFloatsRemaining,
         onActiveCardBoundsChanged = onActiveCardBoundsChanged,
         modifier = Modifier.fillMaxSize().zIndex(1100f),
       )
@@ -473,6 +475,7 @@ private fun SpatialHeroCardOverlay(
   onEdit: () -> Unit,
   onOpenBankAccount: () -> Unit,
   onFloatPip: () -> Unit,
+  freePipFloatsRemaining: Int? = null,
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -621,34 +624,10 @@ private fun SpatialHeroCardOverlay(
             .alpha(chromeAlpha),
         contentAlignment = Alignment.Center,
       ) {
-        val colors = DeckPalette.colors
-        Row(
-          modifier =
-            Modifier
-              .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x28000000))
-              .clip(CircleShape)
-              .liquidGlassCapsule(darkGlass = colors.isDark)
-              .clickable {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                onFloatPip()
-              }
-              .padding(horizontal = 20.dp, vertical = 12.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Icon(
-            imageVector = DeckIcons.PipWindow,
-            contentDescription = "Float over apps",
-            tint = colors.textPrimary,
-            modifier = Modifier.size(17.dp),
-          )
-          Text(
-            text = "Float over apps",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.textPrimary,
-          )
-        }
+        FloatOverAppsActionPill(
+          freeFloatsRemaining = freePipFloatsRemaining,
+          onClick = onFloatPip,
+        )
       }
     }
   }

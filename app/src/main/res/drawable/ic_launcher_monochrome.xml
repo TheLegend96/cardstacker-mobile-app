@@ -10,9 +10,14 @@
     <!-- Middle peeking card strip -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M33.5,39.5 C33.5,37.3 35.3,35.5 37.5,35.5 L70.5,35.5 C72.7,35.5 74.5,37.3 74.5,39.5 L74.5,41.5 L33.5,41.5 Z" />
-    <!-- Front sculpted U-notch dual-pocket sleeve -->
+        android:pathData="M35,38 C35,35.8 36.8,34 39,34 L69,34 C71.2,34 73,35.8 73,38 L73,39.5 L35,39.5 Z" />
+    <!-- Main exposed card with subtle chip cutout -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M30,45.5 C30,44.4 30.9,43.5 32,43.5 L42.5,43.5 C44.8,43.5 46.2,49.5 54,49.5 C61.8,49.5 63.2,43.5 65.5,43.5 L76,43.5 C77.1,43.5 78,44.4 78,45.5 L78,69 C78,74 74,78 69,78 L39,78 C34,78 30,74 30,69 Z" />
+        android:fillType="evenOdd"
+        android:pathData="M33,44.5 C33,42.3 34.8,40.5 37,40.5 L71,40.5 C73.2,40.5 75,42.3 75,44.5 L75,47.5 L33,55 Z M38,44.5 L44,44.5 C44.8,44.5 45.5,45.2 45.5,46 L45.5,49 C45.5,49.8 44.8,50.5 44,50.5 L38,50.5 C37.2,50.5 36.5,49.8 36.5,49 L36.5,46 C36.5,45.2 37.2,44.5 38,44.5 Z" />
+    <!-- Diagonal terracotta-style front pocket silhouette -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30.5,58 L77.5,49.5 L77.5,71.5 C77.5,75.4 74.4,78.5 70.5,78.5 L37.5,78.5 C33.6,78.5 30.5,75.4 30.5,71.5 Z" />
 </vector>

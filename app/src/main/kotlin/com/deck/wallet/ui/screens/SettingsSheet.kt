@@ -125,6 +125,11 @@ fun SettingsSheet(
   onClearSampleCards: () -> Unit = {},
   onClearAllCards: () -> Unit,
   onDismiss: () -> Unit,
+  isProUnlocked: Boolean = false,
+  proPlanType: WalletDeckProPlan? = null,
+  freePipFloatsRemaining: Int = 5,
+  onOpenProPaywall: () -> Unit = {},
+  onResetProTrial: () -> Unit = {},
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val colors = DeckPalette.colors
@@ -159,6 +164,11 @@ fun SettingsSheet(
       onClearSampleCards = onClearSampleCards,
       onClearAllCards = onClearAllCards,
       onDismiss = onDismiss,
+      isProUnlocked = isProUnlocked,
+      proPlanType = proPlanType,
+      freePipFloatsRemaining = freePipFloatsRemaining,
+      onOpenProPaywall = onOpenProPaywall,
+      onResetProTrial = onResetProTrial,
     )
   }
 }
@@ -177,6 +187,11 @@ fun SettingsSheetContent(
   onClearAllCards: () -> Unit,
   onDismiss: () -> Unit,
   initialShowExportSheet: Boolean = false,
+  isProUnlocked: Boolean = false,
+  proPlanType: WalletDeckProPlan? = null,
+  freePipFloatsRemaining: Int = 5,
+  onOpenProPaywall: () -> Unit = {},
+  onResetProTrial: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val view = LocalView.current
@@ -369,6 +384,23 @@ fun SettingsSheetContent(
 
             // Clean layered navigation list with current state values & trailing chevrons
             SettingsCardContainer {
+              val proValue =
+                when {
+                  isProUnlocked && proPlanType == WalletDeckProPlan.YEARLY -> "Yearly active"
+                  isProUnlocked -> "Lifetime active"
+                  freePipFloatsRemaining == 0 -> "Upgrade"
+                  else -> "$freePipFloatsRemaining floats left"
+                }
+              SettingsDrillRow(
+                title = "WalletDeck Pro",
+                value = proValue,
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onOpenProPaywall()
+                },
+              )
+              HairlineDivider()
+
               val regionValue =
                 if (settings.region == WalletRegion.AUTO) {
                   "Auto · ${settings.region.resolveEffectiveRegion().shortCode}"
@@ -470,6 +502,29 @@ fun SettingsSheetContent(
                 )
               }
             }
+
+            if (isProUnlocked || freePipFloatsRemaining < 5) {
+              Box(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.chipSurface)
+                    .clickable {
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      onResetProTrial()
+                    },
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = "Reset 5-float demo trial",
+                  color = colors.textSecondary,
+                  fontSize = 13.sp,
+                  fontWeight = FontWeight.Medium,
+                )
+              }
+            }
           }
         }
 
@@ -540,6 +595,29 @@ fun SettingsSheetContent(
                     }
                   }
                 }
+              }
+            }
+
+            if (isProUnlocked || freePipFloatsRemaining < 5) {
+              Box(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.chipSurface)
+                    .clickable {
+                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                      onResetProTrial()
+                    },
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = "Reset 5-float demo trial",
+                  color = colors.textSecondary,
+                  fontSize = 13.sp,
+                  fontWeight = FontWeight.Medium,
+                )
               }
             }
           }

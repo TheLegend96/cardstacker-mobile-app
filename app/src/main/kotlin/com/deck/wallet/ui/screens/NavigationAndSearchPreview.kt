@@ -82,6 +82,7 @@ import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.model.DemoSampleDeck
 import com.deck.wallet.model.ThemePreference
 import com.deck.wallet.model.WalletRegion
+import com.deck.wallet.ui.components.CardBackFace
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.LiquidGlassPlusButton
 import com.deck.wallet.ui.components.WalletDeckTopHeader
@@ -3365,6 +3366,376 @@ fun GlobalUsUkWalletStackPreview() {
             )
           }
         }
+      }
+    }
+  }
+}
+
+@Preview(
+  name = "49. Launcher Icon — Light / Dark / Monochrome / Header Sizes",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 780,
+)
+@Composable
+fun AppIconLightAndDarkShowcasePreview() {
+  val lightGrad = Brush.linearGradient(listOf(Color(0xFFFEFEFE), Color(0xFFEDF0F5), Color(0xFFD9DFE7)))
+  val darkGrad =
+    Brush.radialGradient(
+      colors = listOf(Color(0xFF242936), Color(0xFF161922), Color(0xFF0D0E13)),
+    )
+
+  Column(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .background(Color(0xFF0E0F13))
+        .padding(20.dp),
+    verticalArrangement = Arrangement.spacedBy(18.dp),
+  ) {
+    Text(
+      text = "WalletDeck App Icon — Real Sizes",
+      fontSize = 18.sp,
+      fontWeight = FontWeight.SemiBold,
+      color = Color.White,
+    )
+
+    // Light vs Dark Play Store / Adaptive Showcase (120dp)
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+      Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .size(120.dp)
+              .shadow(10.dp, RoundedCornerShape(28.dp))
+              .clip(RoundedCornerShape(28.dp))
+              .background(lightGrad),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.ic_launcher_foreground_img),
+            contentDescription = "Light icon",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(134.dp),
+          )
+        }
+        Text("Light Squircle", fontSize = 12.sp, color = Color(0xFF9EA2AF))
+      }
+
+      Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .size(120.dp)
+              .shadow(10.dp, RoundedCornerShape(28.dp))
+              .clip(RoundedCornerShape(28.dp))
+              .background(darkGrad)
+              .border(1.dp, Color(0x18FFFFFF), RoundedCornerShape(28.dp)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.ic_launcher_foreground_img),
+            contentDescription = "Dark icon",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(134.dp),
+          )
+        }
+        Text("Dark Squircle", fontSize = 12.sp, color = Color(0xFF9EA2AF))
+      }
+    }
+
+    // Android Home Screen 48dp / 56dp Circle & Material You Monochrome
+    Column(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(18.dp))
+          .background(Color(0xFF17181E))
+          .padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Text(
+        text = "Android Launcher Masks (48dp – 56dp)",
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Medium,
+        color = Color(0xFF9EA2AF),
+      )
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceAround,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Box(
+            modifier = Modifier.size(52.dp).clip(CircleShape).background(lightGrad),
+            contentAlignment = Alignment.Center,
+          ) {
+            Image(
+              painter = painterResource(id = R.drawable.ic_launcher_foreground_img),
+              contentDescription = null,
+              modifier = Modifier.size(58.dp),
+            )
+          }
+          Text("Circle Light", fontSize = 11.sp, color = Color(0xFF9EA2AF))
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Box(
+            modifier = Modifier.size(52.dp).clip(CircleShape).background(darkGrad).border(0.8.dp, Color(0x1EFFFFFF), CircleShape),
+            contentAlignment = Alignment.Center,
+          ) {
+            Image(
+              painter = painterResource(id = R.drawable.ic_launcher_foreground_img),
+              contentDescription = null,
+              modifier = Modifier.size(58.dp),
+            )
+          }
+          Text("Circle Dark", fontSize = 11.sp, color = Color(0xFF9EA2AF))
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Box(
+            modifier = Modifier.size(52.dp).clip(CircleShape).background(Color(0xFF2B2E38)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Image(
+              painter = painterResource(id = R.drawable.ic_launcher_monochrome),
+              contentDescription = "Monochrome icon",
+              colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFFE0E5F2)),
+              modifier = Modifier.size(58.dp),
+            )
+          }
+          Text("Monochrome", fontSize = 11.sp, color = Color(0xFF9EA2AF))
+        }
+      }
+    }
+
+    // In-App 24dp Header Check (Dark vs Light)
+    DeckTheme(preference = ThemePreference.DARK) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(DeckPalette.colors.background),
+      ) {
+        WalletDeckTopHeader(onAddCard = {}, onOpenSettings = {})
+      }
+    }
+    DeckTheme(preference = ThemePreference.LIGHT) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(DeckPalette.colors.background),
+      ) {
+        WalletDeckTopHeader(onAddCard = {}, onOpenSettings = {})
+      }
+    }
+  }
+}
+
+@Preview(
+  name = "50. Paywall Hero — Dark (Float Checkout Story)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun WalletDeckProSheetDarkPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    WalletDeckProPaywallContent(
+      freeFloatsRemaining = 0,
+      freeFloatsTotal = 5,
+      selectedPlan = WalletDeckProPlan.LIFETIME,
+      pricing =
+        PaywallPricingDisplay(
+          lifetimeFormatted = "$7.99",
+          yearlyFormatted = "$3.99",
+          yearlyThreeYearComparison = "$11.97 over 3 yrs",
+          currencyHint = "Local currency set by Google Play",
+        ),
+      initialStoryPage = 0,
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(DeckPalette.colors.background)
+          .padding(top = 8.dp),
+    )
+  }
+}
+
+@Preview(
+  name = "51. Paywall Hero — Light (Unlimited Deck + INR)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun WalletDeckProSheetLightPreview() {
+  DeckTheme(
+    preference = ThemePreference.LIGHT,
+  ) {
+    WalletDeckProPaywallContent(
+      freeFloatsRemaining = 3,
+      freeFloatsTotal = 5,
+      selectedPlan = WalletDeckProPlan.LIFETIME,
+      pricing =
+        PaywallPricingDisplay(
+          lifetimeFormatted = "₹399",
+          yearlyFormatted = "₹199",
+          yearlyThreeYearComparison = "₹597 over 3 yrs",
+          currencyHint = "Price localized by Google Play",
+        ),
+      initialStoryPage = 1,
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(DeckPalette.colors.background)
+          .padding(top = 8.dp),
+    )
+  }
+}
+
+@Preview(
+  name = "52. Paywall Hero — Dark (Offline Vault Story)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun WalletDeckProVaultStagePreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    WalletDeckProPaywallContent(
+      freeFloatsRemaining = 5,
+      freeFloatsTotal = 5,
+      selectedPlan = WalletDeckProPlan.LIFETIME,
+      pricing =
+        PaywallPricingDisplay(
+          lifetimeFormatted = "$7.99",
+          yearlyFormatted = "$3.99",
+          yearlyThreeYearComparison = "$11.97 over 3 yrs",
+          currencyHint = "Local currency set by Google Play",
+        ),
+      initialStoryPage = 2,
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(DeckPalette.colors.background)
+          .padding(top = 8.dp),
+    )
+  }
+}
+
+@Preview(
+  name = "53. Float over apps — 5-Float Counter States",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 820,
+)
+@Composable
+fun FloatCounterDockPreview() {
+  val sampleCard = DemoSampleDeck.cards(WalletRegion.US).first()
+  Column(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .background(Color(0xFF0E0F13))
+        .padding(horizontal = 20.dp, vertical = 24.dp),
+    verticalArrangement = Arrangement.spacedBy(20.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    DeckTheme(preference = ThemePreference.DARK, darkTone = DarkSurfaceTone.NEAR_DARK) {
+      Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Text(
+          text = "In-context flipped card · 3 free floats remaining",
+          fontSize = 12.sp,
+          color = DeckPalette.colors.textMuted,
+        )
+        CardBackFace(
+          card = sampleCard,
+          numberRevealed = true,
+          copiedField = null,
+          onToggleReveal = {},
+          onCopyNumber = {},
+          onEdit = {},
+          onFlipFront = {},
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .aspectRatio(1.586f),
+        )
+        FloatOverAppsActionPill(
+          freeFloatsRemaining = 3,
+          onClick = {},
+        )
+      }
+    }
+
+    // Counter state progression (Dark & Light)
+    DeckTheme(preference = ThemePreference.DARK, darkTone = DarkSurfaceTone.NEAR_DARK) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(DeckPalette.colors.surface)
+            .border(0.8.dp, DeckPalette.colors.hairline, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Text(
+          text = "Dark · Counter states (5 -> 1 -> 0)",
+          fontSize = 12.sp,
+          color = DeckPalette.colors.textSecondary,
+        )
+        FloatOverAppsActionPill(freeFloatsRemaining = 5, onClick = {})
+        FloatOverAppsActionPill(freeFloatsRemaining = 1, onClick = {})
+        FloatOverAppsActionPill(freeFloatsRemaining = 0, onClick = {})
+      }
+    }
+
+    DeckTheme(preference = ThemePreference.LIGHT) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(DeckPalette.colors.background)
+            .padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Text(
+          text = "Light · Ready & exhausted states",
+          fontSize = 12.sp,
+          color = DeckPalette.colors.textSecondary,
+        )
+        FloatOverAppsActionPill(freeFloatsRemaining = 5, onClick = {})
+        FloatOverAppsActionPill(freeFloatsRemaining = 0, onClick = {})
       }
     }
   }

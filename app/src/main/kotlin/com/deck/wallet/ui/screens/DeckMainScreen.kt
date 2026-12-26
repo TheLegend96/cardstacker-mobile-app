@@ -208,6 +208,7 @@ fun DeckMainScreen(
   stackCollapsed: Boolean = false,
   stackHidden: Boolean = false,
   suppressEmptyOnboarding: Boolean = false,
+  freePipFloatsRemaining: Int? = null,
   initialSearchOpen: Boolean = false,
   initialSearchNetwork: CardNetwork? = null,
   initialWalkthroughStep: Int = 0,
@@ -436,6 +437,7 @@ fun DeckMainScreen(
             onOpenBankAccount = { onOpenBankAccount(stageActiveCard) },
             onOpenSettings = onOpenSettings,
             onFloatPip = { onFloatPip(stageActiveCard) },
+            freePipFloatsRemaining = freePipFloatsRemaining,
             bottomDockContent = sharedBottomDock,
             hiddenCardId = hiddenCardId,
             stackCollapsed = stackCollapsed,
@@ -471,6 +473,7 @@ fun DeckMainScreen(
             onOpenBankAccount = { card -> onOpenBankAccount(card) },
             onOpenSettings = onOpenSettings,
             onFloatPip = { card -> onFloatPip(card) },
+            freePipFloatsRemaining = freePipFloatsRemaining,
             bottomDockContent = sharedBottomDock,
             onActiveCardBoundsChanged = onActiveCardBoundsChanged,
             hiddenCardId = hiddenCardId,
@@ -554,6 +557,7 @@ private fun CardStackStage(
   onOpenBankAccount: () -> Unit = {},
   onOpenSettings: () -> Unit,
   onFloatPip: () -> Unit,
+  freePipFloatsRemaining: Int? = null,
   bottomDockContent: @Composable BoxScope.() -> Unit,
   hiddenCardId: String? = null,
   stackCollapsed: Boolean = false,
@@ -1364,34 +1368,10 @@ private fun CardStackStage(
             fadeOut(tween(140)) +
               scaleOut(targetScale = 0.86f),
         ) {
-          val pipColors = DeckPalette.colors
-          Row(
-            modifier =
-              Modifier
-                .shadow(6.dp, CircleShape, ambientColor = Color(0x18101624), spotColor = Color(0x220D1522))
-                .clip(CircleShape)
-                .liquidGlassCapsule(darkGlass = pipColors.isDark)
-                .clickable {
-                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                  onFloatPip()
-                }
-                .padding(horizontal = 18.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            Icon(
-              imageVector = DeckIcons.PipWindow,
-              contentDescription = "Minimize card to float over other apps",
-              tint = pipColors.textPrimary,
-              modifier = Modifier.size(17.dp),
-            )
-            Text(
-              text = "Float over apps",
-              fontSize = 13.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = pipColors.textPrimary,
-            )
-          }
+          FloatOverAppsActionPill(
+            freeFloatsRemaining = freePipFloatsRemaining,
+            onClick = onFloatPip,
+          )
         }
       }
 

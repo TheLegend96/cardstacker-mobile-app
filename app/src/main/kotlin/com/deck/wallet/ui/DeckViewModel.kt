@@ -14,6 +14,7 @@ import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.model.DemoSampleDeck
 import com.deck.wallet.shortcuts.DeckShortcutsHelper
+import com.deck.wallet.ui.screens.WalletDeckProPlan
 import com.deck.wallet.widget.DeckPipWidgetProvider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -36,7 +37,13 @@ data class DeckUiState(
   val lockError: String? = null,
   val isLoaded: Boolean = false,
   val sampleGuideDismissed: Boolean = false,
+  val freePipFloatsRemaining: Int = FREE_PIP_FLOAT_ALLOWANCE,
+  val isProUnlocked: Boolean = false,
+  val proPlanType: WalletDeckProPlan? = null,
 ) {
+  companion object {
+    const val FREE_PIP_FLOAT_ALLOWANCE = 5
+  }
   val sampleCardsCount: Int
     get() = cards.count { DemoSampleDeck.isSampleCard(it) }
 
@@ -112,12 +119,21 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
           initialSettings
         }
       _uiState.update { state ->
+        val savedPlan =
+          demoPrefs.getString("pro_plan", null)?.let { name ->
+            runCatching { WalletDeckProPlan.valueOf(name) }.getOrNull()
+          }
         state.copy(
           cards = savedCards,
           settings = upgradedSettings,
           activeCardId = savedCards.firstOrNull()?.id,
           isLoaded = true,
           sampleGuideDismissed = demoPrefs.getBoolean("sample_guide_dismissed", false),
+          freePipFloatsRemaining =
+            demoPrefs.getInt("free_pip_floats_remaining", DeckUiState.FREE_PIP_FLOAT_ALLOWANCE)
+              .coerceIn(0, DeckUiState.FREE_PIP_FLOAT_ALLOWANCE),
+          isProUnlocked = demoPrefs.getBoolean("pro_unlocked", false),
+          proPlanType = savedPlan,
         )
       }
       syncSystemIntegrations(savedCards)
@@ -421,6 +437,41 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
   fun dismissSampleGuide() {
     demoPrefs.edit().putBoolean("sample_guide_dismissed", true).apply()
     _uiState.update { it.copy(sampleGuideDismissed = true) }
+  }
+
+  /** Returns true if Picture-in-Picture launch is allowed; decrements free trial floats cleanly. */
+  fun consumeFreePipFloat(): Boolean {
+    val current = _uiState.value
+    if (current.isProUnlocked) return true
+    val remaining = current.freePipFloatsRemaining
+    if (remaining <= 0) return false
+    val updated = (remaining - 1).coerceAtLeast(0)
+    demoPrefs.edit().putInt("free_pip_floats_remaining", updated).apply()
+    _uiState.update { it.copy(freePipFloatsRemaining = updated) }
+    return true
+  }
+
+  fun unlockProDemo(plan: WalletDeckProPlan) {
+    demoPrefs.edit()
+      .putBoolean("pro_unlocked", true)
+      .putString("pro_plan", plan.name)
+      .apply()
+    _uiState.update { it.copy(isProUnlocked = true, proPlanType = plan) }
+  }
+
+  fun resetProDemoTrial() {
+    demoPrefs.edit()
+      .putBoolean("pro_unlocked", false)
+      .remove("pro_plan")
+      .putInt("free_pip_floats_remaining", DeckUiState.FREE_PIP_FLOAT_ALLOWANCE)
+      .apply()
+    _uiState.update {
+      it.copy(
+        isProUnlocked = false,
+        proPlanType = null,
+        freePipFloatsRemaining = DeckUiState.FREE_PIP_FLOAT_ALLOWANCE,
+      )
+    }
   }
 
   fun importCards(imported: List<CardItem>) {
