@@ -1,6 +1,19 @@
 package com.deck.wallet.model
 
 object DemoSampleDeck {
+  const val SAMPLE_ID_PREFIX = "preview-"
+
+  fun isSampleCard(card: CardItem): Boolean = card.id.startsWith(SAMPLE_ID_PREFIX)
+
+  fun starterWalkthroughCards(): List<CardItem> {
+    val all = cards()
+    return listOfNotNull(
+      all.firstOrNull { it.id == "preview-infinia" },
+      all.firstOrNull { it.id == "preview-swiggy" },
+      all.firstOrNull { it.id == "preview-idfc" },
+    )
+  }
+
   fun cards(): List<CardItem> =
     listOf(
       CardItem(

@@ -63,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deck.wallet.ui.theme.DeckPalette
 import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
@@ -82,8 +83,9 @@ val CARD_CARRIER_CHOICES =
 fun CarrierSelectorRow(
   selected: CardNetwork,
   onSelect: (CardNetwork) -> Unit,
-  unselectedBg: Color = Color(0xFFF1F1F4),
+  unselectedBg: Color = DeckPalette.colors.chipSurface,
 ) {
+  val colors = DeckPalette.colors
   Row(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -96,13 +98,13 @@ fun CarrierSelectorRow(
             .weight(1f)
             .height(36.dp)
             .clip(CircleShape)
-            .background(if (active) Color(0xFF101012) else unselectedBg)
+            .background(if (active) colors.primaryAction else unselectedBg)
             .clickable { onSelect(net) },
         contentAlignment = Alignment.Center,
       ) {
         Text(
           text = net.label,
-          color = if (active) Color.White else Color(0xFF5A5A60),
+          color = if (active) colors.onPrimaryAction else colors.textSecondary,
           fontSize = 12.sp,
           fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
           maxLines = 1,
@@ -128,6 +130,7 @@ fun CleanRowInput(
   onFocusChange: (Boolean) -> Unit = {},
 ) {
   val hasError = !errorMessage.isNullOrBlank()
+  val colors = DeckPalette.colors
   Column(
     modifier = modifier.fillMaxWidth().padding(vertical = 11.dp),
     verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -138,7 +141,7 @@ fun CleanRowInput(
     ) {
       Text(
         text = label,
-        color = if (hasError) Color(0xFFDC2626) else Color(0xFF69696E),
+        color = if (hasError) colors.negative else colors.textSecondary,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
       )
@@ -171,7 +174,7 @@ fun CleanRowInput(
       onValueChange = onValueChange,
       singleLine = true,
       textStyle = textStyle,
-      cursorBrush = SolidColor(if (hasError) Color(0xFFDC2626) else Color(0xFF101012)),
+      cursorBrush = SolidColor(if (hasError) colors.negative else colors.textPrimary),
       keyboardOptions = keyboardOptions,
       keyboardActions = keyboardActions,
       visualTransformation = visualTransformation,
@@ -185,7 +188,7 @@ fun CleanRowInput(
           if (value.isEmpty()) {
             Text(
               text = placeholder,
-              style = textStyle.copy(color = Color(0xFF919198), fontWeight = FontWeight.Normal),
+              style = textStyle.copy(color = colors.textMuted, fontWeight = FontWeight.Normal),
             )
           }
           innerTextField()
@@ -196,7 +199,7 @@ fun CleanRowInput(
     if (hasError) {
       Text(
         text = errorMessage.orEmpty(),
-        color = Color(0xFFDC2626),
+        color = colors.negative,
         fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
       )
@@ -245,6 +248,7 @@ fun BestForPickerRow(
   var showSheet by remember { mutableStateOf(false) }
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
+  val colors = DeckPalette.colors
 
   fun hideKeyboard() {
     focusManager.clearFocus(force = true)
@@ -270,13 +274,13 @@ fun BestForPickerRow(
     ) {
       Text(
         text = "Best for (optional)",
-        color = Color(0xFF69696E),
+        color = colors.textSecondary,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
       )
       Text(
         text = value.ifBlank { "Choose a category" },
-        color = if (value.isBlank()) Color(0xFF919198) else Color(0xFF101012),
+        color = if (value.isBlank()) colors.textMuted else colors.textPrimary,
         fontSize = 15.sp,
         fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.Medium,
       )
@@ -287,13 +291,13 @@ fun BestForPickerRow(
           .padding(start = 8.dp)
           .size(30.dp)
           .clip(CircleShape)
-          .background(Color(0xFFF0F0F4)),
+          .background(colors.chipSurface),
       contentAlignment = Alignment.Center,
     ) {
       Icon(
         imageVector = DeckIcons.ChevronDown,
         contentDescription = "Choose category",
-        tint = Color(0xFF171718),
+        tint = colors.textPrimary,
         modifier = Modifier.size(16.dp),
       )
     }
@@ -312,7 +316,8 @@ fun BestForPickerRow(
         showSheet = false
       },
       sheetState = sheetState,
-      containerColor = Color(0xFFF6F6F8),
+      containerColor = colors.surface,
+      contentColor = colors.textPrimary,
       shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
       Column(
@@ -331,7 +336,7 @@ fun BestForPickerRow(
         ) {
           Text(
             text = "Best for",
-            color = Color(0xFF111216),
+            color = colors.textPrimary,
             fontSize = 19.sp,
             fontWeight = FontWeight.SemiBold,
           )
@@ -343,7 +348,7 @@ fun BestForPickerRow(
                 showSheet = false
               },
             ) {
-              Text("Clear", color = Color(0xFF646873), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+              Text("Clear", color = colors.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
           }
         }
@@ -359,8 +364,8 @@ fun BestForPickerRow(
               modifier =
                 Modifier
                   .clip(CircleShape)
-                  .background(if (selected) Color(0xFF111216) else Color.White)
-                  .border(1.dp, if (selected) Color(0xFF111216) else Color(0x14000000), CircleShape)
+                  .background(if (selected) colors.primaryAction else colors.raised)
+                  .border(1.dp, if (selected) colors.primaryAction else colors.borderSubtle, CircleShape)
                   .clickable {
                     hideKeyboard()
                     onValueChange(category)
@@ -370,7 +375,7 @@ fun BestForPickerRow(
             ) {
               Text(
                 text = category,
-                color = if (selected) Color.White else Color(0xFF171718),
+                color = if (selected) colors.onPrimaryAction else colors.textPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
               )
@@ -384,8 +389,8 @@ fun BestForPickerRow(
               Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color.White)
-                .border(1.dp, Color(0x12000000), RoundedCornerShape(14.dp))
+                .background(colors.raised)
+                .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
                 .clickable { showCustomInput = true }
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -393,13 +398,13 @@ fun BestForPickerRow(
           ) {
             Text(
               text = "Write a custom note…",
-              color = Color(0xFF646873),
+              color = colors.textSecondary,
               fontSize = 14.sp,
               fontWeight = FontWeight.Medium,
             )
             Text(
               text = "+",
-              color = Color(0xFF111216),
+              color = colors.textPrimary,
               fontSize = 16.sp,
               fontWeight = FontWeight.Medium,
             )
@@ -410,8 +415,8 @@ fun BestForPickerRow(
               Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color.White)
-                .border(1.dp, Color(0x1A000000), RoundedCornerShape(14.dp))
+                .background(colors.raised)
+                .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
                 .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -420,12 +425,12 @@ fun BestForPickerRow(
               value = customDraft,
               onValueChange = { customDraft = it.take(36) },
               singleLine = true,
-              textStyle = TextStyle(color = Color(0xFF101012), fontSize = 15.sp, fontWeight = FontWeight.Medium),
-              cursorBrush = SolidColor(Color(0xFF101012)),
+              textStyle = TextStyle(color = colors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium),
+              cursorBrush = SolidColor(colors.textPrimary),
               modifier = Modifier.weight(1f),
               decorationBox = { inner ->
                 if (customDraft.isEmpty()) {
-                  Text("e.g. Airport lounge, Forex", color = Color(0xFF919198), fontSize = 15.sp)
+                  Text("e.g. Airport lounge, Forex", color = colors.textMuted, fontSize = 15.sp)
                 }
                 inner()
               },
@@ -434,7 +439,7 @@ fun BestForPickerRow(
               modifier =
                 Modifier
                   .clip(CircleShape)
-                  .background(Color(0xFF111216))
+                  .background(colors.primaryAction)
                   .clickable {
                     hideKeyboard()
                     onValueChange(customDraft.trim())
@@ -442,7 +447,7 @@ fun BestForPickerRow(
                   }
                   .padding(horizontal = 14.dp, vertical = 8.dp),
             ) {
-              Text("Save", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+              Text("Save", color = colors.onPrimaryAction, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
           }
         }
@@ -458,7 +463,7 @@ fun SheetDivider() {
       Modifier
         .fillMaxWidth()
         .height(1.dp)
-        .background(Color(0xFFE3E3E6)),
+        .background(DeckPalette.colors.hairline),
   )
 }
 
@@ -475,8 +480,8 @@ fun CardStyleCustomizer(
   onSelectFinish: (String) -> Unit,
   onSelectPattern: (String) -> Unit,
   initialTab: CardStyleTab = CardStyleTab.COLOR,
-  tabContainerColor: Color = Color(0xFFF1F1F4),
-  patternChipIdleColor: Color = Color(0xFFF3F3F6),
+  tabContainerColor: Color = DeckPalette.colors.chipSurface,
+  patternChipIdleColor: Color = DeckPalette.colors.raised,
   customFrontImageId: String? = null,
   onAddCustomPhotoClick: (() -> Unit)? = null,
   backFinishId: String? = null,
@@ -486,6 +491,7 @@ fun CardStyleCustomizer(
   onSelectCustomBackColor: ((Long?) -> Unit)? = null,
   onTabChanged: ((CardStyleTab) -> Unit)? = null,
 ) {
+  val colors = DeckPalette.colors
   var activeTab by remember { mutableStateOf(initialTab) }
   val availableTabs =
     remember(onSelectBackFinish) {
@@ -514,7 +520,7 @@ fun CardStyleCustomizer(
               .height(28.dp)
               .clip(CircleShape)
               .then(
-                if (selected) Modifier.shadow(1.dp, CircleShape).background(Color.White)
+                if (selected) Modifier.shadow(1.dp, CircleShape).background(colors.surface)
                 else Modifier,
               )
               .clickable(
@@ -529,7 +535,7 @@ fun CardStyleCustomizer(
         ) {
           Text(
             text = tab.label,
-            color = if (selected) Color(0xFF101012) else Color(0xFF69696E),
+            color = if (selected) colors.textPrimary else colors.textSecondary,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
           )
@@ -548,7 +554,7 @@ fun CardStyleCustomizer(
       Text(
         text = helperHint,
         fontSize = 11.sp,
-        color = Color(0xFF71717A),
+        color = colors.textMuted,
       )
     }
 
@@ -594,8 +600,9 @@ fun PatternSwatchRail(
   finish: CardFinish,
   selectedPatternId: String,
   onSelectPattern: (String) -> Unit,
-  chipIdleColor: Color = Color(0xFFF3F3F6),
+  chipIdleColor: Color = DeckPalette.colors.raised,
 ) {
+  val colors = DeckPalette.colors
   Row(
     modifier =
       Modifier
@@ -612,10 +619,10 @@ fun PatternSwatchRail(
           Modifier
             .height(32.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) Color.White else chipIdleColor)
+            .background(if (selected) colors.surface else chipIdleColor)
             .border(
               width = if (selected) 1.5.dp else 0.75.dp,
-              color = if (selected) Color(0xFF101012) else Color(0x14000000),
+              color = if (selected) colors.textPrimary else colors.borderSubtle,
               shape = RoundedCornerShape(10.dp),
             )
             .clickable { onSelectPattern(pattern.id) }
@@ -626,7 +633,7 @@ fun PatternSwatchRail(
         CardPatternThumbnail(finish = finish, pattern = pattern)
         Text(
           text = pattern.label,
-          color = Color(0xFF101012),
+          color = colors.textPrimary,
           fontSize = 12.sp,
           fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
         )
@@ -642,12 +649,13 @@ fun CardKindAndNetworkRow(
   activeNetwork: CardNetwork,
   onSelectKind: (CardKind) -> Unit,
   onSelectNetwork: (CardNetwork) -> Unit,
-  surfaceBg: Color = Color(0xFFF1F1F4),
+  surfaceBg: Color = DeckPalette.colors.chipSurface,
   trailingAction: (@Composable () -> Unit)? = null,
 ) {
   val haptics = LocalHapticFeedback.current
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
+  val colors = DeckPalette.colors
   var showCarrierPicker by remember { mutableStateOf(false) }
 
   Row(
@@ -670,7 +678,7 @@ fun CardKindAndNetworkRow(
               .height(34.dp)
               .clip(CircleShape)
               .then(
-                if (selected) Modifier.shadow(1.dp, CircleShape).background(Color.White)
+                if (selected) Modifier.shadow(1.dp, CircleShape).background(colors.surface)
                 else Modifier,
               )
               .clickable {
@@ -682,7 +690,7 @@ fun CardKindAndNetworkRow(
         ) {
           Text(
             text = option.label,
-            color = if (selected) Color(0xFF101012) else Color(0xFF69696E),
+            color = if (selected) colors.textPrimary else colors.textSecondary,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
           )
@@ -711,14 +719,14 @@ fun CardKindAndNetworkRow(
       ) {
         Text(
           text = activeNetwork.label,
-          color = Color(0xFF101012),
+          color = colors.textPrimary,
           fontSize = 12.sp,
           fontWeight = FontWeight.Medium,
         )
         Icon(
           imageVector = DeckIcons.ChevronDown,
           contentDescription = "Choose card network",
-          tint = Color(0xFF545458),
+          tint = colors.textSecondary,
           modifier = Modifier.size(13.dp),
         )
       }
@@ -730,8 +738,8 @@ fun CardKindAndNetworkRow(
   if (showCarrierPicker) {
     ModalBottomSheet(
       onDismissRequest = { showCarrierPicker = false },
-      containerColor = Color.White,
-      contentColor = Color(0xFF101012),
+      containerColor = colors.surface,
+      contentColor = colors.textPrimary,
       shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
       Column(
@@ -747,7 +755,7 @@ fun CardKindAndNetworkRow(
           text = "Card network",
           fontSize = 18.sp,
           fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF101012),
+          color = colors.textPrimary,
           modifier = Modifier.padding(bottom = 6.dp),
         )
         CARD_CARRIER_CHOICES.forEach { net ->
@@ -757,7 +765,7 @@ fun CardKindAndNetworkRow(
               Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (isSelected) Color(0xFF101012) else Color(0xFFF5F5F7))
+                .background(if (isSelected) colors.primaryAction else colors.raised)
                 .clickable {
                   onSelectNetwork(net)
                   showCarrierPicker = false
@@ -769,7 +777,7 @@ fun CardKindAndNetworkRow(
           ) {
             Text(
               text = net.label,
-              color = if (isSelected) Color.White else Color(0xFF101012),
+              color = if (isSelected) colors.onPrimaryAction else colors.textPrimary,
               fontSize = 15.sp,
               fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
             )
@@ -777,7 +785,7 @@ fun CardKindAndNetworkRow(
               Icon(
                 imageVector = DeckIcons.Check,
                 contentDescription = null,
-                tint = Color.White,
+                tint = colors.onPrimaryAction,
                 modifier = Modifier.size(16.dp),
               )
             }
@@ -795,6 +803,7 @@ fun FinishSwatchRail(
   customFrontImageId: String? = null,
   onAddCustomPhotoClick: (() -> Unit)? = null,
 ) {
+  val colors = DeckPalette.colors
   Row(
     modifier =
       Modifier
@@ -814,7 +823,7 @@ fun FinishSwatchRail(
             .size(30.dp)
             .clip(CircleShape)
             .then(
-              if (hasCustomPhoto) Modifier.border(2.dp, Color(0xFF101012), CircleShape)
+              if (hasCustomPhoto) Modifier.border(2.dp, colors.textPrimary, CircleShape)
               else Modifier,
             )
             .clickable(
@@ -833,7 +842,7 @@ fun FinishSwatchRail(
               Modifier
                 .size(24.dp)
                 .clip(CircleShape)
-                .border(1.dp, Color.Black.copy(alpha = 0.14f), CircleShape),
+                .border(1.dp, colors.borderSubtle, CircleShape),
           )
         } else {
           Box(
@@ -841,14 +850,14 @@ fun FinishSwatchRail(
               Modifier
                 .size(24.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFEAEAEE))
-                .border(1.dp, Color.Black.copy(alpha = 0.16f), CircleShape),
+                .background(colors.chipSurface)
+                .border(1.dp, colors.borderSubtle, CircleShape),
             contentAlignment = Alignment.Center,
           ) {
             Icon(
               imageVector = DeckIcons.Plus,
               contentDescription = "Add custom card photo",
-              tint = Color(0xFF101012),
+              tint = colors.textPrimary,
               modifier = Modifier.size(13.dp),
             )
           }
@@ -864,7 +873,7 @@ fun FinishSwatchRail(
             .size(30.dp)
             .clip(CircleShape)
             .then(
-              if (selected) Modifier.border(2.dp, Color(0xFF101012), CircleShape)
+              if (selected) Modifier.border(2.dp, colors.textPrimary, CircleShape)
               else Modifier,
             )
             .clickable(
@@ -890,6 +899,7 @@ fun BackColorSwatchRail(
   onSelectCustomBackColor: (Long?) -> Unit,
 ) {
   var showCustomBackDialog by remember { mutableStateOf(false) }
+  val colors = DeckPalette.colors
 
   Row(
     modifier =
@@ -908,7 +918,7 @@ fun BackColorSwatchRail(
           .size(30.dp)
           .clip(CircleShape)
           .then(
-            if (hasCustomManualColor) Modifier.border(2.dp, Color(0xFF101012), CircleShape)
+            if (hasCustomManualColor) Modifier.border(2.dp, colors.textPrimary, CircleShape)
             else Modifier,
           )
           .clickable(
@@ -939,7 +949,7 @@ fun BackColorSwatchRail(
             .size(24.dp)
             .clip(CircleShape)
             .background(fillBrush)
-            .border(1.dp, Color.Black.copy(alpha = 0.16f), CircleShape),
+            .border(1.dp, colors.borderSubtle, CircleShape),
         contentAlignment = Alignment.Center,
       ) {
         if (!hasCustomManualColor) {
@@ -948,7 +958,7 @@ fun BackColorSwatchRail(
               Modifier
                 .size(10.dp)
                 .clip(CircleShape)
-                .background(Color.White),
+                .background(colors.surface),
           )
         }
       }
@@ -963,7 +973,7 @@ fun BackColorSwatchRail(
             .size(30.dp)
             .clip(CircleShape)
             .then(
-              if (selected) Modifier.border(2.dp, Color(0xFF101012), CircleShape)
+              if (selected) Modifier.border(2.dp, colors.textPrimary, CircleShape)
               else Modifier,
             )
             .clickable { onSelectCustomBackColor(matchedPhotoColorArgb) }
@@ -976,7 +986,7 @@ fun BackColorSwatchRail(
               .size(24.dp)
               .clip(CircleShape)
               .background(Color(matchedPhotoColorArgb))
-              .border(1.dp, Color.Black.copy(alpha = 0.16f), CircleShape),
+              .border(1.dp, colors.borderSubtle, CircleShape),
         )
       }
     }
@@ -991,7 +1001,7 @@ fun BackColorSwatchRail(
             .size(30.dp)
             .clip(CircleShape)
             .then(
-              if (selected) Modifier.border(2.dp, Color(0xFF101012), CircleShape)
+              if (selected) Modifier.border(2.dp, colors.textPrimary, CircleShape)
               else Modifier,
             )
             .clickable {
@@ -1043,13 +1053,14 @@ private fun CustomBackColorPickerDialog(
     }
   val currentColorArgb = 0xFF000000L or (currentColorInt.toLong() and 0x00FFFFFFL)
 
+  val colors = DeckPalette.colors
   androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
     Column(
       modifier =
         Modifier
           .fillMaxWidth()
           .clip(RoundedCornerShape(22.dp))
-          .background(Color.White)
+          .background(colors.surface)
           .padding(20.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -1062,7 +1073,7 @@ private fun CustomBackColorPickerDialog(
           text = "Back color",
           fontSize = 17.sp,
           fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF101012),
+          color = colors.textPrimary,
         )
         Box(
           modifier =
@@ -1070,42 +1081,42 @@ private fun CustomBackColorPickerDialog(
               .size(28.dp)
               .clip(CircleShape)
               .background(Color(currentColorArgb))
-              .border(1.dp, Color.Black.copy(alpha = 0.14f), CircleShape),
+              .border(1.dp, colors.borderSubtle, CircleShape),
         )
       }
 
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(text = "Hue", fontSize = 12.sp, color = Color(0xFF69696E))
+        Text(text = "Hue", fontSize = 12.sp, color = colors.textSecondary)
         androidx.compose.material3.Slider(
           value = hue,
           onValueChange = { hue = it },
           valueRange = 0f..360f,
           colors =
             androidx.compose.material3.SliderDefaults.colors(
-              thumbColor = Color(0xFF101012),
-              activeTrackColor = Color(0xFF101012),
+              thumbColor = colors.primaryAction,
+              activeTrackColor = colors.primaryAction,
             ),
         )
-        Text(text = "Richness", fontSize = 12.sp, color = Color(0xFF69696E))
+        Text(text = "Richness", fontSize = 12.sp, color = colors.textSecondary)
         androidx.compose.material3.Slider(
           value = sat,
           onValueChange = { sat = it },
           valueRange = 0f..1f,
           colors =
             androidx.compose.material3.SliderDefaults.colors(
-              thumbColor = Color(0xFF101012),
-              activeTrackColor = Color(0xFF101012),
+              thumbColor = colors.primaryAction,
+              activeTrackColor = colors.primaryAction,
             ),
         )
-        Text(text = "Brightness", fontSize = 12.sp, color = Color(0xFF69696E))
+        Text(text = "Brightness", fontSize = 12.sp, color = colors.textSecondary)
         androidx.compose.material3.Slider(
           value = value,
           onValueChange = { value = it },
           valueRange = 0.06f..0.96f,
           colors =
             androidx.compose.material3.SliderDefaults.colors(
-              thumbColor = Color(0xFF101012),
-              activeTrackColor = Color(0xFF101012),
+              thumbColor = colors.primaryAction,
+              activeTrackColor = colors.primaryAction,
             ),
         )
       }
@@ -1119,8 +1130,8 @@ private fun CustomBackColorPickerDialog(
           shape = CircleShape,
           colors =
             androidx.compose.material3.ButtonDefaults.buttonColors(
-              containerColor = Color(0xFFF1F1F4),
-              contentColor = Color(0xFF101012),
+              containerColor = colors.chipSurface,
+              contentColor = colors.textPrimary,
             ),
           modifier = Modifier.weight(1f).height(44.dp),
         ) {
@@ -1131,8 +1142,8 @@ private fun CustomBackColorPickerDialog(
           shape = CircleShape,
           colors =
             androidx.compose.material3.ButtonDefaults.buttonColors(
-              containerColor = Color(0xFF101012),
-              contentColor = Color.White,
+              containerColor = colors.primaryAction,
+              contentColor = colors.onPrimaryAction,
             ),
           modifier = Modifier.weight(1.3f).height(44.dp),
         ) {

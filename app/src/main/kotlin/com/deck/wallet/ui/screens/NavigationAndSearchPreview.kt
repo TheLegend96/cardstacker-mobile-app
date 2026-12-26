@@ -71,14 +71,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.deck.wallet.R
+import com.deck.wallet.model.AppSettings
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
+import com.deck.wallet.model.DemoSampleDeck
 import com.deck.wallet.model.ThemePreference
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.LiquidGlassPlusButton
+import com.deck.wallet.ui.theme.DarkSurfaceTone
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
 import com.deck.wallet.ui.theme.DeckTheme
@@ -2218,6 +2221,499 @@ fun WalletDeckLockScreenConceptPreview() {
           color = Color.White,
           fontSize = 15.sp,
           fontWeight = FontWeight.SemiBold,
+        )
+      }
+    }
+  }
+}
+
+private data class IconVariantSpec(
+  val title: String,
+  val subtitle: String,
+  val bgTop: Color,
+  val bgBottom: Color,
+  val border: Color,
+)
+
+@Preview(
+  name = "38. Launcher Icon Contrast Variants — Play Store & Home Screen",
+  showBackground = true,
+  widthDp = 420,
+  heightDp = 760,
+)
+@Composable
+fun IconContrastVariantsPreview() {
+  val variants =
+    listOf(
+      IconVariantSpec(
+        title = "A. White Frost (Current)",
+        subtitle = "Clean, but blends into white Play Store rows",
+        bgTop = Color(0xFFFFFFFF),
+        bgBottom = Color(0xFFF3F4F8),
+        border = Color(0x14000000),
+      ),
+      IconVariantSpec(
+        title = "B. Deep Ink Charcoal (Recommended)",
+        subtitle = "Orange wallet + EMV card pop strongly everywhere",
+        bgTop = Color(0xFF20222C),
+        bgBottom = Color(0xFF121319),
+        border = Color(0x28FFFFFF),
+      ),
+      IconVariantSpec(
+        title = "C. Midnight Sapphire",
+        subtitle = "High-trust fintech contrast with Coral wallet",
+        bgTop = Color(0xFF1E3A78),
+        bgBottom = Color(0xFF0E1D40),
+        border = Color(0x28FFFFFF),
+      ),
+      IconVariantSpec(
+        title = "D. Warm Clay Stone",
+        subtitle = "Soft editorial sand neutral that avoids pure white",
+        bgTop = Color(0xFFEDE7DE),
+        bgBottom = Color(0xFFDFD6C9),
+        border = Color(0x18000000),
+      ),
+    )
+
+  Column(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .background(Color(0xFFF6F6F8))
+        .padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Text(
+      text = "App Icon Background Comparison",
+      fontSize = 18.sp,
+      fontWeight = FontWeight.SemiBold,
+      color = Color(0xFF101012),
+    )
+    Text(
+      text = "Play Store circular crop (left) · Rounded Play Store listing (right)",
+      fontSize = 12.sp,
+      color = Color(0xFF6B6B72),
+    )
+
+    variants.forEach { variant ->
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White)
+            .border(1.dp, Color(0x10000000), RoundedCornerShape(18.dp))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        // Android Circular Pack
+        Box(
+          modifier =
+            Modifier
+              .size(58.dp)
+              .shadow(4.dp, CircleShape, ambientColor = Color(0x18000000))
+              .clip(CircleShape)
+              .background(Brush.verticalGradient(listOf(variant.bgTop, variant.bgBottom)))
+              .border(1.dp, variant.border, CircleShape),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.walletdeck_emblem),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(34.dp),
+          )
+        }
+
+        // Play Store Squircle
+        Box(
+          modifier =
+            Modifier
+              .size(58.dp)
+              .shadow(4.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x18000000))
+              .clip(RoundedCornerShape(14.dp))
+              .background(Brush.verticalGradient(listOf(variant.bgTop, variant.bgBottom)))
+              .border(1.dp, variant.border, RoundedCornerShape(14.dp)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.walletdeck_emblem),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(38.dp),
+          )
+        }
+
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          Text(
+            text = variant.title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFF101012),
+          )
+          Text(
+            text = variant.subtitle,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            color = Color(0xFF6B6B72),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Preview(
+  name = "39. Dark Mode — Near-Dark Ink (#0E0F13)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun DarkModeNearDarkPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    DeckMainScreen(
+      cards = DemoSampleDeck.cards(),
+      filter = DeckFilter.ALL,
+      activeCardId = "preview-infinia",
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.STACK, themePreference = ThemePreference.DARK),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+    )
+  }
+}
+
+@Preview(
+  name = "40. Dark Mode — Medium Graphite (#171920)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun DarkModeMediumDarkPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.MEDIUM_DARK,
+  ) {
+    DeckMainScreen(
+      cards = DemoSampleDeck.cards(),
+      filter = DeckFilter.ALL,
+      activeCardId = "preview-infinia",
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.STACK, themePreference = ThemePreference.DARK),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+    )
+  }
+}
+
+@Preview(
+  name = "41. Dark Mode — Unified Settings & Appearance",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 700,
+)
+@Composable
+fun DarkModeSettingsPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(DeckPalette.colors.surface)
+          .padding(top = 18.dp),
+    ) {
+      SettingsSheetContent(
+        settings = AppSettings(viewMode = DeckViewMode.STACK, themePreference = ThemePreference.DARK),
+        cards = DemoSampleDeck.starterWalkthroughCards(),
+        biometricAvailable = true,
+        onUpdateSettings = {},
+        onReplayOnboarding = {},
+        onClearAllCards = {},
+        onDismiss = {},
+      )
+    }
+  }
+}
+
+@Preview(
+  name = "42. Starter Walkthrough — 3 Sample Cards + Guide (Dark)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun StarterSampleWalkthroughDarkPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    DeckMainScreen(
+      cards = DemoSampleDeck.starterWalkthroughCards(),
+      filter = DeckFilter.ALL,
+      activeCardId = "preview-infinia",
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.STACK, themePreference = ThemePreference.DARK),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+      showSampleGuide = true,
+      sampleCardsCount = 3,
+    )
+  }
+}
+
+@Preview(
+  name = "43. White Frost Gradient & Wallet Polish Variations",
+  showBackground = true,
+  widthDp = 420,
+  heightDp = 760,
+)
+@Composable
+fun WhiteFrostGradientVariationsPreview() {
+  Column(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .background(Color(0xFFF6F6F8))
+        .padding(16.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Text(
+      text = "White Frost Gradient + Wallet Variations",
+      fontSize = 18.sp,
+      fontWeight = FontWeight.SemiBold,
+      color = Color(0xFF101012),
+    )
+    Text(
+      text = "Stays unmistakably white while lifting off Play Store search cards",
+      fontSize = 12.sp,
+      color = Color(0xFF6B6B72),
+    )
+
+    val specs =
+      listOf(
+        Triple("1. Cool Silver Frost (v0.2.23-demo.14)", "315° #FFFFFF -> #FAFBFD -> #EAEEF5", listOf(Color(0xFFFFFFFF), Color(0xFFFAFBFD), Color(0xFFEAEEF5))),
+        Triple("2. Warm Peach-Mist White", "Subtle warm coral whisper (#FFFFFF -> #FFF5F0 -> #F1ECE9)", listOf(Color(0xFFFFFFFF), Color(0xFFFFF5F0), Color(0xFFF1ECE9))),
+        Triple("3. Crisp Platinum Halo", "Studio white rim -> cool slate-pearl bottom (#FFFFFF -> #F4F6FA -> #E1E7F0)", listOf(Color(0xFFFFFFFF), Color(0xFFF4F6FA), Color(0xFFE1E7F0))),
+      )
+
+    specs.forEach { (title, subtitle, stops) ->
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White)
+            .border(1.dp, Color(0x10000000), RoundedCornerShape(18.dp))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .size(60.dp)
+              .shadow(4.dp, CircleShape, ambientColor = Color(0x16000000))
+              .clip(CircleShape)
+              .background(Brush.linearGradient(stops))
+              .border(1.dp, Color(0x12000000), CircleShape),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.walletdeck_emblem),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(35.dp),
+          )
+        }
+        Box(
+          modifier =
+            Modifier
+              .size(60.dp)
+              .shadow(4.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x16000000))
+              .clip(RoundedCornerShape(14.dp))
+              .background(Brush.linearGradient(stops))
+              .border(1.dp, Color(0x12000000), RoundedCornerShape(14.dp)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.walletdeck_emblem),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(39.dp),
+          )
+        }
+        Column(
+          modifier = Modifier.weight(1f),
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          Text(
+            text = title,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFF101012),
+          )
+          Text(
+            text = subtitle,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            color = Color(0xFF6B6B72),
+          )
+        }
+      }
+    }
+
+    // Vector-crafted Geometric Dual-Pocket Wallet Concept (sharp beveled sleeve on White Frost)
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .clip(RoundedCornerShape(18.dp))
+          .background(Color.White)
+          .border(1.dp, Color(0x10000000), RoundedCornerShape(18.dp))
+          .padding(14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .size(60.dp)
+            .shadow(4.dp, CircleShape, ambientColor = Color(0x16000000))
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFEDF1F8))))
+            .border(1.dp, Color(0x12000000), CircleShape),
+        contentAlignment = Alignment.Center,
+      ) {
+        Canvas(modifier = Modifier.size(34.dp)) {
+          val w = size.width
+          val h = size.height
+          // Back cobalt card
+          drawRoundRect(
+            color = Color(0xFF1D4ED8),
+            topLeft = Offset(w * 0.14f, h * 0.08f),
+            size = Size(w * 0.72f, h * 0.50f),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+          )
+          // Middle champagne amber card
+          drawRoundRect(
+            color = Color(0xFFE59E23),
+            topLeft = Offset(w * 0.10f, h * 0.18f),
+            size = Size(w * 0.80f, h * 0.52f),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+          )
+          // Front white card + chip
+          drawRoundRect(
+            color = Color(0xFFFDFDFE),
+            topLeft = Offset(w * 0.07f, h * 0.27f),
+            size = Size(w * 0.86f, h * 0.52f),
+            cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx()),
+          )
+          drawRoundRect(
+            color = Color(0xFFD6A84E),
+            topLeft = Offset(w * 0.16f, h * 0.35f),
+            size = Size(w * 0.16f, h * 0.12f),
+            cornerRadius = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx()),
+          )
+          // Sculpted coral pocket with clean U-cutout silhouette
+          val pocketPath =
+            Path().apply {
+              moveTo(w * 0.05f, h * 0.40f)
+              lineTo(w * 0.31f, h * 0.40f)
+              cubicTo(w * 0.37f, h * 0.40f, w * 0.39f, h * 0.50f, w * 0.50f, h * 0.50f)
+              cubicTo(w * 0.61f, h * 0.50f, w * 0.63f, h * 0.40f, w * 0.69f, h * 0.40f)
+              lineTo(w * 0.95f, h * 0.40f)
+              lineTo(w * 0.95f, h * 0.85f)
+              cubicTo(w * 0.95f, h * 0.91f, w * 0.90f, h * 0.94f, w * 0.84f, h * 0.94f)
+              lineTo(w * 0.16f, h * 0.94f)
+              cubicTo(w * 0.10f, h * 0.94f, w * 0.05f, h * 0.91f, w * 0.05f, h * 0.85f)
+              close()
+            }
+          drawPath(
+            path = pocketPath,
+            brush = Brush.verticalGradient(listOf(Color(0xFFFF6138), Color(0xFFE3411C))),
+          )
+          drawPath(
+            path = pocketPath,
+            color = Color.White.copy(alpha = 0.28f),
+            style = Stroke(width = 0.8.dp.toPx()),
+          )
+        }
+      }
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        Text(
+          text = "4. Vector Flat-Bevel Wallet Concept",
+          fontSize = 13.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFF101012),
+        )
+        Text(
+          text = "Ultra-sharp vector U-notch sleeve + crisp metallic chip rim",
+          fontSize = 11.sp,
+          lineHeight = 15.sp,
+          color = Color(0xFF6B6B72),
         )
       }
     }

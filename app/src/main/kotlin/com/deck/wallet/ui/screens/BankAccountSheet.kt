@@ -43,6 +43,7 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.ui.components.FinishSwatchDot
 import com.deck.wallet.ui.components.SheetDivider
 import com.deck.wallet.ui.theme.DeckIcons
+import com.deck.wallet.ui.theme.DeckPalette
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,12 +56,13 @@ fun BankAccountDetailsSheet(
   onDismiss: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val colors = DeckPalette.colors
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = Color.White,
-    contentColor = Color(0xFF101012),
+    containerColor = colors.surface,
+    contentColor = colors.textPrimary,
     shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
     dragHandle = {
       Box(
@@ -70,7 +72,7 @@ fun BankAccountDetailsSheet(
             .width(38.dp)
             .height(4.dp)
             .clip(CircleShape)
-            .background(Color(0xFFD6D6D6)),
+            .background(colors.hairline),
       )
     },
   ) {
@@ -93,6 +95,7 @@ fun BankAccountDetailsContent(
   onDismiss: () -> Unit,
 ) {
   val haptics = LocalHapticFeedback.current
+  val colors = DeckPalette.colors
   var copiedField by remember(card.id) { mutableStateOf<String?>(null) }
 
   LaunchedEffect(copiedField) {
@@ -133,14 +136,14 @@ fun BankAccountDetailsContent(
             text = card.nickname.ifBlank { card.issuer.ifBlank { "Savings account" } },
             fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF101012),
+            color = colors.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
           Text(
             text = "Bank account · Card ending ${card.last4}",
             fontSize = 13.sp,
-            color = Color(0xFF69696E),
+            color = colors.textSecondary,
           )
         }
       }
@@ -150,14 +153,14 @@ fun BankAccountDetailsContent(
           Modifier
             .size(36.dp)
             .clip(CircleShape)
-            .background(Color(0xFFF1F1F4))
+            .background(colors.chipSurface)
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
           imageVector = DeckIcons.Close,
           contentDescription = "Close",
-          tint = Color(0xFF101012),
+          tint = colors.textPrimary,
           modifier = Modifier.size(16.dp),
         )
       }
@@ -169,7 +172,7 @@ fun BankAccountDetailsContent(
         Modifier
           .fillMaxWidth()
           .clip(RoundedCornerShape(18.dp))
-          .background(Color(0xFFF5F5F7))
+          .background(colors.raised)
           .padding(horizontal = 16.dp),
     ) {
       BankDetailRow(
@@ -210,8 +213,8 @@ fun BankAccountDetailsContent(
         shape = CircleShape,
         colors =
           ButtonDefaults.buttonColors(
-            containerColor = Color(0xFF101012),
-            contentColor = Color.White,
+            containerColor = colors.primaryAction,
+            contentColor = colors.onPrimaryAction,
           ),
         modifier = Modifier.fillMaxWidth().height(52.dp),
       ) {
@@ -222,7 +225,7 @@ fun BankAccountDetailsContent(
           Icon(
             imageVector = if (copiedField == "both") DeckIcons.Check else DeckIcons.Copy,
             contentDescription = null,
-            tint = Color.White,
+            tint = colors.onPrimaryAction,
             modifier = Modifier.size(16.dp),
           )
           Text(
@@ -245,6 +248,7 @@ private fun BankDetailRow(
   letterSpacingSp: Float = 0.4f,
   onCopy: () -> Unit,
 ) {
+  val colors = DeckPalette.colors
   Row(
     modifier =
       Modifier
@@ -259,13 +263,13 @@ private fun BankDetailRow(
     ) {
       Text(
         text = label,
-        color = Color(0xFF69696E),
+        color = colors.textSecondary,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
       )
       Text(
         text = value,
-        color = if (enabled) Color(0xFF101012) else Color(0xFF919198),
+        color = if (enabled) colors.textPrimary else colors.textMuted,
         fontSize = 18.sp,
         fontWeight = FontWeight.SemiBold,
         style = TextStyle(fontFeatureSettings = "tnum"),
@@ -279,7 +283,7 @@ private fun BankDetailRow(
           Modifier
             .height(34.dp)
             .clip(CircleShape)
-            .background(if (copied) Color(0xFF101012) else Color.White)
+            .background(if (copied) colors.primaryAction else colors.surface)
             .clickable(onClick = onCopy)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -288,12 +292,12 @@ private fun BankDetailRow(
         Icon(
           imageVector = if (copied) DeckIcons.Check else DeckIcons.Copy,
           contentDescription = "Copy $label",
-          tint = if (copied) Color.White else Color(0xFF101012),
+          tint = if (copied) colors.onPrimaryAction else colors.textPrimary,
           modifier = Modifier.size(14.dp),
         )
         Text(
           text = if (copied) "Copied" else "Copy",
-          color = if (copied) Color.White else Color(0xFF101012),
+          color = if (copied) colors.onPrimaryAction else colors.textPrimary,
           fontSize = 12.5.sp,
           fontWeight = FontWeight.Medium,
         )

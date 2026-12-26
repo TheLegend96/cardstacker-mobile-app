@@ -35,7 +35,14 @@ data class DeckUiState(
   val isLocked: Boolean = false,
   val lockError: String? = null,
   val isLoaded: Boolean = false,
+  val sampleGuideDismissed: Boolean = false,
 ) {
+  val sampleCardsCount: Int
+    get() = cards.count { DemoSampleDeck.isSampleCard(it) }
+
+  val showSampleGuide: Boolean
+    get() = sampleCardsCount > 0 && !sampleGuideDismissed
+
   val visibleCards: List<CardItem>
     get() =
       when (filter) {
@@ -110,6 +117,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
           settings = upgradedSettings,
           activeCardId = savedCards.firstOrNull()?.id,
           isLoaded = true,
+          sampleGuideDismissed = demoPrefs.getBoolean("sample_guide_dismissed", false),
         )
       }
       syncSystemIntegrations(savedCards)
@@ -335,6 +343,61 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
   fun replayWelcomeGuide() {
     val updated = _uiState.value.settings.copy(hasCompletedOnboarding = false)
     updateSettings(updated)
+  }
+
+  fun loadSampleDeck(starterOnly: Boolean = true) {
+    val samples =
+      if (starterOnly) DemoSampleDeck.starterWalkthroughCards()
+      else DemoSampleDeck.cards()
+    val existingIds = _uiState.value.cards.map { it.id }.toSet()
+    val merged = (_uiState.value.cards + samples.filterNot { it.id in existingIds })
+      .sortedWith(compareByDescending { it.pinned })
+    val updatedSettings = _uiState.value.settings.copy(hasCompletedOnboarding = true)
+    settingsStore.save(updatedSettings)
+    demoPrefs.edit()
+      .putBoolean("demo_seeded", true)
+      .putBoolean("sample_guide_dismissed", false)
+      .apply()
+    _uiState.update {
+      it.copy(
+        cards = merged,
+        filter = DeckFilter.ALL,
+        activeCardId = merged.firstOrNull()?.id,
+        isFlipped = false,
+        settings = updatedSettings,
+        sampleGuideDismissed = false,
+      )
+    }
+    syncSystemIntegrations(merged)
+    viewModelScope.launch { vault.saveCards(merged) }
+  }
+
+  fun clearSampleCards() {
+    val remaining = _uiState.value.cards.filterNot { DemoSampleDeck.isSampleCard(it) }
+    demoPrefs.edit().putBoolean("sample_guide_dismissed", true).apply()
+    _uiState.update {
+      it.copy(
+        cards = remaining,
+        filter = DeckFilter.ALL,
+        activeCardId = remaining.firstOrNull()?.id,
+        isFlipped = false,
+        sampleGuideDismissed = true,
+      )
+    }
+    syncSystemIntegrations(remaining)
+    val app = getApplication<Application>()
+    viewModelScope.launch {
+      vault.saveCards(remaining)
+      CardImageVault.pruneUnused(
+        app,
+        remaining.mapNotNull { it.customFrontImageId }.toSet(),
+      )
+    }
+  }
+
+  fun dismissSampleGuide() {
+    demoPrefs.edit().putBoolean("sample_guide_dismissed", true).apply()
+    _uiState.update { it.copy(sampleGuideDismissed = true) }
   }
 
   fun importCards(imported: List<CardItem>) {

@@ -87,6 +87,7 @@ import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.ui.components.CardBackFace
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.WalletDeckTopHeader
+import com.deck.wallet.ui.components.liquidGlassCapsule
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
 import kotlin.math.roundToInt
@@ -123,6 +124,7 @@ fun CardCatalogStage(
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   bottomDockContent: @Composable BoxScope.() -> Unit,
   hiddenCardId: String? = null,
+  showSampleGuide: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val haptics = LocalHapticFeedback.current
@@ -187,6 +189,7 @@ fun CardCatalogStage(
         onOpenSettings = onOpenSettings,
       )
 
+      val gridTopPadding = if (showSampleGuide) 148.dp else 4.dp
       AnimatedContent(
         targetState = Pair(viewMode, filter),
         transitionSpec = {
@@ -209,7 +212,7 @@ fun CardCatalogStage(
               PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 4.dp,
+                top = gridTopPadding,
                 bottom = dockClearanceDp.dp,
               ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -236,7 +239,7 @@ fun CardCatalogStage(
               PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 4.dp,
+                top = gridTopPadding,
                 bottom = dockClearanceDp.dp,
               ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -346,6 +349,7 @@ private fun CardGridTile(
       )
     }
 
+    val colors = DeckPalette.colors
     Column(
       modifier = Modifier.padding(horizontal = 2.dp),
       verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -354,7 +358,7 @@ private fun CardGridTile(
         text = card.nickname.ifBlank { card.issuer.ifBlank { card.network.label } },
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
-        color = Color(0xFF121215),
+        color = colors.textPrimary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -362,7 +366,7 @@ private fun CardGridTile(
         text = subtitle,
         fontSize = 11.sp,
         fontWeight = FontWeight.Normal,
-        color = Color(0xFF6B6B72),
+        color = colors.textMuted,
         style = TextStyle(fontFeatureSettings = "tnum"),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -380,20 +384,21 @@ internal fun CardListRowItem(
   onBoundsChanged: (Rect) -> Unit = {},
 ) {
   val metaLine = "${card.network.label} · ${card.kind.label}"
+  val colors = DeckPalette.colors
 
   Row(
     modifier =
       modifier
         .fillMaxWidth()
         .shadow(
-          elevation = 2.dp,
+          elevation = if (colors.isDark) 0.dp else 2.dp,
           shape = RoundedCornerShape(16.dp),
           ambientColor = Color(0x0E000000),
           spotColor = Color(0x16000000),
         )
         .clip(RoundedCornerShape(16.dp))
-        .background(Color.White)
-        .border(1.dp, Color.Black.copy(alpha = 0.06f), RoundedCornerShape(16.dp))
+        .background(colors.surface)
+        .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
         .clickable(onClick = onClick)
         .padding(10.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -408,7 +413,7 @@ internal fun CardListRowItem(
           .alpha(if (isHiddenDuringHero) 0f else 1f)
           .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
           .clip(RoundedCornerShape(9.dp))
-          .border(0.5.dp, Color.Black.copy(alpha = 0.08f), RoundedCornerShape(9.dp)),
+          .border(0.5.dp, colors.borderSubtle, RoundedCornerShape(9.dp)),
     ) {
       ScaledCardFrontThumbnail(
         card = card,
@@ -425,7 +430,7 @@ internal fun CardListRowItem(
         text = card.nickname.ifBlank { card.issuer.ifBlank { card.network.label } },
         fontSize = 14.sp,
         fontWeight = FontWeight.SemiBold,
-        color = Color(0xFF121215),
+        color = colors.textPrimary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -433,7 +438,7 @@ internal fun CardListRowItem(
         text = metaLine,
         fontSize = 12.sp,
         fontWeight = FontWeight.Normal,
-        color = Color(0xFF5D5D64),
+        color = colors.textSecondary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
@@ -611,12 +616,13 @@ private fun SpatialHeroCardOverlay(
             .alpha(chromeAlpha),
         contentAlignment = Alignment.Center,
       ) {
+        val colors = DeckPalette.colors
         Row(
           modifier =
             Modifier
               .shadow(6.dp, CircleShape, ambientColor = Color(0x1E000000), spotColor = Color(0x28000000))
               .clip(CircleShape)
-              .background(Color.White.copy(alpha = 0.96f))
+              .liquidGlassCapsule(darkGlass = colors.isDark)
               .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onFloatPip()
@@ -628,14 +634,14 @@ private fun SpatialHeroCardOverlay(
           Icon(
             imageVector = DeckIcons.PipWindow,
             contentDescription = "Float over apps",
-            tint = Color(0xFF171718),
+            tint = colors.textPrimary,
             modifier = Modifier.size(17.dp),
           )
           Text(
             text = "Float over apps",
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF171718),
+            color = colors.textPrimary,
           )
         }
       }

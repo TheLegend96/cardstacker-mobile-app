@@ -1,13 +1,18 @@
 package com.deck.wallet
 
+import com.deck.wallet.model.CardBankMatcher
+import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
+import com.deck.wallet.model.CardPattern
 import com.deck.wallet.model.DemoSampleDeck
 import com.deck.wallet.ui.components.compactBankLabel
 import com.deck.wallet.ui.components.filterWalletCards
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -123,5 +128,48 @@ class CardOcrAndFormattingTest {
         bank = null,
       )
     assertEquals(listOf("preview-federal"), last4AndSavings.map { it.id })
+  }
+
+  @Test
+  fun smartBankMatcher_detectsPopularIssuersAndCardProductsOffline() {
+    val swiggy = CardBankMatcher.match("Swiggy HDFC")
+    assertNotNull(swiggy)
+    assertEquals("HDFC Bank", swiggy!!.bankLabel)
+    assertEquals(CardFinish.COPPER, swiggy.finish)
+    assertEquals(CardPattern.DIAGONAL, swiggy.pattern)
+    assertEquals(CardKind.CREDIT, swiggy.suggestedKind)
+    assertEquals(CardNetwork.MASTERCARD, swiggy.suggestedNetwork)
+
+    val infinia = CardBankMatcher.match("hdfc infinia reserve")
+    assertNotNull(infinia)
+    assertEquals(CardFinish.NAVY_PRISM, infinia!!.finish)
+    assertEquals(CardPattern.PRISM, infinia.pattern)
+
+    val cashback = CardBankMatcher.match("SBI Cashback")
+    assertNotNull(cashback)
+    assertEquals("State Bank of India", cashback!!.bankLabel)
+    assertEquals(CardFinish.VIOLET_INK, cashback.finish)
+
+    val amex = CardBankMatcher.match("Amex Platinum Travel")
+    assertNotNull(amex)
+    assertEquals(CardNetwork.AMEX, amex!!.suggestedNetwork)
+    assertEquals(CardFinish.SANDSTONE, amex.finish)
+
+    val idfc = CardBankMatcher.match("IDFC Salary")
+    assertNotNull(idfc)
+    assertEquals("IDFC FIRST Bank", idfc!!.bankLabel)
+    assertEquals(CardFinish.BURGUNDY, idfc.finish)
+
+    assertNull(CardBankMatcher.match("A"))
+    assertNull(CardBankMatcher.match("My Personal Card"))
+  }
+
+  @Test
+  fun starterWalkthroughDeck_identifiesSampleCardsForSelectiveRemoval() {
+    val starter = DemoSampleDeck.starterWalkthroughCards()
+    assertEquals(3, starter.size)
+    assertTrue(starter.all { DemoSampleDeck.isSampleCard(it) })
+    assertTrue(starter.any { it.kind == CardKind.CREDIT })
+    assertTrue(starter.any { it.kind == CardKind.DEBIT })
   }
 }

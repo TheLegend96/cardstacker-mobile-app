@@ -66,6 +66,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.deck.wallet.model.CardBankMatcher
 import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
@@ -85,6 +86,7 @@ import com.deck.wallet.ui.components.cardNumberVisualTransformation
 import com.deck.wallet.ui.components.expiryFieldError
 import com.deck.wallet.ui.components.expiryVisualTransformation
 import com.deck.wallet.ui.theme.DeckIcons
+import com.deck.wallet.ui.theme.DeckPalette
 import java.util.UUID
 import kotlinx.coroutines.delay
 
@@ -99,12 +101,13 @@ fun AddEditCardSheet(
   onSaveNewWithCelebration: ((CardItem, android.graphics.Rect?) -> Unit)? = null,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val colors = DeckPalette.colors
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = Color.White,
-    contentColor = Color(0xFF101012),
+    containerColor = colors.surface,
+    contentColor = colors.textPrimary,
     shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
     dragHandle = {
       Box(
@@ -114,7 +117,7 @@ fun AddEditCardSheet(
             .width(38.dp)
             .height(4.dp)
             .clip(CircleShape)
-            .background(Color(0xFFD6D6D6)),
+            .background(colors.hairline),
       )
     },
   ) {
@@ -144,6 +147,7 @@ fun AddEditCardContent(
   val haptics = LocalHapticFeedback.current
   val focusManager = LocalFocusManager.current
   val keyboardController = LocalSoftwareKeyboardController.current
+  val colors = DeckPalette.colors
   var isCommittingAdd by remember { mutableStateOf(false) }
   var pendingAddedCard by remember { mutableStateOf<CardItem?>(null) }
   var previewCardBounds by remember { mutableStateOf<android.graphics.Rect?>(null) }
@@ -207,6 +211,9 @@ fun AddEditCardContent(
   var showPhotoSourceSheet by remember { mutableStateOf(false) }
   var chosenNetwork by remember { mutableStateOf(initialDetectedNetwork) }
   var networkManuallyChosen by remember { mutableStateOf(existingCard != null && existingCard.network != CardNetwork.OTHER) }
+  var styleManuallyChosen by remember { mutableStateOf(existingCard != null) }
+  var kindManuallyChosen by remember { mutableStateOf(existingCard != null) }
+  val bankSuggestion = remember(nickname) { CardBankMatcher.match(nickname) }
 
   var validationError by remember { mutableStateOf<String?>(null) }
   var confirmDelete by remember { mutableStateOf(false) }
@@ -257,7 +264,7 @@ fun AddEditCardContent(
     CardItem(
       id = existingCard?.id ?: "preview",
       nickname = nickname.trim(),
-      issuer = existingCard?.issuer ?: "",
+      issuer = existingCard?.issuer?.takeIf { it.isNotBlank() } ?: bankSuggestion?.bankLabel ?: "",
       kind = kind,
       network = activeNetwork,
       number = rawDigits,
@@ -319,7 +326,7 @@ fun AddEditCardContent(
           CardItem(
             id = existingCard?.id ?: UUID.randomUUID().toString(),
             nickname = cleanName,
-            issuer = existingCard?.issuer ?: cleanName,
+            issuer = existingCard?.issuer?.takeIf { it.isNotBlank() } ?: bankSuggestion?.bankLabel ?: cleanName,
             kind = kind,
             network = activeNetwork,
             number = rawDigits,
@@ -381,7 +388,7 @@ fun AddEditCardContent(
         text = if (existingCard != null) "Edit card" else "Add card",
         fontSize = 23.sp,
         fontWeight = FontWeight.SemiBold,
-        color = Color(0xFF101012),
+        color = colors.textPrimary,
       )
       Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -393,14 +400,14 @@ fun AddEditCardContent(
               Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFFEF2F2))
+                .background(colors.negativeSurface)
                 .clickable { confirmDelete = true },
             contentAlignment = Alignment.Center,
           ) {
             Icon(
               imageVector = DeckIcons.Trash,
               contentDescription = "Delete card",
-              tint = Color(0xFFB91C1C),
+              tint = colors.negative,
               modifier = Modifier.size(16.dp),
             )
           }
@@ -410,14 +417,14 @@ fun AddEditCardContent(
             Modifier
               .size(36.dp)
               .clip(CircleShape)
-              .background(Color(0xFFF1F1F4))
+              .background(colors.chipSurface)
               .clickable(onClick = onDismiss),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = DeckIcons.Close,
             contentDescription = "Close",
-            tint = Color(0xFF101012),
+            tint = colors.textPrimary,
             modifier = Modifier.size(16.dp),
           )
         }
@@ -484,12 +491,14 @@ fun AddEditCardContent(
             selectedPattern = selectedPattern,
             onSelectFinish = { id ->
               finishId = id
+              styleManuallyChosen = true
               customFrontImageId = null
               cardFlipped = false
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
             onSelectPattern = { id ->
               patternId = id
+              styleManuallyChosen = true
               cardFlipped = false
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
@@ -523,6 +532,7 @@ fun AddEditCardContent(
             hasCustomPhoto = !customFrontImageId.isNullOrBlank(),
             onDismissSourceSheet = { showPhotoSourceSheet = false },
             onCustomPhotoSaved = { savedId, colorAnalysis ->
+              styleManuallyChosen = true
               customFrontImageId = savedId
               finishId = colorAnalysis.matchedFinishId
               matchedPhotoColorArgb = colorAnalysis.dominantColorArgb
@@ -561,7 +571,10 @@ fun AddEditCardContent(
     CardKindAndNetworkRow(
       kind = kind,
       activeNetwork = activeNetwork,
-      onSelectKind = { kind = it },
+      onSelectKind = {
+        kind = it
+        kindManuallyChosen = true
+      },
       onSelectNetwork = { net ->
         chosenNetwork = net
         networkManuallyChosen = true
@@ -572,7 +585,7 @@ fun AddEditCardContent(
             Modifier
               .height(34.dp)
               .clip(CircleShape)
-              .background(if (pinned) Color(0xFF101012) else Color(0xFFF1F1F4))
+              .background(if (pinned) colors.primaryAction else colors.chipSurface)
               .clickable {
                 pinned = !pinned
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -582,7 +595,7 @@ fun AddEditCardContent(
         ) {
           Text(
             text = "Favorite",
-            color = if (pinned) Color.White else Color(0xFF656569),
+            color = if (pinned) colors.onPrimaryAction else colors.textMuted,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
           )
@@ -602,23 +615,49 @@ fun AddEditCardContent(
             Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(18.dp))
-              .background(Color(0xFFF5F5F7))
+              .background(colors.raised)
               .padding(horizontal = 16.dp),
         ) {
           CleanRowInput(
             label = "Card name",
             value = nickname,
-            onValueChange = {
-              nickname = it.take(38)
+            onValueChange = { nextName ->
+              val clamped = nextName.take(38)
+              nickname = clamped
               validationError = null
+              if (existingCard == null) {
+                val match = CardBankMatcher.match(clamped)
+                if (match != null) {
+                  if (!styleManuallyChosen) {
+                    finishId = match.finish.id
+                    patternId = match.pattern.id
+                  }
+                  if (!kindManuallyChosen && match.suggestedKind != null) {
+                    kind = match.suggestedKind
+                  }
+                  if (!networkManuallyChosen && rawDigits.length < 4 && match.suggestedNetwork != null) {
+                    chosenNetwork = match.suggestedNetwork
+                  }
+                }
+              }
             },
             placeholder = "e.g. HDFC Infinia",
             fieldDescription = "Card name",
-            textStyle = TextStyle(color = Color(0xFF101012), fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+            textStyle = TextStyle(color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
             keyboardActions = KeyboardActions(onNext = { runCatching { numberFocus.requestFocus() } }),
             modifier = Modifier.focusRequester(nameFocus),
           )
+
+          if (existingCard == null && bankSuggestion != null) {
+            Text(
+              text = "Matched · ${bankSuggestion.bankLabel} (${bankSuggestion.finish.label})",
+              color = colors.textMuted,
+              fontSize = 11.sp,
+              fontWeight = FontWeight.Medium,
+              modifier = Modifier.padding(bottom = 8.dp),
+            )
+          }
 
           SheetDivider()
 
@@ -648,7 +687,7 @@ fun AddEditCardContent(
             fieldDescription = "Card number",
             textStyle =
               TextStyle(
-                color = Color(0xFF101012),
+                color = colors.textPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.4.sp,
@@ -669,7 +708,7 @@ fun AddEditCardContent(
             Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(18.dp))
-              .background(Color(0xFFF5F5F7))
+              .background(colors.raised)
               .padding(horizontal = 16.dp),
         ) {
           var expiryFocused by remember { mutableStateOf(false) }
@@ -702,7 +741,7 @@ fun AddEditCardContent(
               onFocusChange = { expiryFocused = it },
               textStyle =
                 TextStyle(
-                  color = Color(0xFF101012),
+                  color = colors.textPrimary,
                   fontSize = 16.sp,
                   fontWeight = FontWeight.Medium,
                   fontFeatureSettings = "tnum",
@@ -724,7 +763,7 @@ fun AddEditCardContent(
               modifier = Modifier.weight(1f).focusRequester(expiryFocus),
             )
 
-            Box(modifier = Modifier.width(1.dp).height(44.dp).background(Color(0xFFE3E3E6)))
+            Box(modifier = Modifier.width(1.dp).height(44.dp).background(colors.hairline))
 
             CleanRowInput(
               label = "CVV",
@@ -744,7 +783,7 @@ fun AddEditCardContent(
               fieldDescription = "CVV",
               textStyle =
                 TextStyle(
-                  color = Color(0xFF101012),
+                  color = colors.textPrimary,
                   fontSize = 16.sp,
                   fontWeight = FontWeight.Medium,
                   fontFeatureSettings = "tnum",
@@ -783,12 +822,12 @@ fun AddEditCardContent(
                 Icon(
                   imageVector = DeckIcons.Lock,
                   contentDescription = null,
-                  tint = Color(0xFF69696E),
+                  tint = colors.textSecondary,
                   modifier = Modifier.size(11.dp),
                 )
                 Text(
                   text = "Bank account · Locked with fingerprint",
-                  color = Color(0xFF69696E),
+                  color = colors.textSecondary,
                   fontSize = 11.5.sp,
                   fontWeight = FontWeight.Medium,
                 )
@@ -805,7 +844,7 @@ fun AddEditCardContent(
                 fieldDescription = "Account number",
                 textStyle =
                   TextStyle(
-                    color = Color(0xFF101012),
+                    color = colors.textPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     fontFeatureSettings = "tnum",
@@ -826,7 +865,7 @@ fun AddEditCardContent(
                 fieldDescription = "IFSC code",
                 textStyle =
                   TextStyle(
-                    color = Color(0xFF101012),
+                    color = colors.textPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.6.sp,
@@ -853,7 +892,7 @@ fun AddEditCardContent(
     if (validationError != null) {
       Text(
         text = validationError!!,
-        color = Color(0xFFA42C3C),
+        color = colors.negative,
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
       )
@@ -879,10 +918,10 @@ fun AddEditCardContent(
         shape = CircleShape,
         colors =
           ButtonDefaults.buttonColors(
-            containerColor = Color.Black,
-            contentColor = Color.White,
-            disabledContainerColor = Color(0xFFE5E5EA),
-            disabledContentColor = Color(0xFF919198),
+            containerColor = colors.primaryAction,
+            contentColor = colors.onPrimaryAction,
+            disabledContainerColor = colors.hairline,
+            disabledContentColor = colors.textMuted,
           ),
         modifier = Modifier.weight(1f).height(52.dp),
       ) {
@@ -898,8 +937,8 @@ fun AddEditCardContent(
   if (confirmDelete && existingCard != null && onDelete != null) {
     ModalBottomSheet(
       onDismissRequest = { confirmDelete = false },
-      containerColor = Color.White,
-      contentColor = Color(0xFF101012),
+      containerColor = colors.surface,
+      contentColor = colors.textPrimary,
       shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
       Column(
@@ -915,12 +954,12 @@ fun AddEditCardContent(
           text = "Delete ${existingCard.nickname}?",
           fontSize = 20.sp,
           fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF101012),
+          color = colors.textPrimary,
         )
         Text(
           text = "Card ending in ${existingCard.last4} will be removed from your deck.",
           fontSize = 14.sp,
-          color = Color(0xFF69696E),
+          color = colors.textSecondary,
         )
         Row(
           modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -932,13 +971,13 @@ fun AddEditCardContent(
                 .weight(1f)
                 .height(50.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFF1F1F4))
+                .background(colors.chipSurface)
                 .clickable { confirmDelete = false },
             contentAlignment = Alignment.Center,
           ) {
             Text(
               text = "Cancel",
-              color = Color(0xFF101012),
+              color = colors.textPrimary,
               fontSize = 15.sp,
               fontWeight = FontWeight.Medium,
             )

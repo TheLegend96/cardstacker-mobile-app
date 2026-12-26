@@ -331,6 +331,11 @@ class MainActivity : FragmentActivity() {
             onToggleViewMode = viewModel::toggleViewMode,
             onOpenSettings = { activeSheet = ActiveSheet.Settings },
             onSaveFirstCard = viewModel::saveCard,
+            onTrySampleCards = { viewModel.loadSampleDeck(starterOnly = true) },
+            onClearSampleCards = viewModel::clearSampleCards,
+            onDismissSampleGuide = viewModel::dismissSampleGuide,
+            showSampleGuide = state.showSampleGuide,
+            sampleCardsCount = state.sampleCardsCount,
             onImportBackupCards = viewModel::importCards,
             biometricAvailable = BiometricHelper.isDeviceAuthAvailable(this@MainActivity),
             onEnableBiometricLock = { enabled ->
@@ -391,6 +396,8 @@ class MainActivity : FragmentActivity() {
                 onUpdateSettings = viewModel::updateSettings,
                 onImportCards = viewModel::importCards,
                 onReplayOnboarding = viewModel::replayWelcomeGuide,
+                onLoadSampleDeck = { viewModel.loadSampleDeck(starterOnly = true) },
+                onClearSampleCards = viewModel::clearSampleCards,
                 onClearAllCards = viewModel::clearAllCards,
                 onDismiss = { activeSheet = null },
               )
@@ -448,6 +455,7 @@ class MainActivity : FragmentActivity() {
             )
           }
 
+          val launchColors = com.deck.wallet.ui.theme.DeckPalette.colors
           AnimatedVisibility(
             visible = showBrandLaunch,
             exit = fadeOut(tween(240)),
@@ -456,7 +464,7 @@ class MainActivity : FragmentActivity() {
               modifier =
                 Modifier
                   .fillMaxSize()
-                  .background(Color(0xFFEAEAEF)),
+                  .background(launchColors.background),
               contentAlignment = Alignment.Center,
             ) {
               Column(
@@ -479,13 +487,13 @@ class MainActivity : FragmentActivity() {
                     fontSize = 26.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.4.sp,
-                    color = Color(0xFF101012),
+                    color = launchColors.textPrimary,
                   )
                   Text(
                     text = "Offline card wallet",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
-                    color = Color(0xFF6B6B72),
+                    color = launchColors.textMuted,
                   )
                 }
               }

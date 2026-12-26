@@ -93,8 +93,11 @@ import com.deck.wallet.data.DeckBackupHelper
 import com.deck.wallet.model.AppSettings
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.DeckViewMode
+import com.deck.wallet.model.DemoSampleDeck
+import com.deck.wallet.model.ThemePreference
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
+import com.deck.wallet.ui.theme.DeckPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -116,17 +119,20 @@ fun SettingsSheet(
   onUpdateSettings: (AppSettings) -> Unit,
   onImportCards: (List<CardItem>) -> Unit = {},
   onReplayOnboarding: () -> Unit,
+  onLoadSampleDeck: () -> Unit = {},
+  onClearSampleCards: () -> Unit = {},
   onClearAllCards: () -> Unit,
   onDismiss: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val colors = DeckPalette.colors
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = Color.White,
-    contentColor = Color(0xFF101012),
-    scrimColor = Color(0x5E0D0E12),
+    containerColor = colors.surface,
+    contentColor = colors.textPrimary,
+    scrimColor = Color(0x6E090A0D),
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     dragHandle = {
       Box(
@@ -136,7 +142,7 @@ fun SettingsSheet(
             .width(36.dp)
             .height(4.dp)
             .clip(CircleShape)
-            .background(Color(0xFFD4D4DA)),
+            .background(colors.hairline),
       )
     },
   ) {
@@ -147,6 +153,8 @@ fun SettingsSheet(
       onUpdateSettings = onUpdateSettings,
       onImportCards = onImportCards,
       onReplayOnboarding = onReplayOnboarding,
+      onLoadSampleDeck = onLoadSampleDeck,
+      onClearSampleCards = onClearSampleCards,
       onClearAllCards = onClearAllCards,
       onDismiss = onDismiss,
     )
@@ -162,6 +170,8 @@ fun SettingsSheetContent(
   onUpdateSettings: (AppSettings) -> Unit,
   onImportCards: (List<CardItem>) -> Unit = {},
   onReplayOnboarding: () -> Unit,
+  onLoadSampleDeck: () -> Unit = {},
+  onClearSampleCards: () -> Unit = {},
   onClearAllCards: () -> Unit,
   onDismiss: () -> Unit,
   initialShowExportSheet: Boolean = false,
@@ -170,6 +180,7 @@ fun SettingsSheetContent(
   val view = LocalView.current
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
+  val colors = DeckPalette.colors
 
   var currentPage by remember { mutableStateOf(SettingsPage.ROOT) }
   var confirmClear by remember { mutableStateOf(false) }
@@ -250,7 +261,7 @@ fun SettingsSheetContent(
           text = "Settings",
           fontSize = 22.sp,
           fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF101012),
+          color = colors.textPrimary,
         )
       } else {
         Row(
@@ -272,13 +283,13 @@ fun SettingsSheetContent(
               Modifier
                 .size(34.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFF2F2F5)),
+                .background(colors.chipSurface),
             contentAlignment = Alignment.Center,
           ) {
             Icon(
               imageVector = DeckIcons.ArrowLeft,
               contentDescription = "Back to settings",
-              tint = Color(0xFF101012),
+              tint = colors.textPrimary,
               modifier = Modifier.size(16.dp),
             )
           }
@@ -286,7 +297,7 @@ fun SettingsSheetContent(
             text = currentPage.title,
             fontSize = 19.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF101012),
+            color = colors.textPrimary,
           )
         }
       }
@@ -296,14 +307,14 @@ fun SettingsSheetContent(
           Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(Color(0xFFF2F2F5))
+            .background(colors.chipSurface)
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
           imageVector = DeckIcons.Close,
           contentDescription = "Close",
-          tint = Color(0xFF101012),
+          tint = colors.textPrimary,
           modifier = Modifier.size(15.dp),
         )
       }
@@ -342,6 +353,15 @@ fun SettingsSheetContent(
               onSelectMode = { mode ->
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onUpdateSettings(settings.copy(viewMode = mode))
+              },
+            )
+
+            // Clean Appearance switcher (Auto / Light / Dark)
+            AppearancePickerRow(
+              selected = settings.themePreference,
+              onSelect = { pref ->
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onUpdateSettings(settings.copy(themePreference = pref))
               },
             )
 
@@ -530,7 +550,7 @@ fun SettingsSheetContent(
             if (backupMessage != null) {
               Text(
                 text = backupMessage!!,
-                color = Color(0xFF16A34A),
+                color = colors.positive,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -539,7 +559,7 @@ fun SettingsSheetContent(
             if (backupError != null) {
               Text(
                 text = backupError!!,
-                color = Color(0xFFDC2626),
+                color = colors.negative,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -548,6 +568,32 @@ fun SettingsSheetContent(
 
             Spacer(Modifier.height(4.dp))
 
+            val sampleCount = cards.count { DemoSampleDeck.isSampleCard(it) }
+            SettingsCardContainer {
+              if (sampleCount > 0) {
+                SettingsActionRow(
+                  title = "Remove sample cards",
+                  subtitle = "Delete the $sampleCount starter cards and keep yours",
+                  enabled = true,
+                  onClick = {
+                    onClearSampleCards()
+                    backupMessage = "Removed sample cards"
+                    backupError = null
+                  },
+                )
+              } else {
+                SettingsActionRow(
+                  title = "Try 3 sample cards",
+                  subtitle = "Load sample cards with starter tips",
+                  enabled = true,
+                  onClick = {
+                    onLoadSampleDeck()
+                    onDismiss()
+                  },
+                )
+              }
+            }
+
             if (cards.isEmpty()) {
               Box(
                 modifier =
@@ -555,7 +601,7 @@ fun SettingsSheetContent(
                     .fillMaxWidth()
                     .height(48.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFFF5F5F7))
+                    .background(colors.raised)
                     .clickable {
                       onReplayOnboarding()
                       onDismiss()
@@ -564,7 +610,7 @@ fun SettingsSheetContent(
               ) {
                 Text(
                   text = "Replay welcome guide",
-                  color = Color(0xFF101012),
+                  color = colors.textPrimary,
                   fontSize = 14.sp,
                   fontWeight = FontWeight.SemiBold,
                 )
@@ -587,7 +633,7 @@ fun SettingsSheetContent(
                     .fillMaxWidth()
                     .height(48.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFFFEF2F2))
+                    .background(colors.negativeSurface)
                     .pointerInput(cards.size) {
                       awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
@@ -623,7 +669,7 @@ fun SettingsSheetContent(
                 }
                 Text(
                   text = if (fill > 0.1f) "Keep holding..." else "Hold to clear all cards",
-                  color = if (fill > 0.45f) Color.White else Color(0xFFDC2626),
+                  color = if (fill > 0.45f) Color.White else colors.negative,
                   fontSize = 14.sp,
                   fontWeight = FontWeight.SemiBold,
                 )
@@ -700,8 +746,8 @@ fun SettingsSheetContent(
         confirmClear = false
         scope.launch { holdProgress.snapTo(0f) }
       },
-      containerColor = Color.White,
-      contentColor = Color(0xFF101012),
+      containerColor = colors.surface,
+      contentColor = colors.textPrimary,
       shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
       Column(
@@ -717,12 +763,12 @@ fun SettingsSheetContent(
           text = "Are you sure?",
           fontSize = 20.sp,
           fontWeight = FontWeight.SemiBold,
-          color = Color(0xFF101012),
+          color = colors.textPrimary,
         )
         Text(
           text = "This will remove all ${cards.size} cards from your phone.",
           fontSize = 14.sp,
-          color = Color(0xFF69696E),
+          color = colors.textSecondary,
         )
         Row(
           modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -734,7 +780,7 @@ fun SettingsSheetContent(
                 .weight(1f)
                 .height(50.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFF1F1F4))
+                .background(colors.chipSurface)
                 .clickable {
                   confirmClear = false
                   scope.launch { holdProgress.snapTo(0f) }
@@ -743,7 +789,7 @@ fun SettingsSheetContent(
           ) {
             Text(
               text = "Cancel",
-              color = Color(0xFF101012),
+              color = colors.textPrimary,
               fontSize = 15.sp,
               fontWeight = FontWeight.Medium,
             )
@@ -780,14 +826,78 @@ fun SettingsSheetContent(
 private fun SettingsCardContainer(
   content: @Composable ColumnScope.() -> Unit,
 ) {
+  val colors = DeckPalette.colors
   Column(
     modifier =
       Modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(16.dp))
-        .background(Color(0xFFF5F5F7)),
+        .background(colors.raised),
     content = content,
   )
+}
+
+@Composable
+private fun AppearancePickerRow(
+  selected: ThemePreference,
+  onSelect: (ThemePreference) -> Unit,
+) {
+  val colors = DeckPalette.colors
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(16.dp))
+        .background(colors.raised)
+        .padding(horizontal = 16.dp, vertical = 12.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    Text(
+      text = "Appearance",
+      fontSize = 15.sp,
+      fontWeight = FontWeight.Medium,
+      color = colors.textPrimary,
+    )
+    Row(
+      modifier =
+        Modifier
+          .clip(CircleShape)
+          .background(colors.chipSurface)
+          .padding(3.dp),
+      horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      ThemePreference.entries.forEach { option ->
+        val isSelected = option == selected
+        val label =
+          when (option) {
+            ThemePreference.SYSTEM -> "System"
+            ThemePreference.LIGHT -> "Light"
+            ThemePreference.DARK -> "Dark"
+          }
+        Box(
+          modifier =
+            Modifier
+              .height(28.dp)
+              .clip(CircleShape)
+              .background(if (isSelected) colors.surface else Color.Transparent)
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+              ) { onSelect(option) }
+              .padding(horizontal = 12.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (isSelected) colors.textPrimary else colors.textSecondary,
+          )
+        }
+      }
+    }
+  }
 }
 
 /**
@@ -798,6 +908,7 @@ private fun LayoutVisualPicker(
   selectedMode: DeckViewMode,
   onSelectMode: (DeckViewMode) -> Unit,
 ) {
+  val colors = DeckPalette.colors
   Row(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -806,15 +917,15 @@ private fun LayoutVisualPicker(
       val selected = mode == selectedMode
       val bg by
         animateColorAsState(
-          targetValue = if (selected) Color(0xFFFFF8F6) else Color(0xFFF5F5F7),
+          targetValue = if (selected) colors.coralTint else colors.raised,
           label = "layout_card_bg",
         )
       val borderColor by
         animateColorAsState(
-          targetValue = if (selected) Color(0xFFF44D27) else Color.Black.copy(alpha = 0.06f),
+          targetValue = if (selected) colors.coral else colors.borderSubtle,
           label = "layout_card_border",
         )
-      val glyphInk = if (selected) Color(0xFFF44D27) else Color(0xFF8A8A93)
+      val glyphInk = if (selected) colors.coral else colors.textMuted
 
       Column(
         modifier =
@@ -844,7 +955,7 @@ private fun LayoutVisualPicker(
           text = mode.label,
           fontSize = 13.sp,
           fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-          color = if (selected) Color(0xFF101012) else Color(0xFF5A5A62),
+          color = if (selected) colors.textPrimary else colors.textSecondary,
         )
       }
     }
@@ -919,6 +1030,7 @@ private fun SettingsDrillRow(
   value: String,
   onClick: () -> Unit,
 ) {
+  val colors = DeckPalette.colors
   Row(
     modifier =
       Modifier
@@ -936,18 +1048,18 @@ private fun SettingsDrillRow(
       text = title,
       fontSize = 15.sp,
       fontWeight = FontWeight.Medium,
-      color = Color(0xFF101012),
+      color = colors.textPrimary,
       modifier = Modifier.weight(1f),
     )
     Text(
       text = value,
       fontSize = 13.sp,
-      color = Color(0xFF787880),
+      color = colors.textMuted,
     )
     Icon(
       imageVector = SettingsChevronRightIcon,
       contentDescription = null,
-      tint = Color(0xFF9A9AA2),
+      tint = colors.textMuted,
       modifier = Modifier.size(15.dp),
     )
   }
@@ -960,6 +1072,7 @@ private fun SettingsActionRow(
   enabled: Boolean,
   onClick: () -> Unit,
 ) {
+  val colors = DeckPalette.colors
   Row(
     modifier =
       Modifier
@@ -982,18 +1095,18 @@ private fun SettingsActionRow(
         text = title,
         fontSize = 15.sp,
         fontWeight = FontWeight.Medium,
-        color = if (enabled) Color(0xFF101012) else Color(0xFF9A9AA0),
+        color = if (enabled) colors.textPrimary else colors.textMuted,
       )
       Text(
         text = subtitle,
         fontSize = 12.sp,
-        color = Color(0xFF69696E),
+        color = colors.textSecondary,
       )
     }
     Icon(
       imageVector = SettingsChevronRightIcon,
       contentDescription = null,
-      tint = if (enabled) Color(0xFF9A9AA2) else Color(0xFFC4C4CA),
+      tint = if (enabled) colors.textMuted else colors.hairline,
       modifier = Modifier.size(15.dp),
     )
   }
@@ -1014,12 +1127,13 @@ fun BackupPassphraseSheet(
   onConfirm: () -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val colors = DeckPalette.colors
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = Color.White,
-    contentColor = Color(0xFF101012),
+    containerColor = colors.surface,
+    contentColor = colors.textPrimary,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
   ) {
     Column(
@@ -1035,21 +1149,21 @@ fun BackupPassphraseSheet(
         text = title,
         fontSize = 20.sp,
         fontWeight = FontWeight.SemiBold,
-        color = Color(0xFF101012),
+        color = colors.textPrimary,
       )
       Text(
         text = subtitle,
         fontSize = 14.sp,
         lineHeight = 20.sp,
-        color = Color(0xFF69696E),
+        color = colors.textSecondary,
       )
       Row(
         modifier =
           Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0xFFF5F5F7))
-            .border(1.dp, Color(0x12000000), RoundedCornerShape(14.dp))
+            .background(colors.raised)
+            .border(1.dp, colors.borderSubtle, RoundedCornerShape(14.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1063,12 +1177,12 @@ fun BackupPassphraseSheet(
             else PasswordVisualTransformation(),
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
           keyboardActions = KeyboardActions(onDone = { if (confirmEnabled) onConfirm() }),
-          textStyle = TextStyle(color = Color(0xFF101012), fontSize = 16.sp, fontWeight = FontWeight.Medium),
-          cursorBrush = SolidColor(Color(0xFF101012)),
+          textStyle = TextStyle(color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium),
+          cursorBrush = SolidColor(colors.textPrimary),
           modifier = Modifier.weight(1f),
           decorationBox = { inner ->
             if (passphrase.isEmpty()) {
-              Text("Passphrase", color = Color(0xFF919198), fontSize = 16.sp)
+              Text("Passphrase", color = colors.textMuted, fontSize = 16.sp)
             }
             inner()
           },
@@ -1084,7 +1198,7 @@ fun BackupPassphraseSheet(
           Icon(
             imageVector = if (revealPassphrase) DeckIcons.EyeOff else DeckIcons.Eye,
             contentDescription = if (revealPassphrase) "Hide passphrase" else "Show passphrase",
-            tint = Color(0xFF69696E),
+            tint = colors.textSecondary,
             modifier = Modifier.size(16.dp),
           )
         }
@@ -1099,13 +1213,13 @@ fun BackupPassphraseSheet(
               .weight(1f)
               .height(50.dp)
               .clip(CircleShape)
-              .background(Color(0xFFF1F1F4))
+              .background(colors.chipSurface)
               .clickable(onClick = onDismiss),
           contentAlignment = Alignment.Center,
         ) {
           Text(
             text = "Cancel",
-            color = Color(0xFF101012),
+            color = colors.textPrimary,
             fontSize = 15.sp,
             fontWeight = FontWeight.Medium,
           )
@@ -1116,10 +1230,10 @@ fun BackupPassphraseSheet(
           shape = CircleShape,
           colors =
             ButtonDefaults.buttonColors(
-              containerColor = Color(0xFF101012),
-              contentColor = Color.White,
-              disabledContainerColor = Color(0xFFE5E5EA),
-              disabledContentColor = Color(0xFF919198),
+              containerColor = colors.primaryAction,
+              contentColor = colors.onPrimaryAction,
+              disabledContainerColor = colors.hairline,
+              disabledContentColor = colors.textMuted,
             ),
           modifier = Modifier.weight(1.25f).height(50.dp),
         ) {
@@ -1142,6 +1256,7 @@ private fun SettingsToggleRow(
   enabled: Boolean = true,
   onCheckedChange: (Boolean) -> Unit,
 ) {
+  val colors = DeckPalette.colors
   Row(
     modifier =
       Modifier
@@ -1163,12 +1278,12 @@ private fun SettingsToggleRow(
         text = title,
         fontSize = 15.sp,
         fontWeight = FontWeight.Medium,
-        color = if (enabled) Color(0xFF101012) else Color(0xFF9A9AA0),
+        color = if (enabled) colors.textPrimary else colors.textMuted,
       )
       Text(
         text = subtitle,
         fontSize = 12.sp,
-        color = Color(0xFF69696E),
+        color = colors.textSecondary,
       )
     }
     Switch(
@@ -1178,10 +1293,10 @@ private fun SettingsToggleRow(
       colors =
         SwitchDefaults.colors(
           checkedThumbColor = Color.White,
-          checkedTrackColor = Color(0xFFF44D27),
-          checkedBorderColor = Color(0xFFF44D27),
+          checkedTrackColor = colors.coral,
+          checkedBorderColor = colors.coral,
           uncheckedThumbColor = Color.White,
-          uncheckedTrackColor = Color(0xFFD1D1D6),
+          uncheckedTrackColor = colors.hairline,
         ),
     )
   }
@@ -1189,13 +1304,14 @@ private fun SettingsToggleRow(
 
 @Composable
 private fun HairlineDivider() {
+  val colors = DeckPalette.colors
   Box(
     modifier =
       Modifier
         .fillMaxWidth()
         .padding(horizontal = 16.dp)
         .height(1.dp)
-        .background(Color(0xFFE5E5EA)),
+        .background(colors.hairline),
   )
 }
 

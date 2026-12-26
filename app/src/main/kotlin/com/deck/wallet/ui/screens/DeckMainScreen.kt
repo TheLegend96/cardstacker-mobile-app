@@ -177,6 +177,11 @@ fun DeckMainScreen(
   onToggleViewMode: () -> Unit,
   onOpenSettings: () -> Unit,
   onSaveFirstCard: (CardItem) -> Unit = {},
+  onTrySampleCards: (() -> Unit)? = null,
+  onClearSampleCards: () -> Unit = {},
+  onDismissSampleGuide: () -> Unit = {},
+  showSampleGuide: Boolean = false,
+  sampleCardsCount: Int = 0,
   onImportBackupCards: (List<CardItem>) -> Unit = {},
   biometricAvailable: Boolean = false,
   onEnableBiometricLock: (Boolean) -> Unit = {},
@@ -268,13 +273,25 @@ fun DeckMainScreen(
     )
   }
 
+  val colors = DeckPalette.colors
+  val canvasMiddle =
+    if (colors.isDark) {
+      Color(
+        red = (colors.background.red + colors.backgroundBottom.red) * 0.5f,
+        green = (colors.background.green + colors.backgroundBottom.green) * 0.5f,
+        blue = (colors.background.blue + colors.backgroundBottom.blue) * 0.5f,
+      )
+    } else {
+      Color(0xFFE2E2E5)
+    }
+
   Box(
     modifier =
       modifier
         .fillMaxSize()
         .background(
           Brush.linearGradient(
-            colors = listOf(Color(0xFFEAEAEC), Color(0xFFE2E2E5), Color(0xFFDADADE)),
+            colors = listOf(colors.background, canvasMiddle, colors.backgroundBottom),
           ),
         )
         .statusBarsPadding(),
@@ -293,6 +310,7 @@ fun DeckMainScreen(
               onSaveFirstCard(card)
             },
             onImportBackupCards = onImportBackupCards,
+            onTrySampleCards = onTrySampleCards,
             onOpenSettings = onOpenSettings,
           )
         }
@@ -317,20 +335,20 @@ fun DeckMainScreen(
             text = "No matching cards",
             fontSize = 17.sp,
             fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF141418),
+            color = colors.textPrimary,
           )
           Text(
             text = "Try another card name, carrier, or last 4",
             fontSize = 13.sp,
-            color = Color(0xFF6B6B72),
+            color = colors.textMuted,
           )
           Spacer(Modifier.height(6.dp))
           Box(
             modifier =
               Modifier
                 .clip(CircleShape)
-                .background(Color.White)
-                .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+                .background(colors.surface)
+                .border(1.dp, colors.borderSubtle, CircleShape)
                 .clickable {
                   searchQuery = ""
                   searchKind = null
@@ -342,7 +360,7 @@ fun DeckMainScreen(
               text = "Clear filters",
               fontSize = 13.sp,
               fontWeight = FontWeight.Medium,
-              color = Color(0xFF101012),
+              color = colors.textPrimary,
             )
           }
         }
@@ -351,67 +369,112 @@ fun DeckMainScreen(
     } else if (stageActiveCard != null) {
       when (settings.viewMode) {
         DeckViewMode.STACK -> {
-          CardStackStage(
-            allCards = cards,
-            cards = stageCards,
-            filter = filter,
-            showFilters = showFilters,
-            creditCount = creditCount,
-            debitCount = cards.size - creditCount,
-            activeCard = stageActiveCard,
-            isFlipped = isFlipped,
-            isNumberRevealed = isNumberRevealed,
-            copiedField = copiedField,
-            onSelectFilter = onSelectFilter,
-            onAddCard = { onOpenAdd() },
-            onSelectCard = onSelectCard,
-            onSelectCardAndFlip = onSelectCardAndFlip,
-            onToggleFlip = onToggleFlip,
-            onClearFlip = onClearFlip,
-            onToggleReveal = onToggleReveal,
-            onCopyNumber = { onCopyNumber(stageActiveCard) },
-            onEdit = { onOpenEdit(stageActiveCard) },
-            onOpenBankAccount = { onOpenBankAccount(stageActiveCard) },
-            onOpenSettings = onOpenSettings,
-            onFloatPip = { onFloatPip(stageActiveCard) },
-            bottomDockContent = sharedBottomDock,
-            hiddenCardId = hiddenCardId,
-            stackCollapsed = stackCollapsed,
-            stackHidden = stackHidden,
-            onActiveCardBoundsChanged = onActiveCardBoundsChanged,
-            modifier = Modifier.fillMaxSize(),
-          )
+          Box(modifier = Modifier.fillMaxSize()) {
+            CardStackStage(
+              allCards = cards,
+              cards = stageCards,
+              filter = filter,
+              showFilters = showFilters,
+              creditCount = creditCount,
+              debitCount = cards.size - creditCount,
+              activeCard = stageActiveCard,
+              isFlipped = isFlipped,
+              isNumberRevealed = isNumberRevealed,
+              copiedField = copiedField,
+              onSelectFilter = onSelectFilter,
+              onAddCard = { onOpenAdd() },
+              onSelectCard = onSelectCard,
+              onSelectCardAndFlip = onSelectCardAndFlip,
+              onToggleFlip = onToggleFlip,
+              onClearFlip = onClearFlip,
+              onToggleReveal = onToggleReveal,
+              onCopyNumber = { onCopyNumber(stageActiveCard) },
+              onEdit = { onOpenEdit(stageActiveCard) },
+              onOpenBankAccount = { onOpenBankAccount(stageActiveCard) },
+              onOpenSettings = onOpenSettings,
+              onFloatPip = { onFloatPip(stageActiveCard) },
+              bottomDockContent = sharedBottomDock,
+              hiddenCardId = hiddenCardId,
+              stackCollapsed = stackCollapsed,
+              stackHidden = stackHidden,
+              onActiveCardBoundsChanged = onActiveCardBoundsChanged,
+              modifier = Modifier.fillMaxSize(),
+            )
+
+            AnimatedVisibility(
+              visible =
+                showSampleGuide &&
+                  sampleCardsCount > 0 &&
+                  !isFlipped &&
+                  !isSearchOpen &&
+                  !stackCollapsed &&
+                  !stackHidden,
+              enter = fadeIn(tween(180)),
+              exit = fadeOut(tween(140)),
+              modifier =
+                Modifier
+                  .align(Alignment.TopCenter)
+                  .padding(top = 62.dp, start = 18.dp, end = 18.dp)
+                  .zIndex(880f),
+            ) {
+              com.deck.wallet.ui.components.StarterSampleGuideBanner(
+                sampleCount = sampleCardsCount,
+                onRemoveSamples = onClearSampleCards,
+                onDismiss = onDismissSampleGuide,
+              )
+            }
+          }
         }
         DeckViewMode.GRID,
         DeckViewMode.LIST -> {
-          CardCatalogStage(
-            viewMode = settings.viewMode,
-            allCards = cards,
-            cards = stageCards,
-            filter = filter,
-            showFilters = showFilters,
-            creditCount = creditCount,
-            debitCount = cards.size - creditCount,
-            activeCard = stageActiveCard,
-            isFlipped = isFlipped,
-            isNumberRevealed = isNumberRevealed,
-            copiedField = copiedField,
-            onSelectFilter = onSelectFilter,
-            onAddCard = { onOpenAdd() },
-            onSelectCardAndFlip = onSelectCardAndFlip,
-            onToggleFlip = onToggleFlip,
-            onClearFlip = onClearFlip,
-            onToggleReveal = onToggleReveal,
-            onCopyNumber = { card -> onCopyNumber(card) },
-            onEdit = { card -> onOpenEdit(card) },
-            onOpenBankAccount = { card -> onOpenBankAccount(card) },
-            onOpenSettings = onOpenSettings,
-            onFloatPip = { card -> onFloatPip(card) },
-            bottomDockContent = sharedBottomDock,
-            onActiveCardBoundsChanged = onActiveCardBoundsChanged,
-            hiddenCardId = hiddenCardId,
-            modifier = Modifier.fillMaxSize(),
-          )
+          Box(modifier = Modifier.fillMaxSize()) {
+            CardCatalogStage(
+              viewMode = settings.viewMode,
+              allCards = cards,
+              cards = stageCards,
+              filter = filter,
+              showFilters = showFilters,
+              creditCount = creditCount,
+              debitCount = cards.size - creditCount,
+              activeCard = stageActiveCard,
+              isFlipped = isFlipped,
+              isNumberRevealed = isNumberRevealed,
+              copiedField = copiedField,
+              onSelectFilter = onSelectFilter,
+              onAddCard = { onOpenAdd() },
+              onSelectCardAndFlip = onSelectCardAndFlip,
+              onToggleFlip = onToggleFlip,
+              onClearFlip = onClearFlip,
+              onToggleReveal = onToggleReveal,
+              onCopyNumber = { card -> onCopyNumber(card) },
+              onEdit = { card -> onOpenEdit(card) },
+              onOpenBankAccount = { card -> onOpenBankAccount(card) },
+              onOpenSettings = onOpenSettings,
+              onFloatPip = { card -> onFloatPip(card) },
+              bottomDockContent = sharedBottomDock,
+              onActiveCardBoundsChanged = onActiveCardBoundsChanged,
+              hiddenCardId = hiddenCardId,
+              showSampleGuide = showSampleGuide && sampleCardsCount > 0 && !isFlipped && !isSearchOpen,
+              modifier = Modifier.fillMaxSize(),
+            )
+
+            AnimatedVisibility(
+              visible = showSampleGuide && sampleCardsCount > 0 && !isFlipped && !isSearchOpen,
+              enter = fadeIn(tween(180)),
+              exit = fadeOut(tween(140)),
+              modifier =
+                Modifier
+                  .align(Alignment.TopCenter)
+                  .padding(top = 62.dp, start = 18.dp, end = 18.dp)
+                  .zIndex(880f),
+            ) {
+              com.deck.wallet.ui.components.StarterSampleGuideBanner(
+                sampleCount = sampleCardsCount,
+                onRemoveSamples = onClearSampleCards,
+                onDismiss = onDismissSampleGuide,
+              )
+            }
+          }
         }
       }
     }
@@ -1241,12 +1304,13 @@ private fun CardStackStage(
             fadeOut(tween(140)) +
               scaleOut(targetScale = 0.86f),
         ) {
+          val pipColors = DeckPalette.colors
           Row(
             modifier =
               Modifier
                 .shadow(6.dp, CircleShape, ambientColor = Color(0x18101624), spotColor = Color(0x220D1522))
                 .clip(CircleShape)
-                .liquidGlassCapsule(darkGlass = false)
+                .liquidGlassCapsule(darkGlass = pipColors.isDark)
                 .clickable {
                   haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                   onFloatPip()
@@ -1258,14 +1322,14 @@ private fun CardStackStage(
             Icon(
               imageVector = DeckIcons.PipWindow,
               contentDescription = "Minimize card to float over other apps",
-              tint = Color(0xFF171718),
+              tint = pipColors.textPrimary,
               modifier = Modifier.size(17.dp),
             )
             Text(
               text = "Float over apps",
               fontSize = 13.sp,
               fontWeight = FontWeight.SemiBold,
-              color = Color(0xFF171718),
+              color = pipColors.textPrimary,
             )
           }
         }

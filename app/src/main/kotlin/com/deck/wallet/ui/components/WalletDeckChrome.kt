@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -101,13 +102,14 @@ internal fun WalletDeckTopHeader(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.SpaceBetween,
   ) {
+    val colors = DeckPalette.colors
     Text(
       text = "WalletDeck",
       fontFamily = FontFamily.SansSerif,
       fontSize = 22.sp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = 0.4.sp,
-      color = Color(0xFF101012),
+      color = colors.textPrimary,
     )
 
     Row(
@@ -158,6 +160,9 @@ internal fun CalmChromeCircleButton(
   iconSizeDp: Dp = 18.dp,
   elevationDp: Dp = 4.dp,
 ) {
+  val colors = DeckPalette.colors
+  val buttonBg = if (colors.isDark) colors.raised.copy(alpha = 0.96f) else colors.surface.copy(alpha = 0.96f)
+  val buttonBorder = if (colors.isDark) colors.borderSubtle else Color.Black.copy(alpha = 0.08f)
   Box(
     modifier =
       modifier
@@ -169,8 +174,8 @@ internal fun CalmChromeCircleButton(
           spotColor = Color(0x1E000000),
         )
         .clip(CircleShape)
-        .background(Color.White.copy(alpha = 0.96f))
-        .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+        .background(buttonBg)
+        .border(1.dp, buttonBorder, CircleShape)
         .then(
           if (onLongClick != null) {
             Modifier.combinedClickable(
@@ -188,7 +193,7 @@ internal fun CalmChromeCircleButton(
     Icon(
       imageVector = icon,
       contentDescription = contentDescription,
-      tint = Color(0xFF101012),
+      tint = colors.textPrimary,
       modifier = Modifier.size(iconSizeDp),
     )
   }
@@ -388,12 +393,13 @@ internal fun WalletFloatingBottomDock(
       val density = LocalDensity.current
       val segWidthPx = with(density) { segmentWidthDp.toPx() }
 
+      val colors = DeckPalette.colors
       Box(
         modifier =
           Modifier
             .shadow(10.dp, CircleShape, ambientColor = Color(0x18101624), spotColor = Color(0x240D1522))
             .clip(CircleShape)
-            .liquidGlassCapsule(darkGlass = false)
+            .liquidGlassCapsule(darkGlass = colors.isDark)
             .padding(pillPadding)
             .pointerInput(segments, counts) {
               detectHorizontalDragGestures(
@@ -432,7 +438,7 @@ internal fun WalletFloatingBottomDock(
                 scaleY = indicatorScale
               }
               .clip(CircleShape)
-              .background(Color(0xFF171718)),
+              .background(colors.primaryAction),
         )
 
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -444,9 +450,9 @@ internal fun WalletFloatingBottomDock(
               animateColorAsState(
                 targetValue =
                   when {
-                    selected -> Color.White
-                    enabled -> Color(0xFF545455)
-                    else -> Color(0xFF545455).copy(alpha = 0.43f)
+                    selected -> colors.onPrimaryAction
+                    enabled -> colors.textSecondary
+                    else -> colors.textSecondary.copy(alpha = 0.43f)
                   },
                 animationSpec = tween(180),
                 label = "pill_label_color",
@@ -481,7 +487,7 @@ internal fun WalletFloatingBottomDock(
               if (selected) {
                 Text(
                   text = count.toString(),
-                  color = Color.White.copy(alpha = 0.78f),
+                  color = colors.onPrimaryAction.copy(alpha = 0.78f),
                   fontSize = 11.sp,
                   style = TextStyle(fontFeatureSettings = "tnum"),
                   maxLines = 1,
@@ -526,7 +532,8 @@ internal fun InlineSearchBottomDock(
 ) {
   val haptics = LocalHapticFeedback.current
   val keyboardController = LocalSoftwareKeyboardController.current
-  val canvasColor = DeckPalette.colors.background
+  val colors = DeckPalette.colors
+  val canvasColor = colors.background
 
   BackHandler(enabled = true) {
     keyboardController?.hide()
@@ -587,7 +594,7 @@ internal fun InlineSearchBottomDock(
             Modifier
               .width(1.dp)
               .height(16.dp)
-              .background(Color.Black.copy(alpha = 0.12f)),
+              .background(colors.hairline),
         )
         availableNetworks.forEach { net ->
           SearchFilterChip(
@@ -618,7 +625,7 @@ internal fun InlineSearchBottomDock(
             .height(48.dp)
             .shadow(10.dp, CircleShape, ambientColor = Color(0x18101624), spotColor = Color(0x240D1522))
             .clip(CircleShape)
-            .liquidGlassCapsule(darkGlass = false)
+            .liquidGlassCapsule(darkGlass = colors.isDark)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -626,7 +633,7 @@ internal fun InlineSearchBottomDock(
         Icon(
           imageVector = DeckIcons.Search,
           contentDescription = null,
-          tint = Color(0xFF6B6B72),
+          tint = colors.textMuted,
           modifier = Modifier.size(17.dp),
         )
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -634,7 +641,7 @@ internal fun InlineSearchBottomDock(
             Text(
               text = "Search card, carrier, or last 4",
               fontSize = 14.sp,
-              color = Color(0xFF8A8A93),
+              color = colors.textMuted,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -647,11 +654,11 @@ internal fun InlineSearchBottomDock(
               TextStyle(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
-                color = Color(0xFF101012),
+                color = colors.textPrimary,
               ),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
-            cursorBrush = SolidColor(Color(0xFF101012)),
+            cursorBrush = SolidColor(colors.textPrimary),
             modifier = Modifier.fillMaxWidth(),
           )
         }
@@ -661,14 +668,14 @@ internal fun InlineSearchBottomDock(
               Modifier
                 .size(22.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFEAEAEF))
+                .background(colors.chipSurface)
                 .clickable { onQueryChange("") },
             contentAlignment = Alignment.Center,
           ) {
             Icon(
               imageVector = DeckIcons.Close,
               contentDescription = "Clear search",
-              tint = Color(0xFF5A5A62),
+              tint = colors.textSecondary,
               modifier = Modifier.size(12.dp),
             )
           }
@@ -697,15 +704,18 @@ private fun SearchFilterChip(
   selected: Boolean,
   onClick: () -> Unit,
 ) {
+  val colors = DeckPalette.colors
+  val unselectedBg = if (colors.isDark) colors.raised else colors.surface.copy(alpha = 0.94f)
+  val unselectedBorder = if (colors.isDark) colors.borderSubtle else Color.Black.copy(alpha = 0.08f)
   Box(
     modifier =
       Modifier
         .height(32.dp)
         .clip(CircleShape)
-        .background(if (selected) Color(0xFF171718) else Color.White.copy(alpha = 0.94f))
+        .background(if (selected) colors.primaryAction else unselectedBg)
         .border(
           width = 1.dp,
-          color = if (selected) Color(0xFF171718) else Color.Black.copy(alpha = 0.08f),
+          color = if (selected) colors.primaryAction else unselectedBorder,
           shape = CircleShape,
         )
         .clickable(onClick = onClick)
@@ -716,8 +726,172 @@ private fun SearchFilterChip(
       text = label,
       fontSize = 12.sp,
       fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-      color = if (selected) Color.White else Color(0xFF3E3E44),
+      color = if (selected) colors.onPrimaryAction else colors.textSecondary,
       maxLines = 1,
+    )
+  }
+}
+
+/**
+ * Compact 3-step interactive starter walkthrough card shown when sample cards are in the wallet,
+ * guiding new users to explore cards, add their own (+), and remove samples anytime.
+ */
+@Composable
+internal fun StarterSampleGuideBanner(
+  sampleCount: Int,
+  onRemoveSamples: () -> Unit,
+  onDismiss: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colors = DeckPalette.colors
+  val haptics = LocalHapticFeedback.current
+  Column(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .shadow(
+          elevation = if (colors.isDark) 0.dp else 4.dp,
+          shape = RoundedCornerShape(16.dp),
+          ambientColor = Color(0x14000000),
+        )
+        .clip(RoundedCornerShape(16.dp))
+        .background(colors.surface.copy(alpha = if (colors.isDark) 0.94f else 0.96f))
+        .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
+        .padding(horizontal = 14.dp, vertical = 12.dp),
+    verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .size(8.dp)
+              .clip(CircleShape)
+              .background(colors.coral),
+        )
+        Text(
+          text = if (sampleCount == 1) "1 sample card" else "$sampleCount sample cards",
+          fontSize = 13.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = colors.textPrimary,
+        )
+      }
+
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .height(26.dp)
+              .clip(CircleShape)
+              .background(colors.coralTint)
+              .border(1.dp, colors.coral.copy(alpha = 0.28f), CircleShape)
+              .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onRemoveSamples()
+              }
+              .padding(horizontal = 10.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "Remove samples",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.coral,
+          )
+        }
+        Box(
+          modifier =
+            Modifier
+              .size(26.dp)
+              .clip(CircleShape)
+              .background(colors.chipSurface)
+              .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onDismiss()
+              },
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = DeckIcons.Close,
+            contentDescription = "Dismiss guide",
+            tint = colors.textSecondary,
+            modifier = Modifier.size(12.dp),
+          )
+        }
+      }
+    }
+
+    Column(
+      modifier = Modifier.fillMaxWidth(),
+      verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+      StarterStepChip(
+        step = "1",
+        text = "Swipe & tap any card to flip or float",
+        modifier = Modifier.fillMaxWidth(),
+      )
+      StarterStepChip(
+        step = "2",
+        text = "Tap + above to add your own cards",
+        modifier = Modifier.fillMaxWidth(),
+      )
+      StarterStepChip(
+        step = "3",
+        text = "Flip → Edit → Trash deletes one card",
+        modifier = Modifier.fillMaxWidth(),
+      )
+    }
+  }
+}
+
+@Composable
+private fun StarterStepChip(
+  step: String,
+  text: String,
+  modifier: Modifier = Modifier,
+) {
+  val colors = DeckPalette.colors
+  Row(
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(10.dp))
+        .background(colors.raised)
+        .padding(horizontal = 10.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .size(16.dp)
+          .clip(CircleShape)
+          .background(colors.chipSurface),
+      contentAlignment = Alignment.Center,
+    ) {
+      Text(
+        text = step,
+        fontSize = 10.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = colors.textPrimary,
+      )
+    }
+    Text(
+      text = text,
+      fontSize = 12.sp,
+      fontWeight = FontWeight.Medium,
+      color = colors.textSecondary,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
     )
   }
 }

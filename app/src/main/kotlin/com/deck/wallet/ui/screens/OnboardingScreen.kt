@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deck.wallet.R
 import com.deck.wallet.data.DeckBackupHelper
+import com.deck.wallet.model.CardBankMatcher
 import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
@@ -116,6 +117,7 @@ import com.deck.wallet.ui.components.cardNumberVisualTransformation
 import com.deck.wallet.ui.components.expiryFieldError
 import com.deck.wallet.ui.components.expiryVisualTransformation
 import com.deck.wallet.ui.theme.DeckIcons
+import com.deck.wallet.ui.theme.DeckPalette
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -160,6 +162,7 @@ fun OnboardingExperience(
   onSaveFirstCard: (CardItem, Boolean) -> Unit,
   onImportBackupCards: (List<CardItem>) -> Unit,
   onOpenSettings: () -> Unit,
+  onTrySampleCards: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
   biometricAvailable: Boolean = false,
   initialBiometricLock: Boolean = false,
@@ -189,6 +192,8 @@ fun OnboardingExperience(
   var patternId by remember { mutableStateOf<String?>(null) }
   var chosenNetwork by remember { mutableStateOf(CardNetwork.OTHER) }
   var networkManuallyChosen by remember { mutableStateOf(false) }
+  var styleManuallyChosen by remember { mutableStateOf(false) }
+  var kindManuallyChosen by remember { mutableStateOf(false) }
   var pinned by remember { mutableStateOf(true) }
   var cardFlipped by remember { mutableStateOf(initialCardFlipped) }
   var enableBiometricLock by remember { mutableStateOf(initialBiometricLock) }
@@ -219,12 +224,13 @@ fun OnboardingExperience(
   val selectedPattern = CardPattern.entries.firstOrNull { it.id == patternId } ?: selectedFinish.defaultPattern
 
   val effectivePreviewName = nickname.ifBlank { "My card" }
+  val bankSuggestion = remember(nickname) { CardBankMatcher.match(nickname) }
 
   val craftPreviewCard =
     CardItem(
       id = "onboarding-draft",
       nickname = effectivePreviewName,
-      issuer = effectivePreviewName,
+      issuer = bankSuggestion?.bankLabel ?: effectivePreviewName,
       kind = kind,
       network = activeNetwork,
       number = rawDigits,
@@ -378,6 +384,7 @@ fun OnboardingExperience(
                   stepError = null
                   currentStep = OnboardingStep.CARD_IDENTITY
                 },
+                onTrySampleCards = onTrySampleCards,
                 onRestoreBackup = {
                   backupError = null
                   importLauncher.launch(arrayOf("*/*"))
@@ -393,23 +400,43 @@ fun OnboardingExperience(
                 kind = kind,
                 activeNetwork = activeNetwork,
                 nickname = nickname,
+                matchedBankLabel = bankSuggestion?.bankLabel,
                 stepError = stepError,
                 onSelectFinish = { id ->
                   finishId = id
+                  styleManuallyChosen = true
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 },
                 onSelectPattern = { id ->
                   patternId = id
+                  styleManuallyChosen = true
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 },
-                onSelectKind = { next -> kind = next },
+                onSelectKind = { next ->
+                  kind = next
+                  kindManuallyChosen = true
+                },
                 onSelectNetwork = { net ->
                   chosenNetwork = net
                   networkManuallyChosen = true
                 },
-                onNicknameChange = {
-                  nickname = it.take(38)
+                onNicknameChange = { nextName ->
+                  val clamped = nextName.take(38)
+                  nickname = clamped
                   stepError = null
+                  val match = CardBankMatcher.match(clamped)
+                  if (match != null) {
+                    if (!styleManuallyChosen) {
+                      finishId = match.finish.id
+                      patternId = match.pattern.id
+                    }
+                    if (!kindManuallyChosen && match.suggestedKind != null) {
+                      kind = match.suggestedKind
+                    }
+                    if (!networkManuallyChosen && rawDigits.length < 4 && match.suggestedNetwork != null) {
+                      chosenNetwork = match.suggestedNetwork
+                    }
+                  }
                 },
                 onContinue = { advanceFromIdentity() },
               )
@@ -484,6 +511,7 @@ fun OnboardingExperience(
       }
 
       if (currentStep == OnboardingStep.CARD_IDENTITY || currentStep == OnboardingStep.CARD_NUMBERS) {
+        val colors = DeckPalette.colors
         Box(
           modifier =
             Modifier
@@ -497,8 +525,8 @@ fun OnboardingExperience(
               shape = CircleShape,
               colors =
                 ButtonDefaults.buttonColors(
-                  containerColor = Color(0xFF171718),
-                  contentColor = Color.White,
+                  containerColor = colors.primaryAction,
+                  contentColor = colors.onPrimaryAction,
                 ),
               modifier = Modifier.fillMaxWidth().height(54.dp),
             ) {
@@ -524,8 +552,8 @@ fun OnboardingExperience(
               shape = CircleShape,
               colors =
                 ButtonDefaults.buttonColors(
-                  containerColor = Color(0xFF171718),
-                  contentColor = Color.White,
+                  containerColor = colors.primaryAction,
+                  contentColor = colors.onPrimaryAction,
                 ),
               modifier = Modifier.fillMaxWidth().height(54.dp),
             ) {
@@ -600,6 +628,7 @@ private fun OnboardingTopBar(
   onBack: () -> Unit,
   onOpenSettings: () -> Unit,
 ) {
+  val colors = DeckPalette.colors
   if (step == OnboardingStep.WELCOME) {
     Row(
       modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -636,8 +665,8 @@ private fun OnboardingTopBar(
             Modifier
               .height(32.dp)
               .clip(CircleShape)
-              .background(Color.White.copy(alpha = 0.88f))
-              .border(1.dp, Color(0x12000000), CircleShape)
+              .background(colors.surface.copy(alpha = 0.92f))
+              .border(1.dp, colors.borderSubtle, CircleShape)
               .padding(horizontal = 12.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -645,12 +674,12 @@ private fun OnboardingTopBar(
           Icon(
             imageVector = DeckIcons.Lock,
             contentDescription = null,
-            tint = Color(0xFF4E4E52),
+            tint = colors.textSecondary,
             modifier = Modifier.size(12.dp),
           )
           Text(
             text = "Offline · AES-256",
-            color = Color(0xFF4E4E52),
+            color = colors.textSecondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
           )
@@ -661,15 +690,15 @@ private fun OnboardingTopBar(
             Modifier
               .size(36.dp)
               .clip(CircleShape)
-              .background(Color.White.copy(alpha = 0.88f))
-              .border(1.dp, Color(0x12000000), CircleShape)
+              .background(colors.surface.copy(alpha = 0.92f))
+              .border(1.dp, colors.borderSubtle, CircleShape)
               .clickable(onClick = onOpenSettings),
           contentAlignment = Alignment.Center,
         ) {
           Icon(
             imageVector = DeckIcons.SettingsCog,
             contentDescription = "Open settings",
-            tint = Color(0xFF171718),
+            tint = colors.textPrimary,
             modifier = Modifier.size(17.dp),
           )
         }
@@ -690,15 +719,15 @@ private fun OnboardingTopBar(
         Modifier
           .size(36.dp)
           .clip(CircleShape)
-          .background(Color.White.copy(alpha = 0.9f))
-          .border(1.dp, Color(0x12000000), CircleShape)
+          .background(colors.surface.copy(alpha = 0.92f))
+          .border(1.dp, colors.borderSubtle, CircleShape)
           .clickable(onClick = onBack),
       contentAlignment = Alignment.Center,
     ) {
       Icon(
         imageVector = DeckIcons.ArrowLeft,
         contentDescription = "Back",
-        tint = Color(0xFF171718),
+        tint = colors.textPrimary,
         modifier = Modifier.size(16.dp),
       )
     }
@@ -718,7 +747,7 @@ private fun OnboardingTopBar(
           )
         val color by
           animateColorAsState(
-            targetValue = if (active || done) Color(0xFF171718) else Color(0xFFC8C8CE),
+            targetValue = if (active || done) colors.primaryAction else colors.hairline,
             animationSpec = tween(220),
             label = "step_pill_color",
           )
@@ -739,7 +768,7 @@ private fun OnboardingTopBar(
     ) {
       Text(
         text = "$stepNumber/2",
-        color = Color(0xFF69696E),
+        color = colors.textMuted,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         style = TextStyle(fontFeatureSettings = "tnum"),
@@ -754,10 +783,12 @@ private fun StoryOnboardingStage(
   onGetStarted: () -> Unit,
   onRestoreBackup: () -> Unit,
   backupError: String?,
+  onTrySampleCards: (() -> Unit)? = null,
 ) {
   val pagerState = rememberPagerState(initialPage = initialSlideIndex, pageCount = { STORY_SLIDES.size })
   val scope = rememberCoroutineScope()
   val haptics = LocalHapticFeedback.current
+  val colors = DeckPalette.colors
   val currentSlide = STORY_SLIDES[pagerState.currentPage]
 
   Column(
@@ -796,7 +827,7 @@ private fun StoryOnboardingStage(
           )
         val dotColor by
           animateColorAsState(
-            targetValue = if (selected) Color(0xFF171718) else Color(0xFFC5C5CB),
+            targetValue = if (selected) colors.primaryAction else colors.hairline,
             animationSpec = tween(200),
             label = "story_dot_c",
           )
@@ -832,20 +863,20 @@ private fun StoryOnboardingStage(
           lineHeight = 36.sp,
           fontWeight = FontWeight.SemiBold,
           letterSpacing = (-0.5).sp,
-          color = Color(0xFF141416),
+          color = colors.textPrimary,
           textAlign = TextAlign.Center,
         )
         Text(
           text = slide.subtitle,
           fontSize = 15.sp,
           lineHeight = 22.sp,
-          color = Color(0xFF5D5752),
+          color = colors.textSecondary,
           textAlign = TextAlign.Center,
         )
       }
     }
 
-    Spacer(Modifier.height(28.dp))
+    Spacer(Modifier.height(24.dp))
 
     Button(
       onClick = {
@@ -855,8 +886,8 @@ private fun StoryOnboardingStage(
       shape = CircleShape,
       colors =
         ButtonDefaults.buttonColors(
-          containerColor = Color(0xFF171718),
-          contentColor = Color.White,
+          containerColor = colors.primaryAction,
+          contentColor = colors.onPrimaryAction,
         ),
       modifier = Modifier.fillMaxWidth().height(54.dp),
     ) {
@@ -873,7 +904,32 @@ private fun StoryOnboardingStage(
       )
     }
 
-    Spacer(Modifier.height(10.dp))
+    if (onTrySampleCards != null) {
+      Spacer(Modifier.height(10.dp))
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(CircleShape)
+            .background(colors.surface.copy(alpha = 0.92f))
+            .border(1.dp, colors.borderSubtle, CircleShape)
+            .clickable {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onTrySampleCards()
+            },
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Try 3 sample cards",
+          color = colors.textPrimary,
+          fontSize = 14.sp,
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
+    }
+
+    Spacer(Modifier.height(8.dp))
 
     TextButton(
       onClick = onRestoreBackup,
@@ -881,7 +937,7 @@ private fun StoryOnboardingStage(
     ) {
       Text(
         text = "Restore encrypted backup",
-        color = Color(0xFF545458),
+        color = colors.textSecondary,
         fontSize = 14.sp,
         fontWeight = FontWeight.Medium,
       )
@@ -890,7 +946,7 @@ private fun StoryOnboardingStage(
     if (backupError != null) {
       Text(
         text = backupError,
-        color = Color(0xFFDC2626),
+        color = colors.negative,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
         textAlign = TextAlign.Center,
@@ -901,6 +957,7 @@ private fun StoryOnboardingStage(
 
 @Composable
 private fun OnboardingPipHero() {
+  val colors = DeckPalette.colors
   Box(
     modifier = Modifier.size(width = 328.dp, height = 340.dp),
     contentAlignment = Alignment.Center,
@@ -913,8 +970,8 @@ private fun OnboardingPipHero() {
           .offset(x = (-22).dp, y = 58.dp)
           .shadow(16.dp, RoundedCornerShape(20.dp), ambientColor = Color(0x1F000000))
           .clip(RoundedCornerShape(20.dp))
-          .background(Color.White)
-          .border(1.dp, Color(0x14000000), RoundedCornerShape(20.dp))
+          .background(colors.surface)
+          .border(1.dp, colors.borderSubtle, RoundedCornerShape(20.dp))
           .padding(14.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -925,13 +982,13 @@ private fun OnboardingPipHero() {
       ) {
         Text(
           text = "Skyline Rail",
-          color = Color(0xFF141416),
+          color = colors.textPrimary,
           fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
         )
         Text(
           text = "₹2,490",
-          color = Color(0xFF141416),
+          color = colors.textPrimary,
           fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
           style = TextStyle(fontFeatureSettings = "tnum"),
@@ -941,7 +998,7 @@ private fun OnboardingPipHero() {
       Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
           text = "Card number",
-          color = Color(0xFF69696E),
+          color = colors.textSecondary,
           fontSize = 11.sp,
           fontWeight = FontWeight.Medium,
         )
@@ -950,13 +1007,13 @@ private fun OnboardingPipHero() {
             Modifier
               .fillMaxWidth()
               .clip(RoundedCornerShape(10.dp))
-              .background(Color(0xFFF5F5F7))
-              .border(1.2.dp, Color(0xFF171718), RoundedCornerShape(10.dp))
+              .background(colors.raised)
+              .border(1.2.dp, colors.primaryAction, RoundedCornerShape(10.dp))
               .padding(horizontal = 12.dp, vertical = 9.dp),
         ) {
           Text(
             text = "4532  8910  |",
-            color = Color(0xFF141416),
+            color = colors.textPrimary,
             fontSize = 13.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold,
@@ -970,24 +1027,24 @@ private fun OnboardingPipHero() {
             Modifier
               .weight(1f)
               .clip(RoundedCornerShape(10.dp))
-              .background(Color(0xFFF5F5F7))
+              .background(colors.raised)
               .padding(horizontal = 10.dp, vertical = 7.dp),
           verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-          Text("Expiry", color = Color(0xFF69696E), fontSize = 10.sp)
-          Text("08/29", color = Color(0xFF141416), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+          Text("Expiry", color = colors.textSecondary, fontSize = 10.sp)
+          Text("08/29", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
         Column(
           modifier =
             Modifier
               .weight(1f)
               .clip(RoundedCornerShape(10.dp))
-              .background(Color(0xFFF5F5F7))
+              .background(colors.raised)
               .padding(horizontal = 10.dp, vertical = 7.dp),
           verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-          Text("CVV", color = Color(0xFF69696E), fontSize = 10.sp)
-          Text("418", color = Color(0xFF141416), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+          Text("CVV", color = colors.textSecondary, fontSize = 10.sp)
+          Text("418", color = colors.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
       }
 
@@ -997,12 +1054,12 @@ private fun OnboardingPipHero() {
             .fillMaxWidth()
             .height(34.dp)
             .clip(CircleShape)
-            .background(Color(0xFF171718)),
+            .background(colors.primaryAction),
         contentAlignment = Alignment.Center,
       ) {
         Text(
           text = "Pay ₹2,490",
-          color = Color.White,
+          color = colors.onPrimaryAction,
           fontSize = 12.sp,
           fontWeight = FontWeight.SemiBold,
         )
@@ -1010,9 +1067,10 @@ private fun OnboardingPipHero() {
     }
 
     // Subtle pointer arc from floating PiP window down to active typing box
+    val arcInk = colors.textSecondary.copy(alpha = 0.45f)
     Canvas(modifier = Modifier.fillMaxSize()) {
       drawArc(
-        color = Color(0x45171718),
+        color = arcInk,
         startAngle = 310f,
         sweepAngle = 82f,
         useCenter = false,
@@ -1180,14 +1238,15 @@ private fun OnboardingStackHero() {
     }
 
     // Grounded bank details chip peeking at bottom edge
+    val chipColors = DeckPalette.colors
     Row(
       modifier =
         Modifier
           .offset(x = 34.dp, y = 104.dp)
           .shadow(10.dp, CircleShape, ambientColor = Color(0x1E000000))
           .clip(CircleShape)
-          .background(Color.White)
-          .border(1.dp, Color(0x14000000), CircleShape)
+          .background(chipColors.surface)
+          .border(1.dp, chipColors.borderSubtle, CircleShape)
           .padding(horizontal = 14.dp, vertical = 9.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1195,12 +1254,12 @@ private fun OnboardingStackHero() {
       Icon(
         imageVector = DeckIcons.Lock,
         contentDescription = null,
-        tint = Color(0xFF171718),
+        tint = chipColors.textPrimary,
         modifier = Modifier.size(14.dp),
       )
       Text(
         text = "Savings A/c & IFSC locked",
-        color = Color(0xFF141416),
+        color = chipColors.textPrimary,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
       )
@@ -1210,6 +1269,7 @@ private fun OnboardingStackHero() {
 
 @Composable
 private fun OnboardingVaultHero() {
+  val colors = DeckPalette.colors
   Column(
     modifier = Modifier.width(284.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1249,8 +1309,8 @@ private fun OnboardingVaultHero() {
           .fillMaxWidth()
           .shadow(10.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x16000000))
           .clip(RoundedCornerShape(16.dp))
-          .background(Color.White)
-          .border(1.dp, Color(0x10000000), RoundedCornerShape(16.dp))
+          .background(colors.surface)
+          .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
           .padding(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -1263,6 +1323,7 @@ private fun OnboardingVaultHero() {
 
 @Composable
 private fun SecurityProofRow(icon: ImageVector, label: String) {
+  val colors = DeckPalette.colors
   Row(
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1272,19 +1333,19 @@ private fun SecurityProofRow(icon: ImageVector, label: String) {
         Modifier
           .size(24.dp)
           .clip(CircleShape)
-          .background(Color(0xFFF3F3F6)),
+          .background(colors.raised),
       contentAlignment = Alignment.Center,
     ) {
       Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = Color(0xFF171718),
+        tint = colors.textPrimary,
         modifier = Modifier.size(14.dp),
       )
     }
     Text(
       text = label,
-      color = Color(0xFF141416),
+      color = colors.textPrimary,
       fontSize = 13.sp,
       fontWeight = FontWeight.Medium,
     )
@@ -1299,6 +1360,7 @@ private fun CardIdentityStage(
   kind: CardKind,
   activeNetwork: CardNetwork,
   nickname: String,
+  matchedBankLabel: String? = null,
   stepError: String?,
   onSelectFinish: (String) -> Unit,
   onSelectPattern: (String) -> Unit,
@@ -1307,6 +1369,7 @@ private fun CardIdentityStage(
   onNicknameChange: (String) -> Unit,
   onContinue: () -> Unit,
 ) {
+  val colors = DeckPalette.colors
   Column(
     modifier = Modifier.fillMaxWidth(),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1317,7 +1380,7 @@ private fun CardIdentityStage(
       fontSize = 26.sp,
       fontWeight = FontWeight.SemiBold,
       letterSpacing = (-0.4).sp,
-      color = Color(0xFF141416),
+      color = colors.textPrimary,
       modifier = Modifier.fillMaxWidth(),
     )
 
@@ -1340,8 +1403,8 @@ private fun CardIdentityStage(
       onSelectFinish = onSelectFinish,
       onSelectPattern = onSelectPattern,
       initialTab = CardStyleTab.COLOR,
-      tabContainerColor = Color.White.copy(alpha = 0.72f),
-      patternChipIdleColor = Color.White.copy(alpha = 0.78f),
+      tabContainerColor = colors.chipSurface,
+      patternChipIdleColor = colors.raised,
     )
 
     CardKindAndNetworkRow(
@@ -1349,7 +1412,7 @@ private fun CardIdentityStage(
       activeNetwork = activeNetwork,
       onSelectKind = onSelectKind,
       onSelectNetwork = onSelectNetwork,
-      surfaceBg = Color.White.copy(alpha = 0.9f),
+      surfaceBg = colors.surface,
     )
 
     Column(
@@ -1357,8 +1420,8 @@ private fun CardIdentityStage(
         Modifier
           .fillMaxWidth()
           .clip(RoundedCornerShape(16.dp))
-          .background(Color.White)
-          .border(1.dp, Color(0x10000000), RoundedCornerShape(16.dp))
+          .background(colors.surface)
+          .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
           .padding(horizontal = 16.dp),
     ) {
       CleanRowInput(
@@ -1367,16 +1430,25 @@ private fun CardIdentityStage(
         onValueChange = onNicknameChange,
         placeholder = "e.g. HDFC Infinia",
         fieldDescription = "Onboarding card name",
-        textStyle = TextStyle(color = Color(0xFF101012), fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
+        textStyle = TextStyle(color = colors.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
         keyboardActions = KeyboardActions(onNext = { onContinue() }),
       )
+      if (matchedBankLabel != null) {
+        Text(
+          text = "Matched · $matchedBankLabel (${selectedFinish.label})",
+          color = colors.textMuted,
+          fontSize = 11.sp,
+          fontWeight = FontWeight.Medium,
+          modifier = Modifier.padding(bottom = 10.dp),
+        )
+      }
     }
 
     if (stepError != null) {
       Text(
         text = stepError,
-        color = Color(0xFFDC2626),
+        color = DeckPalette.colors.negative,
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier.fillMaxWidth(),
@@ -1466,13 +1538,14 @@ private fun CardNumbersStage(
           modifier = Modifier.fillMaxWidth(),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+          val colors = DeckPalette.colors
           Column(
             modifier =
               Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color.White)
-                .border(1.dp, Color(0x10000000), RoundedCornerShape(16.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
                 .padding(horizontal = 16.dp),
           ) {
             CleanRowInput(
@@ -1483,7 +1556,7 @@ private fun CardNumbersStage(
               fieldDescription = "Onboarding card number",
               textStyle =
                 TextStyle(
-                  color = Color(0xFF101012),
+                  color = colors.textPrimary,
                   fontSize = 16.sp,
                   fontWeight = FontWeight.Medium,
                   letterSpacing = 0.4.sp,
@@ -1518,7 +1591,7 @@ private fun CardNumbersStage(
               val filled = rawDigits.length >= threshold
               val barColor by
                 animateColorAsState(
-                  targetValue = if (filled) Color(0xFF171718) else Color(0xFFD2D2D8),
+                  targetValue = if (filled) colors.primaryAction else colors.hairline,
                   animationSpec = tween(180),
                   label = "digit_group_bar",
                 )
@@ -1535,12 +1608,13 @@ private fun CardNumbersStage(
 
           Text(
             text = "16 digits automatically flips the card",
-            color = Color(0xFF69696E),
+            color = colors.textSecondary,
             fontSize = 12.sp,
             modifier = Modifier.padding(horizontal = 4.dp),
           )
         }
       } else {
+        val colors = DeckPalette.colors
         Column(
           modifier = Modifier.fillMaxWidth(),
           verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1550,8 +1624,8 @@ private fun CardNumbersStage(
               Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color.White)
-                .border(1.dp, Color(0x10000000), RoundedCornerShape(16.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
                 .padding(horizontal = 16.dp),
           ) {
             var expiryFocused by remember { mutableStateOf(false) }
@@ -1582,7 +1656,7 @@ private fun CardNumbersStage(
                 onFocusChange = { expiryFocused = it },
                 textStyle =
                   TextStyle(
-                    color = Color(0xFF101012),
+                    color = colors.textPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     fontFeatureSettings = "tnum",
@@ -1603,7 +1677,7 @@ private fun CardNumbersStage(
                 modifier = Modifier.weight(1f).focusRequester(expiryFocus),
               )
 
-              Box(modifier = Modifier.width(1.dp).height(44.dp).background(Color(0xFFE3E3E6)))
+              Box(modifier = Modifier.width(1.dp).height(44.dp).background(colors.hairline))
 
               CleanRowInput(
                 label = "CVV",
@@ -1621,7 +1695,7 @@ private fun CardNumbersStage(
                 fieldDescription = "Onboarding CVV",
                 textStyle =
                   TextStyle(
-                    color = Color(0xFF101012),
+                    color = colors.textPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Medium,
                     fontFeatureSettings = "tnum",
@@ -1657,12 +1731,12 @@ private fun CardNumbersStage(
                 Icon(
                   imageVector = DeckIcons.Lock,
                   contentDescription = null,
-                  tint = Color(0xFF69696E),
+                  tint = colors.textSecondary,
                   modifier = Modifier.size(13.dp),
                 )
                 Text(
                   text = "Bank account · Locked with fingerprint",
-                  color = Color(0xFF69696E),
+                  color = colors.textSecondary,
                   fontSize = 12.sp,
                   fontWeight = FontWeight.Medium,
                 )
@@ -1676,7 +1750,7 @@ private fun CardNumbersStage(
                 fieldDescription = "Onboarding account number",
                 textStyle =
                   TextStyle(
-                    color = Color(0xFF101012),
+                    color = colors.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     fontFeatureSettings = "tnum",
@@ -1694,7 +1768,7 @@ private fun CardNumbersStage(
                 fieldDescription = "Onboarding IFSC code",
                 textStyle =
                   TextStyle(
-                    color = Color(0xFF101012),
+                    color = colors.textPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 0.6.sp,
@@ -1717,8 +1791,8 @@ private fun CardNumbersStage(
                 Modifier
                   .fillMaxWidth()
                   .clip(RoundedCornerShape(16.dp))
-                  .background(Color.White)
-                  .border(1.dp, Color(0x10000000), RoundedCornerShape(16.dp))
+                  .background(colors.surface)
+                  .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
                   .clickable { onToggleBiometricLock(!enableBiometricLock) }
                   .padding(horizontal = 16.dp, vertical = 10.dp),
               verticalAlignment = Alignment.CenterVertically,
@@ -1727,7 +1801,7 @@ private fun CardNumbersStage(
               Icon(
                 imageVector = DeckIcons.ShieldCheck,
                 contentDescription = null,
-                tint = Color(0xFF171718),
+                tint = colors.textPrimary,
                 modifier = Modifier.size(16.dp),
               )
               Column(
@@ -1736,13 +1810,13 @@ private fun CardNumbersStage(
               ) {
                 Text(
                   text = "Lock app with fingerprint",
-                  color = Color(0xFF101012),
+                  color = colors.textPrimary,
                   fontSize = 14.sp,
                   fontWeight = FontWeight.Medium,
                 )
                 Text(
                   text = "Require phone unlock on open",
-                  color = Color(0xFF69696E),
+                  color = colors.textSecondary,
                   fontSize = 12.sp,
                 )
               }
@@ -1752,9 +1826,9 @@ private fun CardNumbersStage(
                 colors =
                   SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = Color(0xFF101012),
+                    checkedTrackColor = colors.coral,
                     uncheckedThumbColor = Color.White,
-                    uncheckedTrackColor = Color(0xFFD1D1D6),
+                    uncheckedTrackColor = colors.hairline,
                   ),
               )
             }
@@ -1770,15 +1844,15 @@ private fun CardNumbersStage(
                 Modifier
                   .height(34.dp)
                   .clip(CircleShape)
-                  .background(if (pinned) Color(0xFF171718) else Color.White.copy(alpha = 0.9f))
-                  .border(1.dp, Color(0x12000000), CircleShape)
+                  .background(if (pinned) colors.primaryAction else colors.surface.copy(alpha = 0.92f))
+                  .border(1.dp, colors.borderSubtle, CircleShape)
                   .clickable(onClick = onTogglePin)
                   .padding(horizontal = 14.dp),
               contentAlignment = Alignment.Center,
             ) {
               Text(
                 text = "Favorite",
-                color = if (pinned) Color.White else Color(0xFF5D5752),
+                color = if (pinned) colors.onPrimaryAction else colors.textSecondary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
               )
@@ -1787,7 +1861,7 @@ private fun CardNumbersStage(
             TextButton(onClick = onToggleCardFlip) {
               Text(
                 text = "Edit digits",
-                color = Color(0xFF545458),
+                color = colors.textSecondary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
               )
@@ -1800,7 +1874,7 @@ private fun CardNumbersStage(
     if (stepError != null) {
       Text(
         text = stepError,
-        color = Color(0xFFDC2626),
+        color = DeckPalette.colors.negative,
         fontSize = 13.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier.fillMaxWidth(),
@@ -1811,13 +1885,17 @@ private fun CardNumbersStage(
 
 @Composable
 private fun VaultDealOverlay(card: CardItem) {
+  val colors = DeckPalette.colors
+  val canvasMiddle =
+    if (colors.isDark) colors.background
+    else Color(0xFFE2E2E5)
   Box(
     modifier =
       Modifier
         .fillMaxSize()
         .background(
           Brush.linearGradient(
-            colors = listOf(Color(0xFFEAEAEC), Color(0xFFE2E2E5), Color(0xFFDADADE)),
+            colors = listOf(colors.background, canvasMiddle, colors.backgroundBottom),
           ),
         )
         .padding(28.dp),
@@ -1843,7 +1921,7 @@ private fun VaultDealOverlay(card: CardItem) {
         modifier =
           Modifier
             .clip(CircleShape)
-            .background(Color(0xFF171718))
+            .background(colors.primaryAction)
             .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1851,12 +1929,12 @@ private fun VaultDealOverlay(card: CardItem) {
         Icon(
           imageVector = DeckIcons.ShieldCheck,
           contentDescription = null,
-          tint = Color.White,
+          tint = colors.onPrimaryAction,
           modifier = Modifier.size(16.dp),
         )
         Text(
           text = "Saved · ${card.nickname}",
-          color = Color.White,
+          color = colors.onPrimaryAction,
           fontSize = 13.sp,
           fontWeight = FontWeight.SemiBold,
         )

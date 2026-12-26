@@ -861,3 +861,175 @@ object CardFormatter {
       }
     }
 }
+
+data class CardBrandSuggestion(
+  val bankLabel: String,
+  val finish: CardFinish,
+  val pattern: CardPattern,
+  val suggestedKind: CardKind? = null,
+  val suggestedNetwork: CardNetwork? = null,
+)
+
+/**
+ * 100% offline issuer & card-line matcher. Maps typed card nicknames (e.g., "HDFC Infinia",
+ * "Swiggy", "SBI Cashback", "ICICI Amazon Pay", "IDFC", "Amex Platinum") to authentic card
+ * finishes, surface patterns, and issuer names without requiring network access.
+ */
+object CardBankMatcher {
+  private data class BrandRule(
+    val tokens: List<String>,
+    val suggestion: CardBrandSuggestion,
+  )
+
+  private val RULES: List<BrandRule> =
+    listOf(
+      BrandRule(
+        listOf("swiggy"),
+        CardBrandSuggestion("HDFC Bank", CardFinish.COPPER, CardPattern.DIAGONAL, CardKind.CREDIT, CardNetwork.MASTERCARD),
+      ),
+      BrandRule(
+        listOf("infinia"),
+        CardBrandSuggestion("HDFC Bank", CardFinish.NAVY_PRISM, CardPattern.PRISM, CardKind.CREDIT, CardNetwork.VISA),
+      ),
+      BrandRule(
+        listOf("regalia"),
+        CardBrandSuggestion("HDFC Bank", CardFinish.GOLD, CardPattern.PINSTRIPE, CardKind.CREDIT),
+      ),
+      BrandRule(
+        listOf("diners", "dcb"),
+        CardBrandSuggestion("HDFC Bank", CardFinish.TEAL, CardPattern.PRISM, CardKind.CREDIT),
+      ),
+      BrandRule(
+        listOf("millennia", "moneyback", "hdfc"),
+        CardBrandSuggestion("HDFC Bank", CardFinish.NAVY_PRISM, CardPattern.PRISM),
+      ),
+      BrandRule(
+        listOf("cashback sbi", "sbi cashback"),
+        CardBrandSuggestion("State Bank of India", CardFinish.VIOLET_INK, CardPattern.PRISM, CardKind.CREDIT, CardNetwork.VISA),
+      ),
+      BrandRule(
+        listOf("sbi", "simplyclick", "simplysave"),
+        CardBrandSuggestion("State Bank of India", CardFinish.COBALT, CardPattern.WAVES),
+      ),
+      BrandRule(
+        listOf("emeralde"),
+        CardBrandSuggestion("ICICI Bank", CardFinish.EMERALD, CardPattern.WAVES, CardKind.CREDIT),
+      ),
+      BrandRule(
+        listOf("amazon pay", "amazonpay", "apay"),
+        CardBrandSuggestion("ICICI Bank", CardFinish.OBSIDIAN, CardPattern.CARBON, CardKind.CREDIT, CardNetwork.VISA),
+      ),
+      BrandRule(
+        listOf("sapphiro"),
+        CardBrandSuggestion("ICICI Bank", CardFinish.COBALT, CardPattern.PRISM, CardKind.CREDIT),
+      ),
+      BrandRule(
+        listOf("rubyx", "coral", "icici"),
+        CardBrandSuggestion("ICICI Bank", CardFinish.COPPER, CardPattern.WAVES),
+      ),
+      BrandRule(
+        listOf("live+", "live plus"),
+        CardBrandSuggestion("HSBC", CardFinish.CRIMSON, CardPattern.SLASH, CardKind.CREDIT, CardNetwork.VISA),
+      ),
+      BrandRule(
+        listOf("hsbc", "premier"),
+        CardBrandSuggestion("HSBC", CardFinish.SLATE, CardPattern.DIAGONAL),
+      ),
+      BrandRule(
+        listOf("idfc"),
+        CardBrandSuggestion("IDFC FIRST Bank", CardFinish.BURGUNDY, CardPattern.WAVES),
+      ),
+      BrandRule(
+        listOf("magnus"),
+        CardBrandSuggestion("Axis Bank", CardFinish.BURGUNDY, CardPattern.PRISM, CardKind.CREDIT),
+      ),
+      BrandRule(
+        listOf("atlas"),
+        CardBrandSuggestion("Axis Bank", CardFinish.TEAL, CardPattern.ORBIT, CardKind.CREDIT),
+      ),
+      BrandRule(
+        listOf("ace", "airtel axis", "flipkart axis", "axis"),
+        CardBrandSuggestion("Axis Bank", CardFinish.BURGUNDY, CardPattern.DIAGONAL),
+      ),
+      BrandRule(
+        listOf("jupiter", "csb"),
+        CardBrandSuggestion("Jupiter · Federal", CardFinish.COPPER, CardPattern.ORBIT),
+      ),
+      BrandRule(
+        listOf("fi money", "fi "),
+        CardBrandSuggestion("Federal Bank", CardFinish.EMERALD, CardPattern.WAVES, CardKind.DEBIT, CardNetwork.VISA),
+      ),
+      BrandRule(
+        listOf("federal"),
+        CardBrandSuggestion("Federal Bank", CardFinish.SANDSTONE, CardPattern.PINSTRIPE),
+      ),
+      BrandRule(
+        listOf("yes bank", "yesbank", "yes select"),
+        CardBrandSuggestion("YES Bank", CardFinish.COBALT, CardPattern.DIAGONAL),
+      ),
+      BrandRule(
+        listOf("kotak", "811"),
+        CardBrandSuggestion("Kotak Mahindra", CardFinish.CRIMSON, CardPattern.SLASH),
+      ),
+      BrandRule(
+        listOf("amex", "american express"),
+        CardBrandSuggestion("American Express", CardFinish.SANDSTONE, CardPattern.PINSTRIPE, CardKind.CREDIT, CardNetwork.AMEX),
+      ),
+      BrandRule(
+        listOf("onecard", "one card"),
+        CardBrandSuggestion("OneCard", CardFinish.MIDNIGHT_CARBON, CardPattern.CARBON, CardKind.CREDIT, CardNetwork.VISA),
+      ),
+      BrandRule(
+        listOf("tata neu", "neu"),
+        CardBrandSuggestion("HDFC Tata Neu", CardFinish.VIOLET_INK, CardPattern.ORBIT, CardKind.CREDIT, CardNetwork.RUPAY),
+      ),
+      BrandRule(
+        listOf("scapia"),
+        CardBrandSuggestion("Federal Bank", CardFinish.VIOLET_INK, CardPattern.ORBIT, CardKind.CREDIT, CardNetwork.VISA),
+      ),
+      BrandRule(
+        listOf("indusind", "tiger"),
+        CardBrandSuggestion("IndusInd Bank", CardFinish.MIDNIGHT_CARBON, CardPattern.CARBON),
+      ),
+      BrandRule(
+        listOf("kiwi"),
+        CardBrandSuggestion("YES Bank · Kiwi", CardFinish.EMERALD, CardPattern.ORBIT, CardKind.CREDIT, CardNetwork.RUPAY),
+      ),
+      BrandRule(
+        listOf("au ", "lit", "ixigo"),
+        CardBrandSuggestion("AU Small Finance", CardFinish.BURGUNDY, CardPattern.PINSTRIPE),
+      ),
+      BrandRule(
+        listOf("bob", "bank of baroda", "eterna"),
+        CardBrandSuggestion("Bank of Baroda", CardFinish.COPPER, CardPattern.PINSTRIPE),
+      ),
+      BrandRule(
+        listOf("chase", "sapphire"),
+        CardBrandSuggestion("Chase", CardFinish.COBALT, CardPattern.PRISM, CardKind.CREDIT),
+      ),
+      BrandRule(
+        listOf("apple card"),
+        CardBrandSuggestion("Apple", CardFinish.SANDSTONE, CardPattern.SMOOTH, CardKind.CREDIT, CardNetwork.MASTERCARD),
+      ),
+      BrandRule(
+        listOf("revolut", "monzo", "wise"),
+        CardBrandSuggestion("Digital Card", CardFinish.ARCTIC_ICE, CardPattern.DIAGONAL),
+      ),
+      BrandRule(
+        listOf("salary", "savings"),
+        CardBrandSuggestion("Savings Account", CardFinish.FOREST_BRONZE, CardPattern.WAVES, CardKind.DEBIT),
+      ),
+    )
+
+  fun match(rawName: String): CardBrandSuggestion? {
+    val clean = rawName.trim().lowercase()
+    if (clean.length < 2) return null
+    val padded = " $clean "
+    return RULES.firstOrNull { rule ->
+      rule.tokens.any { token ->
+        if (token.endsWith(" ")) padded.contains(" $token")
+        else clean.contains(token)
+      }
+    }?.suggestion
+  }
+}
