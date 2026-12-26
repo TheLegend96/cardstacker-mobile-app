@@ -85,6 +85,7 @@ import com.deck.wallet.ui.components.CleanRowInput
 import com.deck.wallet.ui.components.FlippableCard
 import com.deck.wallet.ui.components.SheetDivider
 import com.deck.wallet.ui.components.cardNumberVisualTransformation
+import com.deck.wallet.ui.components.cvvFieldError
 import com.deck.wallet.ui.components.expiryFieldError
 import com.deck.wallet.ui.components.expiryVisualTransformation
 import com.deck.wallet.ui.theme.DeckIcons
@@ -204,14 +205,17 @@ fun AddEditCardContent(
   }
   var note by remember { mutableStateOf(existingCard?.note.orEmpty()) }
   var accountDigits by remember { mutableStateOf(CardFormatter.cleanAccountDigits(existingCard?.accountNumber.orEmpty())) }
-  var routingFormat by remember(existingCard?.id, region) {
-    mutableStateOf(existingCard?.resolvedRoutingFormat(region) ?: region.defaultRoutingFormat)
+  val routingFormat =
+    remember(existingCard?.id, region) {
+      if (existingCard != null && !existingCard.bankRoutingFormat.isNullOrBlank()) {
+        existingCard.resolvedRoutingFormat(region)
+      } else {
+        region.defaultRoutingFormat
+      }
+    }
+  var ifscCode by remember(existingCard?.id, region) {
+    mutableStateOf(CardFormatter.cleanRoutingCode(existingCard?.ifscCode.orEmpty(), routingFormat))
   }
-  var ifscCode by remember(existingCard?.id) {
-    val initialFmt = existingCard?.resolvedRoutingFormat(region) ?: region.defaultRoutingFormat
-    mutableStateOf(CardFormatter.cleanRoutingCode(existingCard?.ifscCode.orEmpty(), initialFmt))
-  }
-  var showRoutingFormatSheet by remember { mutableStateOf(false) }
   var pinned by remember { mutableStateOf(existingCard?.pinned ?: false) }
   var finishId by remember { mutableStateOf(existingCard?.finishId ?: CardFinish.NAVY_PRISM.id) }
   var patternId by remember { mutableStateOf(existingCard?.patternId) }
@@ -293,15 +297,16 @@ fun AddEditCardContent(
 
   val expiryToSaveCheck = if (expiryDigits.isEmpty()) "" else formattedExpiry
   val targetNumberLen = CardFormatter.minDigitsForNetwork(activeNetwork)
-  val hasValidNumberForSave =
-    if (existingCard != null) (rawDigits.length == 4 || rawDigits.length >= targetNumberLen)
-    else rawDigits.length >= targetNumberLen
+  val requiredCvvLen = if (activeNetwork == CardNetwork.AMEX) 4 else 3
+  val hasValidNumberForSave = rawDigits.length >= targetNumberLen
+  val hasNameAndNumber = nickname.trim().isNotEmpty() && hasValidNumberForSave
+  val hasValidExpiry = expiryDigits.length == 4 && CardFormatter.isValidExpiry(expiryToSaveCheck)
+  val hasValidCvv = cvv.length in requiredCvvLen..4
   val hasValidBankRouting = kind != CardKind.DEBIT || CardFormatter.isValidRoutingCode(ifscCode, routingFormat)
   val isFormValid =
-    hasValidNumberForSave &&
-      nickname.trim().isNotEmpty() &&
-      CardFormatter.isValidExpiry(expiryToSaveCheck) &&
-      (cvv.isEmpty() || cvv.length in 3..4) &&
+    hasNameAndNumber &&
+      hasValidExpiry &&
+      hasValidCvv &&
       hasValidBankRouting
 
   fun attemptSave(allowAutoNickname: Boolean) {
@@ -312,21 +317,17 @@ fun AddEditCardContent(
     val expiryToSave = if (expiryDigits.isEmpty()) "" else formattedExpiry
 
     when {
-      !hasValidNumberForSave -> {
+      cleanName.isEmpty() || !hasValidNumberForSave -> {
         cardFlipped = false
-        validationError = "Enter the full $targetNumberLen-digit card number."
+        validationError = "Enter card name and full $targetNumberLen-digit number first."
       }
-      cleanName.isEmpty() -> {
-        cardFlipped = false
-        validationError = "Give this card a name (${region.cardNamePlaceholder})."
-      }
-      !CardFormatter.isValidExpiry(expiryToSave) -> {
+      !hasValidExpiry -> {
         cardFlipped = true
-        validationError = "Use MM/YY format for expiry."
+        validationError = "Enter a valid MM/YY expiry date."
       }
-      cvv.isNotEmpty() && cvv.length !in 3..4 -> {
+      !hasValidCvv -> {
         cardFlipped = true
-        validationError = "CVV must be 3 or 4 digits."
+        validationError = "Enter the $requiredCvvLen-digit CVV."
       }
       kind == CardKind.DEBIT && !CardFormatter.isValidRoutingCode(ifscCode, routingFormat) -> {
         cardFlipped = true
@@ -455,14 +456,29 @@ fun AddEditCardContent(
         numberRevealed = true,
         copiedField = null,
         onToggleFlip = {
-          haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-          cardFlipped = !cardFlipped
+          if (cardFlipped || hasNameAndNumber) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            cardFlipped = !cardFlipped
+          } else {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            validationError = "Enter card name and $targetNumberLen-digit number before flipping."
+            if (nickname.trim().isEmpty()) {
+              runCatching { nameFocus.requestFocus() }
+            } else {
+              runCatching { numberFocus.requestFocus() }
+            }
+          }
         },
         onToggleReveal = {},
         onCopyNumber = {},
         onEdit = {
-          haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-          cardFlipped = !cardFlipped
+          if (cardFlipped || hasNameAndNumber) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            cardFlipped = !cardFlipped
+          } else {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            validationError = "Enter card name and $targetNumberLen-digit number before flipping."
+          }
         },
         showCardActions = false,
         modifier =
@@ -526,16 +542,24 @@ fun AddEditCardContent(
             matchedPhotoColorArgb = matchedPhotoColorArgb,
             onSelectBackFinish = { id ->
               backFinishId = id
-              cardFlipped = true
+              if (hasNameAndNumber) cardFlipped = true
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
             onSelectCustomBackColor = { argb ->
               customBackColorArgb = argb
-              cardFlipped = true
+              if (hasNameAndNumber) cardFlipped = true
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             },
             onTabChanged = { tab ->
-              cardFlipped = tab == CardStyleTab.BACK
+              if (tab == CardStyleTab.BACK) {
+                if (hasNameAndNumber) {
+                  cardFlipped = true
+                } else {
+                  validationError = "Enter card name and $targetNumberLen-digit number before flipping."
+                }
+              } else {
+                cardFlipped = false
+              }
             },
           )
 
@@ -690,13 +714,13 @@ fun AddEditCardContent(
               }
 
               val targetLen = CardFormatter.minDigitsForNetwork(if (networkManuallyChosen) chosenNetwork else detected)
-              // Auto-flip card to the back once full card digits are entered
-              if (prevLen < targetLen && clean.length == targetLen && !cardFlipped) {
+              // Auto-flip card to the back ONLY when both card name and full card number are filled
+              if (prevLen < targetLen && clean.length == targetLen && nickname.trim().isNotEmpty() && !cardFlipped) {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 cardFlipped = true
               }
             },
-            placeholder = "Card number or last 4",
+            placeholder = "$targetNumberLen-digit card number",
             fieldDescription = "Card number",
             textStyle =
               TextStyle(
@@ -707,7 +731,16 @@ fun AddEditCardContent(
                 fontFeatureSettings = "tnum",
               ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions(onNext = { cardFlipped = true }),
+            keyboardActions =
+              KeyboardActions(
+                onNext = {
+                  if (hasNameAndNumber) {
+                    cardFlipped = true
+                  } else if (nickname.trim().isEmpty()) {
+                    runCatching { nameFocus.requestFocus() }
+                  }
+                },
+              ),
             visualTransformation =
               remember(activeNetwork, rawDigits.length) {
                 cardNumberVisualTransformation(activeNetwork, rawDigits.length)
@@ -778,6 +811,8 @@ fun AddEditCardContent(
 
             Box(modifier = Modifier.width(1.dp).height(44.dp).background(colors.hairline))
 
+            var cvvFocused by remember { mutableStateOf(false) }
+            val cvvErr = cvvFieldError(cvv, requiredCvvLen, cvvFocused)
             CleanRowInput(
               label = "CVV",
               value = cvv,
@@ -786,14 +821,15 @@ fun AddEditCardContent(
                 val prevLen = cvv.length
                 cvv = clean
                 validationError = null
-                val targetCvvLen = if (activeNetwork == CardNetwork.AMEX) 4 else 3
-                if (prevLen < targetCvvLen && clean.length == targetCvvLen) {
+                if (prevLen < requiredCvvLen && clean.length == requiredCvvLen) {
                   focusManager.clearFocus(force = true)
                   keyboardController?.hide()
                 }
               },
-              placeholder = "Optional",
+              placeholder = if (requiredCvvLen == 4) "4 digits" else "3 digits",
               fieldDescription = "CVV",
+              errorMessage = cvvErr,
+              onFocusChange = { cvvFocused = it },
               textStyle =
                 TextStyle(
                   color = colors.textPrimary,
@@ -824,123 +860,86 @@ fun AddEditCardContent(
           if (kind == CardKind.DEBIT) {
             SheetDivider()
 
-            Column(
-              modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-              verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-              ) {
-                Icon(
-                  imageVector = DeckIcons.Lock,
-                  contentDescription = null,
-                  tint = colors.textSecondary,
-                  modifier = Modifier.size(11.dp),
-                )
-                Text(
-                  text = "Bank account · Locked with biometrics",
-                  color = colors.textSecondary,
-                  fontSize = 11.5.sp,
-                  fontWeight = FontWeight.Medium,
-                )
-              }
-
-              CleanRowInput(
-                label = "Account number",
-                value = accountDigits,
-                onValueChange = {
-                  accountDigits = CardFormatter.cleanAccountDigits(it)
-                  validationError = null
-                },
-                placeholder = "Optional · Account or IBAN",
-                fieldDescription = "Account number",
-                textStyle =
-                  TextStyle(
-                    color = colors.textPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    fontFeatureSettings = "tnum",
-                  ),
-                keyboardOptions =
-                  KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    keyboardType = KeyboardType.Ascii,
-                    imeAction = ImeAction.Next,
-                  ),
-              )
-
-              SheetDivider()
-
-              Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-              ) {
+            CleanRowInput(
+              label = "Account number",
+              value = accountDigits,
+              onValueChange = {
+                accountDigits = CardFormatter.cleanAccountDigits(it)
+                validationError = null
+              },
+              placeholder = "Optional",
+              fieldDescription = "Account number",
+              trailingLabelContent = {
                 Row(
-                  modifier =
-                    Modifier
-                      .clip(CircleShape)
-                      .clickable {
-                        focusManager.clearFocus(force = true)
-                        keyboardController?.hide()
-                        showRoutingFormatSheet = true
-                      }
-                      .padding(vertical = 2.dp),
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                  Text(
-                    text = routingFormat.label,
-                    color = colors.coral,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                  )
                   Icon(
-                    imageVector = DeckIcons.ChevronDown,
-                    contentDescription = "Choose bank code format",
-                    tint = colors.coral,
-                    modifier = Modifier.size(12.dp),
+                    imageVector = DeckIcons.Lock,
+                    contentDescription = null,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(11.dp),
+                  )
+                  Text(
+                    text = "Device lock",
+                    color = colors.textMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Normal,
                   )
                 }
-              }
+              },
+              textStyle =
+                TextStyle(
+                  color = colors.textPrimary,
+                  fontSize = 16.sp,
+                  fontWeight = FontWeight.Medium,
+                  fontFeatureSettings = "tnum",
+                ),
+              keyboardOptions =
+                KeyboardOptions(
+                  capitalization = KeyboardCapitalization.Characters,
+                  keyboardType = KeyboardType.Ascii,
+                  imeAction = ImeAction.Next,
+                ),
+            )
 
-              CleanRowInput(
-                label = "",
-                value = ifscCode,
-                onValueChange = {
-                  ifscCode = CardFormatter.cleanRoutingCode(it, routingFormat)
-                  validationError = null
-                },
-                placeholder = routingFormat.placeholder,
-                fieldDescription = routingFormat.label,
-                textStyle =
-                  TextStyle(
-                    color = colors.textPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                    letterSpacing = 0.6.sp,
-                  ),
-                keyboardOptions =
-                  KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Characters,
-                    keyboardType =
-                      if (routingFormat == BankRoutingFormat.ROUTING || routingFormat == BankRoutingFormat.SORT_CODE) {
-                        KeyboardType.Number
-                      } else {
-                        KeyboardType.Ascii
-                      },
-                    imeAction = ImeAction.Done,
-                  ),
-                keyboardActions =
-                  KeyboardActions(
-                    onDone = {
-                      focusManager.clearFocus(force = true)
-                      keyboardController?.hide()
+            SheetDivider()
+
+            CleanRowInput(
+              label = routingFormat.label,
+              value = ifscCode,
+              onValueChange = {
+                ifscCode = CardFormatter.cleanRoutingCode(it, routingFormat)
+                validationError = null
+              },
+              placeholder = routingFormat.placeholder,
+              fieldDescription = routingFormat.label,
+              textStyle =
+                TextStyle(
+                  color = colors.textPrimary,
+                  fontSize = 16.sp,
+                  fontWeight = FontWeight.Medium,
+                  letterSpacing = 0.6.sp,
+                ),
+              keyboardOptions =
+                KeyboardOptions(
+                  capitalization = KeyboardCapitalization.Characters,
+                  keyboardType =
+                    if (routingFormat == BankRoutingFormat.ROUTING || routingFormat == BankRoutingFormat.SORT_CODE) {
+                      KeyboardType.Number
+                    } else {
+                      KeyboardType.Ascii
                     },
-                  ),
-              )
-            }
+                  imeAction = ImeAction.Done,
+                ),
+              keyboardActions =
+                KeyboardActions(
+                  onDone = {
+                    focusManager.clearFocus(force = true)
+                    keyboardController?.hide()
+                  },
+                ),
+            )
           }
         }
       }
@@ -957,106 +956,72 @@ fun AddEditCardContent(
     }
     }
 
-    Row(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .padding(top = 12.dp, bottom = 16.dp)
-          .graphicsLayer {
-            alpha = chromeAlpha
-            translationY = (1f - chromeAlpha) * 24f
-          },
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Button(
-        onClick = { attemptSave(allowAutoNickname = false) },
-        enabled = isFormValid && !isCommittingAdd,
-        shape = CircleShape,
-        colors =
-          ButtonDefaults.buttonColors(
-            containerColor = colors.primaryAction,
-            contentColor = colors.onPrimaryAction,
-            disabledContainerColor = colors.hairline,
-            disabledContentColor = colors.textMuted,
-          ),
-        modifier = Modifier.weight(1f).height(52.dp),
-      ) {
-        Text(
-          text = if (existingCard != null) "Save changes" else "Add to wallet",
-          fontSize = 15.sp,
-          fontWeight = FontWeight.SemiBold,
-        )
-      }
-    }
-  }
-
-  if (showRoutingFormatSheet) {
-    ModalBottomSheet(
-      onDismissRequest = { showRoutingFormatSheet = false },
-      containerColor = colors.surface,
-      contentColor = colors.textPrimary,
-      shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
-      Column(
+    AnimatedVisibility(visible = isFormValid || (!cardFlipped && hasNameAndNumber)) {
+      Row(
         modifier =
           Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 28.dp)
-            .navigationBarsPadding(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(top = 12.dp, bottom = 16.dp)
+            .graphicsLayer {
+              alpha = chromeAlpha
+              translationY = (1f - chromeAlpha) * 24f
+            },
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
       ) {
-        Text(
-          text = "Bank code format",
-          fontSize = 18.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = colors.textPrimary,
-          modifier = Modifier.padding(bottom = 6.dp),
-        )
-        BankRoutingFormat.entries.forEach { option ->
-          val isSelected = routingFormat == option
-          Row(
-            modifier =
-              Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(if (isSelected) colors.primaryAction else colors.raised)
-                .clickable {
-                  routingFormat = option
-                  ifscCode = CardFormatter.cleanRoutingCode(ifscCode, option)
-                  validationError = null
-                  showRoutingFormatSheet = false
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        if (isFormValid) {
+          Button(
+            onClick = { attemptSave(allowAutoNickname = false) },
+            enabled = !isCommittingAdd,
+            shape = CircleShape,
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = colors.primaryAction,
+                contentColor = colors.onPrimaryAction,
+                disabledContainerColor = colors.hairline,
+                disabledContentColor = colors.textMuted,
+              ),
+            modifier = Modifier.weight(1f).height(52.dp),
           ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text(
-                text = option.label,
-                color = if (isSelected) colors.onPrimaryAction else colors.textPrimary,
-                fontSize = 15.sp,
-                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-              )
-              Text(
-                text = option.placeholder,
-                color = if (isSelected) colors.onPrimaryAction.copy(alpha = 0.72f) else colors.textSecondary,
-                fontSize = 12.sp,
-              )
-            }
-            if (isSelected) {
-              Icon(
-                imageVector = DeckIcons.Check,
-                contentDescription = null,
-                tint = colors.onPrimaryAction,
-                modifier = Modifier.size(16.dp),
-              )
-            }
+            Text(
+              text = if (existingCard != null) "Save changes" else "Add to wallet",
+              fontSize = 15.sp,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
+        } else {
+          Button(
+            onClick = {
+              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+              cardFlipped = true
+            },
+            shape = CircleShape,
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = colors.raised,
+                contentColor = colors.textPrimary,
+              ),
+            modifier = Modifier.weight(1f).height(50.dp),
+          ) {
+            Text(
+              text = "Continue · Expiry & CVV",
+              fontSize = 14.sp,
+              fontWeight = FontWeight.SemiBold,
+            )
           }
         }
       }
+    }
+    if (!isFormValid && !(!cardFlipped && hasNameAndNumber)) {
+      Text(
+        text =
+          if (!hasNameAndNumber) "Enter card name and $targetNumberLen-digit number to continue"
+          else "Enter valid expiry and $requiredCvvLen-digit CVV to add",
+        color = colors.textMuted,
+        fontSize = 12.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp),
+      )
     }
   }
 

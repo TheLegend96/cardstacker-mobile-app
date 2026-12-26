@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -62,6 +63,7 @@ import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.CardPattern
 import com.deck.wallet.model.defaultPattern
 import com.deck.wallet.model.displayLabel
+import com.deck.wallet.model.emvChipTone
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
 
@@ -844,7 +846,7 @@ fun CardFrontFace(
           modifier = Modifier.align(Alignment.TopEnd),
         )
         EmvChip(
-          gold = finish.goldChip,
+          tone = finish.emvChipTone,
           width = 13.dp,
           height = 9.dp,
           modifier = Modifier.align(Alignment.CenterStart),
@@ -884,7 +886,7 @@ fun CardFrontFace(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           modifier = Modifier.align(Alignment.CenterStart).padding(top = 6.dp),
         ) {
-          EmvChip(gold = finish.goldChip)
+          EmvChip(tone = finish.emvChipTone)
           Icon(
             imageVector = DeckIcons.Contactless,
             contentDescription = null,
@@ -1336,47 +1338,199 @@ fun CardBackFace(
 fun EmvChip(
   gold: Boolean,
   modifier: Modifier = Modifier,
-  width: Dp = 36.dp,
-  height: Dp = 24.dp,
+  width: Dp = 38.dp,
+  height: Dp = 27.dp,
 ) {
-  val primary = if (gold) Color(0xFFE3C47D) else Color(0xFFD5D7DB)
-  val edge = if (gold) Color(0xFFA7823B) else Color(0xFF8C929C)
+  EmvChip(
+    tone = if (gold) com.deck.wallet.model.EmvChipTone.GOLD else com.deck.wallet.model.EmvChipTone.PLATINUM,
+    modifier = modifier,
+    width = width,
+    height = height,
+  )
+}
+
+@Composable
+fun EmvChip(
+  tone: com.deck.wallet.model.EmvChipTone = com.deck.wallet.model.EmvChipTone.GOLD,
+  modifier: Modifier = Modifier,
+  width: Dp = 38.dp,
+  height: Dp = 27.dp,
+) {
+  val palette =
+    when (tone) {
+      com.deck.wallet.model.EmvChipTone.GOLD ->
+        listOf(
+          Color(0xFFF6E2A5),
+          Color(0xFFD5B15E),
+          Color(0xFFEDD284),
+          Color(0xFFAC832E),
+        )
+      com.deck.wallet.model.EmvChipTone.PLATINUM ->
+        listOf(
+          Color(0xFFF4F6FA),
+          Color(0xFFC5CCD6),
+          Color(0xFFE7ECF2),
+          Color(0xFF9AA3B0),
+        )
+      com.deck.wallet.model.EmvChipTone.TITANIUM ->
+        listOf(
+          Color(0xFF5A5E68),
+          Color(0xFF33363E),
+          Color(0xFF4B4F59),
+          Color(0xFF23252C),
+        )
+    }
+
+  val grooveColor =
+    when (tone) {
+      com.deck.wallet.model.EmvChipTone.GOLD -> Color(0xFF594010).copy(alpha = 0.70f)
+      com.deck.wallet.model.EmvChipTone.PLATINUM -> Color(0xFF3D4552).copy(alpha = 0.65f)
+      com.deck.wallet.model.EmvChipTone.TITANIUM -> Color(0xFFD5DAE3).copy(alpha = 0.56f)
+    }
+
+  val outerStroke =
+    when (tone) {
+      com.deck.wallet.model.EmvChipTone.GOLD -> Color(0xFF634812).copy(alpha = 0.65f)
+      com.deck.wallet.model.EmvChipTone.PLATINUM -> Color(0xFF47505E).copy(alpha = 0.55f)
+      com.deck.wallet.model.EmvChipTone.TITANIUM -> Color(0xFF14161B).copy(alpha = 0.85f)
+    }
+
+  val highlightRim =
+    when (tone) {
+      com.deck.wallet.model.EmvChipTone.GOLD -> Color(0xFFFFF7DB).copy(alpha = 0.55f)
+      com.deck.wallet.model.EmvChipTone.PLATINUM -> Color.White.copy(alpha = 0.72f)
+      com.deck.wallet.model.EmvChipTone.TITANIUM -> Color.White.copy(alpha = 0.22f)
+    }
 
   Canvas(modifier = modifier.size(width, height)) {
-    val corner = size.height * 0.2f
+    val w = size.width
+    val h = size.height
+    val corner = h * 0.20f
+    val grooveW = (h * 0.042f).coerceAtLeast(0.75f)
+    val rimW = (h * 0.045f).coerceAtLeast(0.8f)
+
+    // Brushed metallic chip body
     drawRoundRect(
-      color = primary,
+      brush =
+        Brush.linearGradient(
+          colors = palette,
+          start = Offset.Zero,
+          end = Offset(w, h),
+        ),
       cornerRadius = CornerRadius(corner, corner),
     )
+
+    // Subtle specular sheen band across chip surface
     drawRoundRect(
-      color = edge.copy(alpha = 0.65f),
+      brush =
+        Brush.linearGradient(
+          colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent, Color.Black.copy(alpha = 0.10f)),
+          start = Offset(0f, 0f),
+          end = Offset(w, h),
+        ),
       cornerRadius = CornerRadius(corner, corner),
-      style = Stroke(width = 1.2f),
     )
-    val lineColor = edge.copy(alpha = 0.55f)
+
+    // Micro-engraved ISO/IEC 7816-2 contact geometry (6 side pads + rounded center shield)
+    val leftBridgeX = w * 0.31f
+    val rightBridgeX = w * 0.69f
+    val islandLeft = w * 0.34f
+    val islandRight = w * 0.66f
+    val islandTop = h * 0.24f
+    val islandBottom = h * 0.76f
+    val islandRadius = h * 0.12f
+
+    // Center island border
+    drawRoundRect(
+      color = grooveColor,
+      topLeft = Offset(islandLeft, islandTop),
+      size = Size(islandRight - islandLeft, islandBottom - islandTop),
+      cornerRadius = CornerRadius(islandRadius, islandRadius),
+      style = Stroke(width = grooveW),
+    )
+
+    // Top & bottom center bridge lines
     drawLine(
-      color = lineColor,
-      start = Offset(size.width * 0.34f, 0f),
-      end = Offset(size.width * 0.34f, size.height),
-      strokeWidth = 1f,
+      color = grooveColor,
+      start = Offset(w * 0.50f, 0f),
+      end = Offset(w * 0.50f, islandTop),
+      strokeWidth = grooveW,
     )
     drawLine(
-      color = lineColor,
-      start = Offset(size.width * 0.66f, 0f),
-      end = Offset(size.width * 0.66f, size.height),
-      strokeWidth = 1f,
+      color = grooveColor,
+      start = Offset(w * 0.50f, islandBottom),
+      end = Offset(w * 0.50f, h),
+      strokeWidth = grooveW,
+    )
+
+    // Left vertical channel & 3 contact pads
+    val leftChannelPath =
+      androidx.compose.ui.graphics.Path().apply {
+        moveTo(leftBridgeX, 0f)
+        lineTo(leftBridgeX, h * 0.32f)
+        quadraticTo(leftBridgeX, h * 0.50f, islandLeft, h * 0.50f)
+        moveTo(leftBridgeX, h)
+        lineTo(leftBridgeX, h * 0.68f)
+        quadraticTo(leftBridgeX, h * 0.50f, islandLeft, h * 0.50f)
+      }
+    drawPath(
+      path = leftChannelPath,
+      color = grooveColor,
+      style = Stroke(width = grooveW),
     )
     drawLine(
-      color = lineColor,
-      start = Offset(0f, size.height * 0.5f),
-      end = Offset(size.width * 0.34f, size.height * 0.5f),
-      strokeWidth = 1f,
+      color = grooveColor,
+      start = Offset(0f, h * 0.33f),
+      end = Offset(leftBridgeX, h * 0.33f),
+      strokeWidth = grooveW,
     )
     drawLine(
-      color = lineColor,
-      start = Offset(size.width * 0.66f, size.height * 0.5f),
-      end = Offset(size.width, size.height * 0.5f),
-      strokeWidth = 1f,
+      color = grooveColor,
+      start = Offset(0f, h * 0.67f),
+      end = Offset(leftBridgeX, h * 0.67f),
+      strokeWidth = grooveW,
+    )
+
+    // Right vertical channel & 3 contact pads
+    val rightChannelPath =
+      androidx.compose.ui.graphics.Path().apply {
+        moveTo(rightBridgeX, 0f)
+        lineTo(rightBridgeX, h * 0.32f)
+        quadraticTo(rightBridgeX, h * 0.50f, islandRight, h * 0.50f)
+        moveTo(rightBridgeX, h)
+        lineTo(rightBridgeX, h * 0.68f)
+        quadraticTo(rightBridgeX, h * 0.50f, islandRight, h * 0.50f)
+      }
+    drawPath(
+      path = rightChannelPath,
+      color = grooveColor,
+      style = Stroke(width = grooveW),
+    )
+    drawLine(
+      color = grooveColor,
+      start = Offset(rightBridgeX, h * 0.33f),
+      end = Offset(w, h * 0.33f),
+      strokeWidth = grooveW,
+    )
+    drawLine(
+      color = grooveColor,
+      start = Offset(rightBridgeX, h * 0.67f),
+      end = Offset(w, h * 0.67f),
+      strokeWidth = grooveW,
+    )
+
+    // Crisp recessed outer frame + top-left inner highlight bevel
+    drawRoundRect(
+      color = highlightRim,
+      topLeft = Offset(rimW * 0.9f, rimW * 0.9f),
+      size = Size((w - rimW * 1.8f).coerceAtLeast(1f), (h - rimW * 1.8f).coerceAtLeast(1f)),
+      cornerRadius = CornerRadius((corner - rimW * 0.5f).coerceAtLeast(1f), (corner - rimW * 0.5f).coerceAtLeast(1f)),
+      style = Stroke(width = (grooveW * 0.7f).coerceAtLeast(0.5f)),
+    )
+    drawRoundRect(
+      color = outerStroke,
+      cornerRadius = CornerRadius(corner, corner),
+      style = Stroke(width = rimW),
     )
   }
 }

@@ -129,6 +129,7 @@ fun CleanRowInput(
   visualTransformation: VisualTransformation = VisualTransformation.None,
   errorMessage: String? = null,
   onFocusChange: (Boolean) -> Unit = {},
+  trailingLabelContent: (@Composable () -> Unit)? = null,
 ) {
   val hasError = !errorMessage.isNullOrBlank()
   val colors = DeckPalette.colors
@@ -137,36 +138,45 @@ fun CleanRowInput(
     verticalArrangement = Arrangement.spacedBy(2.dp),
   ) {
     Row(
+      modifier = Modifier.fillMaxWidth(),
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Text(
-        text = label,
-        color = if (hasError) colors.negative else colors.textSecondary,
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-      )
-      if (hasError) {
-        Canvas(
-          modifier = Modifier.size(16.dp),
-          onDraw = {
-            val w = size.width
-            val h = size.height
-            drawCircle(color = Color(0xFFDC2626))
-            drawLine(
-              color = Color.White,
-              start = Offset(w * 0.5f, h * 0.25f),
-              end = Offset(w * 0.5f, h * 0.56f),
-              strokeWidth = 1.8.dp.toPx(),
-              cap = StrokeCap.Round,
-            )
-            drawCircle(
-              color = Color.White,
-              radius = 1.05.dp.toPx(),
-              center = Offset(w * 0.5f, h * 0.74f),
-            )
-          },
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Text(
+          text = label,
+          color = if (hasError) colors.negative else colors.textSecondary,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Medium,
         )
+        if (hasError) {
+          Canvas(
+            modifier = Modifier.size(16.dp),
+            onDraw = {
+              val w = size.width
+              val h = size.height
+              drawCircle(color = Color(0xFFDC2626))
+              drawLine(
+                color = Color.White,
+                start = Offset(w * 0.5f, h * 0.25f),
+                end = Offset(w * 0.5f, h * 0.56f),
+                strokeWidth = 1.8.dp.toPx(),
+                cap = StrokeCap.Round,
+              )
+              drawCircle(
+                color = Color.White,
+                radius = 1.05.dp.toPx(),
+                center = Offset(w * 0.5f, h * 0.74f),
+              )
+            },
+          )
+        }
+      }
+      if (trailingLabelContent != null) {
+        trailingLabelContent()
       }
     }
 
@@ -222,6 +232,15 @@ internal fun expiryFieldError(
   }
   val formatted = com.deck.wallet.model.CardFormatter.formatExpiryInput(expiryDigits)
   return if (com.deck.wallet.model.CardFormatter.isValidExpiry(formatted)) null else "Use MM/YY"
+}
+
+internal fun cvvFieldError(
+  cvvDigits: String,
+  requiredLen: Int,
+  isFocused: Boolean,
+): String? {
+  if (cvvDigits.isEmpty() || cvvDigits.length >= requiredLen) return null
+  return if (!isFocused) "Enter $requiredLen digits" else null
 }
 
 private val BEST_FOR_CATEGORIES =

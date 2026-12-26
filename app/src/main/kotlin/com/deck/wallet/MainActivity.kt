@@ -61,6 +61,7 @@ import com.deck.wallet.ui.screens.BankAccountDetailsSheet
 import com.deck.wallet.ui.screens.DeckMainScreen
 import com.deck.wallet.ui.screens.PaywallPricingDisplay
 import com.deck.wallet.ui.screens.PipReadingOverlay
+import com.deck.wallet.ui.screens.ProPaywallTrigger
 import com.deck.wallet.ui.screens.SettingsSheet
 import com.deck.wallet.ui.screens.WalletDeckProPlan
 import com.deck.wallet.ui.screens.WalletDeckProSheet
@@ -75,7 +76,7 @@ private sealed interface ActiveSheet {
   data object Add : ActiveSheet
   data class Edit(val card: CardItem) : ActiveSheet
   data object Settings : ActiveSheet
-  data object ProPaywall : ActiveSheet
+  data class ProPaywall(val trigger: ProPaywallTrigger = ProPaywallTrigger.GENERAL) : ActiveSheet
 }
 
 private data class CardAddedTransition(
@@ -328,7 +329,7 @@ class MainActivity : FragmentActivity() {
             },
             onFloatPip = { card ->
               if (!viewModel.consumeFreePipFloat()) {
-                activeSheet = ActiveSheet.ProPaywall
+                activeSheet = ActiveSheet.ProPaywall(ProPaywallTrigger.PIP_LIMIT)
                 return@DeckMainScreen
               }
               viewModel.prepareForPip(card)
@@ -356,7 +357,20 @@ class MainActivity : FragmentActivity() {
                 ).show()
               }
             },
-            onOpenAdd = { activeSheet = ActiveSheet.Add },
+            onOpenAdd = {
+              val allowCredit = state.canAddCardKind(CardKind.CREDIT)
+              val allowDebit = state.canAddCardKind(CardKind.DEBIT)
+              activeSheet =
+                when {
+                  state.filter == DeckFilter.CREDIT && !allowCredit ->
+                    ActiveSheet.ProPaywall(ProPaywallTrigger.CREDIT_LIMIT)
+                  state.filter == DeckFilter.DEBIT && !allowDebit ->
+                    ActiveSheet.ProPaywall(ProPaywallTrigger.SAVINGS_LIMIT)
+                  state.filter == DeckFilter.ALL && !allowCredit && !allowDebit ->
+                    ActiveSheet.ProPaywall(ProPaywallTrigger.CREDIT_LIMIT)
+                  else -> ActiveSheet.Add
+                }
+            },
             onOpenEdit = { card -> activeSheet = ActiveSheet.Edit(card) },
             onOpenBankAccount = { card -> requestBankAccountUnlock(card) },
             onToggleViewMode = viewModel::toggleViewMode,
@@ -388,20 +402,34 @@ class MainActivity : FragmentActivity() {
                 defaultKind = if (state.filter == DeckFilter.DEBIT) CardKind.DEBIT else CardKind.CREDIT,
                 onDismiss = { activeSheet = null },
                 onSave = { card ->
-                  viewModel.saveCard(card)
-                  activeSheet = null
-                },
-                onSaveNewWithCelebration = { card, startRect ->
-                  if (state.settings.viewMode == com.deck.wallet.model.DeckViewMode.STACK) {
-                    hiddenCardId = card.id
-                    stackCollapsed = true
-                    stackHidden = false
-                    viewModel.saveCard(card)
-                    celebratingCard = CardAddedTransition(card = card, startRect = startRect)
+                  if (!state.canSaveCard(card)) {
+                    val trigger =
+                      if (card.kind == CardKind.CREDIT) ProPaywallTrigger.CREDIT_LIMIT
+                      else ProPaywallTrigger.SAVINGS_LIMIT
+                    activeSheet = ActiveSheet.ProPaywall(trigger)
                   } else {
                     viewModel.saveCard(card)
+                    activeSheet = null
                   }
-                  activeSheet = null
+                },
+                onSaveNewWithCelebration = { card, startRect ->
+                  if (!state.canSaveCard(card)) {
+                    val trigger =
+                      if (card.kind == CardKind.CREDIT) ProPaywallTrigger.CREDIT_LIMIT
+                      else ProPaywallTrigger.SAVINGS_LIMIT
+                    activeSheet = ActiveSheet.ProPaywall(trigger)
+                  } else {
+                    if (state.settings.viewMode == com.deck.wallet.model.DeckViewMode.STACK) {
+                      hiddenCardId = card.id
+                      stackCollapsed = true
+                      stackHidden = false
+                      viewModel.saveCard(card)
+                      celebratingCard = CardAddedTransition(card = card, startRect = startRect)
+                    } else {
+                      viewModel.saveCard(card)
+                    }
+                    activeSheet = null
+                  }
                 },
               )
             is ActiveSheet.Edit ->
@@ -410,8 +438,15 @@ class MainActivity : FragmentActivity() {
                 defaultKind = sheet.card.kind,
                 onDismiss = { activeSheet = null },
                 onSave = { card ->
-                  viewModel.saveCard(card)
-                  activeSheet = null
+                  if (!state.canSaveCard(card)) {
+                    val trigger =
+                      if (card.kind == CardKind.CREDIT) ProPaywallTrigger.CREDIT_LIMIT
+                      else ProPaywallTrigger.SAVINGS_LIMIT
+                    activeSheet = ActiveSheet.ProPaywall(trigger)
+                  } else {
+                    viewModel.saveCard(card)
+                    activeSheet = null
+                  }
                 },
                 onDelete = { card ->
                   burningCard = CardAddedTransition(card = card, startRect = activeCardBounds)
@@ -436,7 +471,7 @@ class MainActivity : FragmentActivity() {
                 isProUnlocked = state.isProUnlocked,
                 proPlanType = state.proPlanType,
                 freePipFloatsRemaining = state.freePipFloatsRemaining,
-                onOpenProPaywall = { activeSheet = ActiveSheet.ProPaywall },
+                onOpenProPaywall = { activeSheet = ActiveSheet.ProPaywall(ProPaywallTrigger.GENERAL) },
                 onResetProTrial = {
                   viewModel.resetProDemoTrial()
                   Toast.makeText(
@@ -450,6 +485,7 @@ class MainActivity : FragmentActivity() {
               WalletDeckProSheet(
                 freeFloatsRemaining = state.freePipFloatsRemaining,
                 freeFloatsTotal = com.deck.wallet.ui.DeckUiState.FREE_PIP_FLOAT_ALLOWANCE,
+                trigger = sheet.trigger,
                 initialPlan = state.proPlanType ?: WalletDeckProPlan.LIFETIME,
                 pricing = PaywallPricingDisplay.forRegion(state.settings.region),
                 onContinue = { plan ->

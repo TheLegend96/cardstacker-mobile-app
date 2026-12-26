@@ -43,6 +43,29 @@ data class DeckUiState(
 ) {
   companion object {
     const val FREE_PIP_FLOAT_ALLOWANCE = 5
+    const val FREE_CREDIT_CARD_LIMIT = 5
+    const val FREE_SAVINGS_CARD_LIMIT = 2
+  }
+
+  val userCreditCount: Int
+    get() = cards.count { it.kind == CardKind.CREDIT && !DemoSampleDeck.isSampleCard(it) }
+
+  val userSavingsCount: Int
+    get() = cards.count { it.kind == CardKind.DEBIT && !DemoSampleDeck.isSampleCard(it) }
+
+  fun canAddCardKind(kind: CardKind): Boolean {
+    if (isProUnlocked) return true
+    return when (kind) {
+      CardKind.CREDIT -> userCreditCount < FREE_CREDIT_CARD_LIMIT
+      CardKind.DEBIT -> userSavingsCount < FREE_SAVINGS_CARD_LIMIT
+    }
+  }
+
+  fun canSaveCard(card: CardItem): Boolean {
+    if (isProUnlocked || DemoSampleDeck.isSampleCard(card)) return true
+    val existing = cards.firstOrNull { it.id == card.id }
+    if (existing != null && existing.kind == card.kind) return true
+    return canAddCardKind(card.kind)
   }
   val sampleCardsCount: Int
     get() = cards.count { DemoSampleDeck.isSampleCard(it) }

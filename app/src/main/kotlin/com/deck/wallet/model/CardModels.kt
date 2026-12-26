@@ -279,6 +279,33 @@ enum class CardFinish(
   ),
 }
 
+enum class EmvChipTone {
+  GOLD,
+  PLATINUM,
+  TITANIUM,
+}
+
+val CardFinish.emvChipTone: EmvChipTone
+  get() =
+    when (this) {
+      CardFinish.GOLD,
+      CardFinish.SANDSTONE,
+      CardFinish.ARCTIC_ICE,
+      CardFinish.ROSE_QUARTZ -> EmvChipTone.TITANIUM
+      CardFinish.NAVY_PRISM,
+      CardFinish.COBALT,
+      CardFinish.CRIMSON,
+      CardFinish.VIOLET_INK,
+      CardFinish.TEAL,
+      CardFinish.SLATE -> EmvChipTone.PLATINUM
+      CardFinish.COPPER,
+      CardFinish.EMERALD,
+      CardFinish.BURGUNDY,
+      CardFinish.OBSIDIAN,
+      CardFinish.MIDNIGHT_CARBON,
+      CardFinish.FOREST_BRONZE -> EmvChipTone.GOLD
+    }
+
 enum class CardPattern(
   val id: String,
   val label: String,
@@ -539,7 +566,9 @@ object CardFormatter {
   fun maxDigitsForNetwork(network: CardNetwork): Int =
     when (network) {
       CardNetwork.AMEX -> 15
-      else -> 19
+      CardNetwork.DINERS -> 14
+      CardNetwork.UNIONPAY -> 19
+      else -> 16
     }
 
   fun isValidLuhn(rawDigits: String): Boolean {

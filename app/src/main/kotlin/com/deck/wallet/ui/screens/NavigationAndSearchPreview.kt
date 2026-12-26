@@ -80,10 +80,12 @@ import com.deck.wallet.model.CardPattern
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.model.DemoSampleDeck
+import com.deck.wallet.model.EmvChipTone
 import com.deck.wallet.model.ThemePreference
 import com.deck.wallet.model.WalletRegion
 import com.deck.wallet.ui.components.CardBackFace
 import com.deck.wallet.ui.components.CardFrontFace
+import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.LiquidGlassPlusButton
 import com.deck.wallet.ui.components.WalletDeckTopHeader
 import com.deck.wallet.ui.theme.DarkSurfaceTone
@@ -3548,7 +3550,7 @@ fun AppIconLightAndDarkShowcasePreview() {
 }
 
 @Preview(
-  name = "50. Paywall Hero — Dark (Float Checkout Story)",
+  name = "50. WalletDeck Pro — Dark Sheet (Clean v1)",
   showBackground = true,
   widthDp = 390,
   heightDp = 844,
@@ -3559,29 +3561,41 @@ fun WalletDeckProSheetDarkPreview() {
     preference = ThemePreference.DARK,
     darkTone = DarkSurfaceTone.NEAR_DARK,
   ) {
-    WalletDeckProPaywallContent(
-      freeFloatsRemaining = 0,
-      freeFloatsTotal = 5,
-      selectedPlan = WalletDeckProPlan.LIFETIME,
-      pricing =
-        PaywallPricingDisplay(
-          lifetimeFormatted = "$7.99",
-          yearlyFormatted = "$3.99",
-          yearlyThreeYearComparison = "$11.97 over 3 yrs",
-          currencyHint = "Local currency set by Google Play",
-        ),
-      initialStoryPage = 0,
+    Box(
       modifier =
         Modifier
           .fillMaxSize()
-          .background(DeckPalette.colors.background)
-          .padding(top = 8.dp),
-    )
+          .background(DeckPalette.colors.background),
+      contentAlignment = Alignment.BottomCenter,
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(DeckPalette.colors.surface)
+            .border(
+              width = 0.8.dp,
+              color = DeckPalette.colors.hairline,
+              shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            ),
+      ) {
+        WalletDeckProSheetContent(
+          freeFloatsRemaining = 0,
+          freeFloatsTotal = 5,
+          trigger = ProPaywallTrigger.CREDIT_LIMIT,
+          selectedPlan = WalletDeckProPlan.LIFETIME,
+          lifetimePriceLabel = "$7.99",
+          yearlyPriceLabel = "$3.99",
+          footerProviderText = "Billed via Google Play",
+        )
+      }
+    }
   }
 }
 
 @Preview(
-  name = "51. Paywall Hero — Light (Unlimited Deck + INR)",
+  name = "51. WalletDeck Pro — Light Sheet (Clean v1 + INR)",
   showBackground = true,
   widthDp = 390,
   heightDp = 844,
@@ -3591,57 +3605,195 @@ fun WalletDeckProSheetLightPreview() {
   DeckTheme(
     preference = ThemePreference.LIGHT,
   ) {
-    WalletDeckProPaywallContent(
-      freeFloatsRemaining = 3,
-      freeFloatsTotal = 5,
-      selectedPlan = WalletDeckProPlan.LIFETIME,
-      pricing =
-        PaywallPricingDisplay(
-          lifetimeFormatted = "₹399",
-          yearlyFormatted = "₹199",
-          yearlyThreeYearComparison = "₹597 over 3 yrs",
-          currencyHint = "Price localized by Google Play",
-        ),
-      initialStoryPage = 1,
+    Box(
       modifier =
         Modifier
           .fillMaxSize()
-          .background(DeckPalette.colors.background)
-          .padding(top = 8.dp),
-    )
+          .background(DeckPalette.colors.background),
+      contentAlignment = Alignment.BottomCenter,
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(DeckPalette.colors.surface)
+            .border(
+              width = 0.8.dp,
+              color = DeckPalette.colors.hairline,
+              shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            ),
+      ) {
+        WalletDeckProSheetContent(
+          freeFloatsRemaining = 3,
+          freeFloatsTotal = 5,
+          trigger = ProPaywallTrigger.GENERAL,
+          selectedPlan = WalletDeckProPlan.LIFETIME,
+          lifetimePriceLabel = "₹399",
+          yearlyPriceLabel = "₹199",
+          footerProviderText = "Localized via Google Play",
+        )
+      }
+    }
   }
 }
 
 @Preview(
-  name = "52. Paywall Hero — Dark (Offline Vault Story)",
+  name = "52. EMV Chip Variations — Gold, Platinum & Titanium",
   showBackground = true,
   widthDp = 390,
-  heightDp = 844,
+  heightDp = 880,
 )
 @Composable
-fun WalletDeckProVaultStagePreview() {
-  DeckTheme(
-    preference = ThemePreference.DARK,
-    darkTone = DarkSurfaceTone.NEAR_DARK,
-  ) {
-    WalletDeckProPaywallContent(
-      freeFloatsRemaining = 5,
-      freeFloatsTotal = 5,
-      selectedPlan = WalletDeckProPlan.LIFETIME,
-      pricing =
-        PaywallPricingDisplay(
-          lifetimeFormatted = "$7.99",
-          yearlyFormatted = "$3.99",
-          yearlyThreeYearComparison = "$11.97 over 3 yrs",
-          currencyHint = "Local currency set by Google Play",
-        ),
-      initialStoryPage = 2,
+fun EmvChipVariationsPreview() {
+  val sampleShowcase =
+    listOf(
+      CardItem(
+        id = "chip-gold",
+        nickname = "Amex Gold",
+        issuer = "American Express",
+        kind = CardKind.CREDIT,
+        network = CardNetwork.AMEX,
+        number = "378282246310005",
+        holderName = "",
+        expiry = "11/28",
+        cvv = "",
+        finishId = CardFinish.GOLD.id,
+        patternId = CardPattern.PINSTRIPE.id,
+      ),
+      CardItem(
+        id = "chip-platinum-metal",
+        nickname = "Apple Platinum",
+        issuer = "Goldman",
+        kind = CardKind.CREDIT,
+        network = CardNetwork.MASTERCARD,
+        number = "5412780422194210",
+        holderName = "",
+        expiry = "09/29",
+        cvv = "",
+        finishId = CardFinish.SANDSTONE.id,
+        patternId = CardPattern.PINSTRIPE.id,
+      ),
+      CardItem(
+        id = "chip-navy",
+        nickname = "Chase Sapphire",
+        issuer = "Chase",
+        kind = CardKind.CREDIT,
+        network = CardNetwork.VISA,
+        number = "4147202188904312",
+        holderName = "",
+        expiry = "08/29",
+        cvv = "",
+        finishId = CardFinish.NAVY_PRISM.id,
+        patternId = CardPattern.PRISM.id,
+      ),
+      CardItem(
+        id = "chip-emerald",
+        nickname = "ICICI Emeralde",
+        issuer = "ICICI",
+        kind = CardKind.CREDIT,
+        network = CardNetwork.VISA,
+        number = "4315829011221560",
+        holderName = "",
+        expiry = "07/29",
+        cvv = "",
+        finishId = CardFinish.EMERALD.id,
+        patternId = CardPattern.SMOOTH.id,
+      ),
+      CardItem(
+        id = "chip-obsidian",
+        nickname = "Black Obsidian",
+        issuer = "HSBC",
+        kind = CardKind.CREDIT,
+        network = CardNetwork.MASTERCARD,
+        number = "5244120089014216",
+        holderName = "",
+        expiry = "05/30",
+        cvv = "",
+        finishId = CardFinish.OBSIDIAN.id,
+        patternId = CardPattern.SLASH.id,
+      ),
+      CardItem(
+        id = "chip-rose",
+        nickname = "Rose Titanium",
+        issuer = "Monzo",
+        kind = CardKind.DEBIT,
+        network = CardNetwork.MASTERCARD,
+        number = "5355221100997024",
+        holderName = "",
+        expiry = "03/29",
+        cvv = "",
+        finishId = CardFinish.ROSE_QUARTZ.id,
+        patternId = CardPattern.WAVES.id,
+      ),
+    )
+
+  DeckTheme(preference = ThemePreference.DARK, darkTone = DarkSurfaceTone.NEAR_DARK) {
+    Column(
       modifier =
         Modifier
           .fillMaxSize()
           .background(DeckPalette.colors.background)
-          .padding(top = 8.dp),
-    )
+          .padding(horizontal = 16.dp, vertical = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Text(
+        text = "Machined EMV Chip Finishes (Macro)",
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = DeckPalette.colors.textPrimary,
+      )
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(DeckPalette.colors.surface)
+            .border(0.8.dp, DeckPalette.colors.hairline, RoundedCornerShape(16.dp))
+            .padding(vertical = 14.dp, horizontal = 12.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        listOf(
+          EmvChipTone.GOLD to "18k Gold",
+          EmvChipTone.PLATINUM to "Platinum",
+          EmvChipTone.TITANIUM to "Titanium",
+        ).forEach { (tone, label) ->
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            EmvChip(tone = tone, width = 58.dp, height = 41.dp)
+            Text(label, fontSize = 11.sp, color = DeckPalette.colors.textSecondary)
+          }
+        }
+      }
+
+      Text(
+        text = "Matched Across Card Finishes",
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = DeckPalette.colors.textPrimary,
+      )
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        sampleShowcase.chunked(2).forEach { pair ->
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            pair.forEach { card ->
+              CardFrontFace(
+                card = card,
+                modifier =
+                  Modifier
+                    .weight(1f)
+                    .aspectRatio(1.586f),
+              )
+            }
+          }
+        }
+      }
+    }
   }
 }
 
