@@ -234,9 +234,9 @@ fun SettingsSheetContent(
       }
     }
 
-  val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.72f).dp
+  val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.80f).dp
 
-  // Hug content height cleanly across root and sub-pages while capping at ~72% on short viewports.
+  // Hug content height cleanly across root and sub-pages while capping at ~80% on short viewports.
   Column(
     modifier =
       Modifier
@@ -252,7 +252,7 @@ fun SettingsSheetContent(
       modifier =
         Modifier
           .fillMaxWidth()
-          .padding(bottom = 18.dp),
+          .padding(bottom = 14.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -345,7 +345,7 @@ fun SettingsSheetContent(
               Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
           ) {
             // Minimal visual card layout chooser (Stack / Grid / List) with zero text bloat
             LayoutVisualPicker(
@@ -424,6 +424,22 @@ fun SettingsSheetContent(
                 onClick = {
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   currentPage = SettingsPage.BACKUP
+                },
+              )
+            }
+
+            val rootSampleCount = cards.count { DemoSampleDeck.isSampleCard(it) }
+            if (rootSampleCount > 0) {
+              val sampleHoldProgress = remember { Animatable(0f) }
+              HoldToBurnActionBar(
+                idleLabel = "Hold to delete sample cards ($rootSampleCount)",
+                holdingLabel = "Keep holding to burn samples...",
+                holdProgress = sampleHoldProgress,
+                triggerKey = rootSampleCount,
+                holdDurationMs = 950,
+                onTriggered = {
+                  onClearSampleCards()
+                  onDismiss()
                 },
               )
             }
@@ -616,64 +632,14 @@ fun SettingsSheetContent(
                 )
               }
             } else {
-              val fill = holdProgress.value.coerceIn(0f, 1f)
-              val fireBrush =
-                if (fill > 0.58f) {
-                  Brush.horizontalGradient(
-                    colors = listOf(Color(0xFFB91C1C), Color(0xFFEA380A), Color(0xFFFF7A18), Color(0xFFFFC940)),
-                  )
-                } else {
-                  Brush.horizontalGradient(
-                    colors = listOf(Color(0xFFB91C1C), Color(0xFFDC2626)),
-                  )
-                }
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.negativeSurface)
-                    .pointerInput(cards.size) {
-                      awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
-                        val fillJob =
-                          scope.launch {
-                            holdProgress.animateTo(
-                              targetValue = 1f,
-                              animationSpec = tween(durationMillis = 1150, easing = LinearEasing),
-                            )
-                            DeckHaptics.playBurnIgnite(context, view)
-                            confirmClear = true
-                          }
-                        waitForUpOrCancellation()
-                        if (holdProgress.value < 0.99f) {
-                          fillJob.cancel()
-                          scope.launch {
-                            holdProgress.animateTo(0f, tween(200))
-                          }
-                        }
-                      }
-                    },
-                contentAlignment = Alignment.Center,
-              ) {
-                if (fill > 0.005f) {
-                  Box(
-                    modifier =
-                      Modifier
-                        .align(Alignment.CenterStart)
-                        .fillMaxWidth(fill)
-                        .fillMaxHeight()
-                        .background(fireBrush),
-                  )
-                }
-                Text(
-                  text = if (fill > 0.1f) "Keep holding..." else "Hold to clear all cards",
-                  color = if (fill > 0.45f) Color.White else colors.negative,
-                  fontSize = 14.sp,
-                  fontWeight = FontWeight.SemiBold,
-                )
-              }
+              HoldToBurnActionBar(
+                idleLabel = "Hold to clear all cards",
+                holdingLabel = "Keep holding...",
+                holdProgress = holdProgress,
+                triggerKey = cards.size,
+                holdDurationMs = 1150,
+                onTriggered = { confirmClear = true },
+              )
             }
           }
         }
@@ -819,6 +785,79 @@ fun SettingsSheetContent(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun HoldToBurnActionBar(
+  idleLabel: String,
+  holdingLabel: String,
+  holdProgress: Animatable<Float, *>,
+  triggerKey: Any?,
+  holdDurationMs: Int = 1150,
+  onTriggered: () -> Unit,
+) {
+  val colors = DeckPalette.colors
+  val context = LocalContext.current
+  val view = LocalView.current
+  val scope = rememberCoroutineScope()
+  val fill = holdProgress.value.coerceIn(0f, 1f)
+  val fireBrush =
+    if (fill > 0.58f) {
+      Brush.horizontalGradient(
+        colors = listOf(Color(0xFFB91C1C), Color(0xFFEA380A), Color(0xFFFF7A18), Color(0xFFFFC940)),
+      )
+    } else {
+      Brush.horizontalGradient(
+        colors = listOf(Color(0xFFB91C1C), Color(0xFFDC2626)),
+      )
+    }
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(48.dp)
+        .clip(RoundedCornerShape(14.dp))
+        .background(colors.negativeSurface)
+        .pointerInput(triggerKey) {
+          awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            val fillJob =
+              scope.launch {
+                holdProgress.animateTo(
+                  targetValue = 1f,
+                  animationSpec = tween(durationMillis = holdDurationMs, easing = LinearEasing),
+                )
+                DeckHaptics.playBurnIgnite(context, view)
+                onTriggered()
+              }
+            waitForUpOrCancellation()
+            if (holdProgress.value < 0.99f) {
+              fillJob.cancel()
+              scope.launch {
+                holdProgress.animateTo(0f, tween(200))
+              }
+            }
+          }
+        },
+    contentAlignment = Alignment.Center,
+  ) {
+    if (fill > 0.005f) {
+      Box(
+        modifier =
+          Modifier
+            .align(Alignment.CenterStart)
+            .fillMaxWidth(fill)
+            .fillMaxHeight()
+            .background(fireBrush),
+      )
+    }
+    Text(
+      text = if (fill > 0.1f) holdingLabel else idleLabel,
+      color = if (fill > 0.45f) Color.White else colors.negative,
+      fontSize = 14.sp,
+      fontWeight = FontWeight.SemiBold,
+    )
   }
 }
 
@@ -999,7 +1038,7 @@ private fun LayoutVisualPicker(
     modifier = Modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    DeckViewMode.entries.forEach { mode ->
+    listOf(DeckViewMode.GRID, DeckViewMode.STACK, DeckViewMode.LIST).forEach { mode ->
       val selected = mode == selectedMode
       val bg by
         animateColorAsState(

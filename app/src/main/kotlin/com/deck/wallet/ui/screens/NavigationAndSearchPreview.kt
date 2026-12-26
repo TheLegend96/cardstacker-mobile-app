@@ -2402,6 +2402,7 @@ fun DarkModeNearDarkPreview() {
       onOpenEdit = {},
       onToggleViewMode = {},
       onOpenSettings = {},
+      onTrySampleCards = {},
       onActiveCardBoundsChanged = {},
     )
   }
@@ -2442,6 +2443,7 @@ fun DarkModeMediumDarkPreview() {
       onOpenEdit = {},
       onToggleViewMode = {},
       onOpenSettings = {},
+      onTrySampleCards = {},
       onActiveCardBoundsChanged = {},
     )
   }
@@ -2552,6 +2554,7 @@ private fun CoachmarkStepPreviewHost(stepIndex: Int) {
       onOpenEdit = {},
       onToggleViewMode = {},
       onOpenSettings = {},
+      onTrySampleCards = {},
       onActiveCardBoundsChanged = {},
       showSampleGuide = true,
       sampleCardsCount = 3,
@@ -2753,6 +2756,110 @@ fun WhiteFrostGradientVariationsPreview() {
           fontSize = 11.sp,
           lineHeight = 15.sp,
           color = Color(0xFF6B6B72),
+        )
+      }
+    }
+  }
+}
+
+@Preview(
+  name = "44. Empty Wallet — Direct Dotted Card (+ to Sheet)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun EmptyWalletDottedCardPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    DeckMainScreen(
+      cards = emptyList(),
+      filter = DeckFilter.ALL,
+      activeCardId = null,
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.STACK, themePreference = ThemePreference.DARK),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onTrySampleCards = {},
+      onActiveCardBoundsChanged = {},
+    )
+  }
+}
+
+@Preview(
+  name = "45. Search Open + Simulated IME Keyboard Clearance",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun SearchStackWithKeyboardPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+      DeckMainScreen(
+        cards = DemoSampleDeck.cards(),
+        filter = DeckFilter.ALL,
+        activeCardId = "preview-infinia",
+        isFlipped = false,
+        isNumberRevealed = false,
+        copiedField = null,
+        settings = AppSettings(viewMode = DeckViewMode.STACK, themePreference = ThemePreference.DARK),
+        isLocked = false,
+        lockError = null,
+        onUnlockClick = {},
+        onSelectFilter = {},
+        onSelectCard = {},
+        onToggleFlip = {},
+        onToggleReveal = {},
+        onCopyNumber = {},
+        onCopyExpiry = {},
+        onCopyCvv = {},
+        onFloatPip = {},
+        onOpenAdd = {},
+        onOpenEdit = {},
+        onToggleViewMode = {},
+        onOpenSettings = {},
+        onActiveCardBoundsChanged = {},
+        initialSearchOpen = true,
+        initialSearchNetwork = CardNetwork.VISA,
+        previewSearchDockReserveDp = 285f,
+      )
+      // Visual ruler representing a 285dp open Android IME keyboard region
+      Box(
+        modifier =
+          Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(285.dp)
+            .background(Color(0x5522242C))
+            .border(1.dp, Color(0x44FFFFFF)),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Simulated Android IME (285dp)",
+          color = Color(0xAAFFFFFF),
+          fontSize = 12.sp,
+          fontWeight = FontWeight.Medium,
         )
       }
     }

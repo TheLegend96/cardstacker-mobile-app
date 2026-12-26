@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -179,7 +180,9 @@ fun CardCatalogStage(
     val viewportH = maxHeight.value
     val navBarBottomDp =
       with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() / density.density }
-    val dockClearanceDp = navBarBottomDp + 96f
+    val imeBottomDp =
+      with(density) { WindowInsets.ime.asPaddingValues().calculateBottomPadding().toPx() / density.density }
+    val dockClearanceDp = kotlin.math.max(navBarBottomDp + 96f, imeBottomDp + 144f)
 
     Column(
       modifier = Modifier.fillMaxSize(),

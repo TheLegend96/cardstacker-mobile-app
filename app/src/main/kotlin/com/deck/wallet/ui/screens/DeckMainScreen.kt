@@ -5,6 +5,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -27,6 +30,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -51,6 +55,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -60,6 +65,7 @@ import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -92,11 +98,14 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -120,6 +129,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.deck.wallet.R
+import com.deck.wallet.data.DeckBackupHelper
 import com.deck.wallet.model.AppSettings
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
@@ -141,6 +151,9 @@ import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckSoundEffects
 import com.deck.wallet.ui.theme.DeckPalette
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -198,6 +211,7 @@ fun DeckMainScreen(
   initialSearchOpen: Boolean = false,
   initialSearchNetwork: CardNetwork? = null,
   initialWalkthroughStep: Int = 0,
+  previewSearchDockReserveDp: Float = 0f,
   modifier: Modifier = Modifier,
 ) {
   if (isLocked) {
@@ -335,22 +349,13 @@ fun DeckMainScreen(
     ) {
     if (cards.isEmpty()) {
       if (!suppressEmptyOnboarding) {
-        Box(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
-          OnboardingExperience(
-            hasCompletedOnboardingBefore = settings.hasCompletedOnboarding,
-            biometricAvailable = biometricAvailable,
-            initialBiometricLock = settings.requireBiometric,
-            onSaveFirstCard = { card, lockEnabled ->
-              if (biometricAvailable && lockEnabled != settings.requireBiometric) {
-                onEnableBiometricLock(lockEnabled)
-              }
-              onSaveFirstCard(card)
-            },
-            onImportBackupCards = onImportBackupCards,
-            onTrySampleCards = onTrySampleCards,
-            onOpenSettings = onOpenSettings,
-          )
-        }
+        EmptyWalletDottedStage(
+          onAddCard = { onOpenAdd() },
+          onTrySampleCards = onTrySampleCards,
+          onImportBackupCards = onImportBackupCards,
+          onOpenSettings = onOpenSettings,
+          modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+        )
       }
     } else if (stageCards.isEmpty() && isSearchOpen) {
       Box(modifier = Modifier.fillMaxSize()) {
@@ -411,6 +416,8 @@ fun DeckMainScreen(
             cards = stageCards,
             filter = filter,
             showFilters = showFilters,
+            isSearchOpen = isSearchOpen,
+            previewSearchDockReserveDp = previewSearchDockReserveDp,
             creditCount = creditCount,
             debitCount = cards.size - creditCount,
             activeCard = stageActiveCard,
@@ -527,6 +534,8 @@ private fun CardStackStage(
   cards: List<CardItem>,
   filter: DeckFilter,
   showFilters: Boolean,
+  isSearchOpen: Boolean = false,
+  previewSearchDockReserveDp: Float = 0f,
   creditCount: Int,
   debitCount: Int,
   activeCard: CardItem,
@@ -835,6 +844,19 @@ private fun CardStackStage(
   val fanT = 1f
   val dockUiT = 1f
   val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
+  val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding().value
+  val rawBottomDockReserveDp =
+    if (isSearchOpen) {
+      max(navBarBottomDp + 148f, max(imeBottomDp, previewSearchDockReserveDp) + 150f)
+    } else {
+      navBarBottomDp + 86f
+    }
+  val bottomDockReserveDp by
+    animateFloatAsState(
+      targetValue = rawBottomDockReserveDp,
+      animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f),
+      label = "deck_bottom_reserve",
+    )
 
   BoxWithConstraints(modifier = modifier.fillMaxSize().clipToBounds()) {
     val viewportW = maxWidth.value
@@ -843,27 +865,33 @@ private fun CardStackStage(
     // Unified 56dp WalletDeck top bar safe zone above the classic card stack
     val logoSafeBottomDp = 64f
 
-    val bottomDockReserveDp = navBarBottomDp + 86f
-    val available = max(160f, viewportH - logoSafeBottomDp - bottomDockReserveDp)
+    val available = max(148f, viewportH - logoSafeBottomDp - bottomDockReserveDp)
     val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
     val cardHeightDp = cardWidthDp * 3f / 5f
 
     val ratio = cardWidthDp / 440f
-    val maxSpreadDp = max(76f, available - cardHeightDp - 8f)
+    val maxSpreadDp = max(56f, available - cardHeightDp - 8f)
     val stackHeightForLayout =
       when (cards.size) {
         1 -> cardHeightDp
         2 -> cardHeightDp + min(54f, maxSpreadDp * 0.38f)
         3 -> cardHeightDp + min(96f, maxSpreadDp * 0.58f)
-        else -> cardHeightDp + min(maxSpreadDp, max(120f, cardHeightDp * 1.14f))
+        else ->
+          cardHeightDp +
+            min(
+              maxSpreadDp,
+              if (isSearchOpen) max(96f, cardHeightDp * 0.86f) else max(120f, cardHeightDp * 1.14f),
+            )
       }
-    // Keep 1–3 cards and 4+ cards balanced cleanly in the lower-middle thumb zone
+    // Keep 1–3 cards and 4+ cards balanced in the thumb zone, lifting above open search + IME
     val frontTopTarget =
       if (cards.size <= 3) {
-        logoSafeBottomDp + (available - cardHeightDp) * 0.68f
+        val ratioY = if (isSearchOpen) 0.44f else 0.68f
+        logoSafeBottomDp + (available - cardHeightDp) * ratioY
       } else {
+        val originFactor = if (isSearchOpen) 0.42f else 0.48f
         val origin =
-          (logoSafeBottomDp + (available - stackHeightForLayout) * 0.48f)
+          (logoSafeBottomDp + (available - stackHeightForLayout) * originFactor)
             .coerceAtLeast(logoSafeBottomDp)
         origin + (stackHeightForLayout - cardHeightDp)
       }
@@ -1365,6 +1393,220 @@ private fun CardStackStage(
       // Unified bottom dock (filter + Search OR live inline search tray)
       bottomDockContent()
     }
+  }
+}
+
+@Composable
+private fun EmptyWalletDottedStage(
+  onAddCard: () -> Unit,
+  onTrySampleCards: (() -> Unit)?,
+  onImportBackupCards: (List<CardItem>) -> Unit,
+  onOpenSettings: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colors = DeckPalette.colors
+  val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
+  val scope = rememberCoroutineScope()
+
+  var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
+  var passphrase by remember { mutableStateOf("") }
+  var revealPassphrase by remember { mutableStateOf(false) }
+  var restoreError by remember { mutableStateOf<String?>(null) }
+
+  val restoreLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+      if (uri != null) {
+        pendingRestoreUri = uri
+        passphrase = ""
+        restoreError = null
+      }
+    }
+
+  Box(modifier = modifier.fillMaxSize()) {
+    WalletDeckTopHeader(
+      onAddCard = onAddCard,
+      onOpenSettings = onOpenSettings,
+      modifier = Modifier.align(Alignment.TopCenter).zIndex(920f),
+    )
+
+    Column(
+      modifier =
+        Modifier
+          .align(Alignment.Center)
+          .fillMaxWidth()
+          .padding(horizontal = 28.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      val dashedBorderColor = colors.textMuted.copy(alpha = if (colors.isDark) 0.42f else 0.48f)
+      val cardFillColor = colors.surface.copy(alpha = if (colors.isDark) 0.56f else 0.68f)
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .widthIn(max = 360.dp)
+            .aspectRatio(5f / 3f)
+            .clip(RoundedCornerShape(22.dp))
+            .background(cardFillColor)
+            .clickable {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onAddCard()
+            },
+        contentAlignment = Alignment.Center,
+      ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+          val strokeWidthPx = 1.6.dp.toPx()
+          val inset = strokeWidthPx / 2f
+          val radiusPx = 22.dp.toPx()
+          drawRoundRect(
+            color = dashedBorderColor,
+            topLeft = Offset(inset, inset),
+            size = androidx.compose.ui.geometry.Size(size.width - strokeWidthPx, size.height - strokeWidthPx),
+            cornerRadius = CornerRadius(radiusPx, radiusPx),
+            style =
+              Stroke(
+                width = strokeWidthPx,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 7.dp.toPx()), 0f),
+              ),
+          )
+        }
+
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .size(54.dp)
+                .shadow(8.dp, CircleShape, ambientColor = Color(0x28000000), spotColor = Color(0x36000000))
+                .clip(CircleShape)
+                .background(colors.primaryAction),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = DeckIcons.Plus,
+              contentDescription = "Add card",
+              tint = colors.onPrimaryAction,
+              modifier = Modifier.size(24.dp),
+            )
+          }
+          Text(
+            text = "Add your first card",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.textPrimary,
+          )
+        }
+      }
+
+      Spacer(Modifier.height(14.dp))
+      Text(
+        text = "Saved encrypted on this device only",
+        fontSize = 13.sp,
+        color = colors.textMuted,
+        textAlign = TextAlign.Center,
+      )
+
+      Spacer(Modifier.height(22.dp))
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        if (onTrySampleCards != null) {
+          Box(
+            modifier =
+              Modifier
+                .clip(CircleShape)
+                .background(colors.raised)
+                .border(1.dp, colors.borderSubtle, CircleShape)
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onTrySampleCards()
+                }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+          ) {
+            Text(
+              text = "Try 3 sample cards",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Medium,
+              color = colors.textPrimary,
+            )
+          }
+        }
+
+        Box(
+          modifier =
+            Modifier
+              .clip(CircleShape)
+              .background(colors.raised)
+              .border(1.dp, colors.borderSubtle, CircleShape)
+              .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                restoreLauncher.launch(arrayOf("*/*"))
+              }
+              .padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
+          Text(
+            text = "Restore .deck",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            color = colors.textPrimary,
+          )
+        }
+      }
+
+      if (restoreError != null) {
+        Spacer(Modifier.height(12.dp))
+        Text(
+          text = restoreError.orEmpty(),
+          fontSize = 12.sp,
+          color = colors.negative,
+          textAlign = TextAlign.Center,
+        )
+      }
+    }
+  }
+
+  if (pendingRestoreUri != null) {
+    BackupPassphraseSheet(
+      title = "Restore backup",
+      subtitle = "Enter the passphrase used when creating this .deck file.",
+      confirmLabel = "Restore cards",
+      passphrase = passphrase,
+      revealPassphrase = revealPassphrase,
+      confirmEnabled = passphrase.isNotBlank(),
+      onPassphraseChange = { passphrase = it },
+      onToggleReveal = { revealPassphrase = !revealPassphrase },
+      onDismiss = { pendingRestoreUri = null },
+      onConfirm = {
+        val uri = pendingRestoreUri ?: return@BackupPassphraseSheet
+        val pass = passphrase
+        pendingRestoreUri = null
+        scope.launch {
+          val decoded =
+            withContext(Dispatchers.IO) {
+              runCatching {
+                val payload =
+                  context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                    ?: error("Couldn't read backup file")
+                DeckBackupHelper.decryptBackup(payload, pass).getOrThrow()
+              }
+            }
+          decoded
+            .onSuccess { restored ->
+              restoreError = null
+              onImportBackupCards(restored)
+            }
+            .onFailure {
+              restoreError = "Wrong passphrase or invalid .deck file"
+            }
+        }
+      },
+    )
   }
 }
 

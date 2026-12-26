@@ -17,6 +17,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -132,7 +135,7 @@ fun CoachmarkSpotlightOverlay(
         .clickable(
           interactionSource = remember { MutableInteractionSource() },
           indication = null,
-          onClick = { advanceOrFinish() },
+          onClick = {},
         ),
   ) {
     val viewportW = maxWidth.value
@@ -168,10 +171,24 @@ fun CoachmarkSpotlightOverlay(
                 val others = previewCards.filterNot { it.id == activeCard.id }.take(2)
                 listOf(activeCard) + others
               }
-            val topPeekHeightDp = ((stackCards.size - 1) * 28f)
+            var frontIndex by remember(stackCards) { mutableIntStateOf(0) }
+            var isCardFlipped by remember { mutableStateOf(false) }
+            var isCardNumberRevealed by remember { mutableStateOf(false) }
+            var hasInteractedCard by remember { mutableStateOf(false) }
+            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+            val frontSampleCard = stackCards[frontIndex]
+            val orderedBackCards =
+              remember(stackCards, frontIndex) {
+                if (stackCards.size <= 1) emptyList()
+                else (1 until stackCards.size).map { delta ->
+                  stackCards[(frontIndex + delta) % stackCards.size]
+                }
+              }
+            val topPeekHeightDp = (orderedBackCards.size * 28f)
             val calloutBottomSpaceDp = (viewportH - cardTopDp.value + topPeekHeightDp + 34f).coerceAtLeast(180f)
 
-            // Smooth CRED-style thumb glide + gentle 3D rock across the 3-card stack
+            // Smooth CRED-style thumb glide until the user tries swiping or flipping themselves
             val gesturePhase =
               if (isPreview) 0.35f
               else {
@@ -183,14 +200,16 @@ fun CoachmarkSpotlightOverlay(
                   label = "card_gesture_phase",
                 ).value
               }
-            val glideWave = sin(gesturePhase * 2f * PI.toFloat())
-            val glideShiftPx = with(density) { (glideWave * 10f).dp.toPx() }
-            val tiltDeg = -glideWave * 3.0f
+            val glideWave = if (hasInteractedCard) 0f else sin(gesturePhase * 2f * PI.toFloat())
+            val glideShiftPx = with(density) { (glideWave * 10f).dp.toPx() } + dragOffsetY
+            val tiltDeg = if (hasInteractedCard) (-dragOffsetY / 45f).coerceIn(-6f, 6f) else (-glideWave * 3.0f)
             val tapRingT = ((gesturePhase - 0.58f) / 0.28f).coerceIn(0f, 1f)
+            val dragStepThresholdPx = with(density) { 48.dp.toPx() }
 
-            // Render back sample cards peeking cleanly behind the active first card (3-card sample stack)
-            for (depth in (stackCards.lastIndex) downTo 1) {
-              val backCard = stackCards[depth]
+            // Render back sample cards peeking cleanly behind the interactive front card
+            for (backDepth in orderedBackCards.lastIndex downTo 0) {
+              val depth = backDepth + 1
+              val backCard = orderedBackCards[backDepth]
               val backScale = (1f - depth * 0.06f)
               val backOffsetYDp = -(depth * 28f) + (glideWave * depth * 3f)
               Box(
@@ -220,7 +239,7 @@ fun CoachmarkSpotlightOverlay(
               }
             }
 
-            // First sample card cleanly in front — borderless physical depth + touch-orb glide
+            // Interactive front card — real vertical swipe across sample stack + tap to 3D flip
             Box(
               modifier =
                 Modifier
@@ -233,46 +252,79 @@ fun CoachmarkSpotlightOverlay(
                     rotationX = tiltDeg
                     cameraDistance = 14f * density.density
                   }
+                  .pointerInput(stackCards.size, isCardFlipped) {
+                    if (!isCardFlipped && stackCards.size > 1) {
+                      detectVerticalDragGestures(
+                        onDragEnd = { dragOffsetY = 0f },
+                        onDragCancel = { dragOffsetY = 0f },
+                        onVerticalDrag = { _, dragAmount ->
+                          hasInteractedCard = true
+                          dragOffsetY += dragAmount
+                          if (dragOffsetY > dragStepThresholdPx) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            frontIndex = (frontIndex + 1) % stackCards.size
+                            dragOffsetY = 0f
+                          } else if (dragOffsetY < -dragStepThresholdPx) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            frontIndex = (frontIndex - 1 + stackCards.size) % stackCards.size
+                            dragOffsetY = 0f
+                          }
+                        },
+                      )
+                    }
+                  }
                   .shadow(28.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x88000000), spotColor = Color(0xAA000000))
                   .clip(RoundedCornerShape(16.dp)),
             ) {
               FlippableCard(
-                card = activeCard,
-                isFlipped = false,
-                numberRevealed = false,
+                card = frontSampleCard,
+                isFlipped = isCardFlipped,
+                numberRevealed = isCardNumberRevealed,
                 copiedField = null,
-                onToggleFlip = { advanceOrFinish() },
-                onToggleReveal = {},
+                onToggleFlip = {
+                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                  hasInteractedCard = true
+                  isCardFlipped = !isCardFlipped
+                  if (!isCardFlipped) isCardNumberRevealed = false
+                },
+                onToggleReveal = { isCardNumberRevealed = !isCardNumberRevealed },
                 onCopyNumber = {},
                 onEdit = {},
                 modifier = Modifier.fillMaxSize(),
               )
 
-              Box(
-                modifier =
-                  Modifier
-                    .align(Alignment.Center)
-                    .offset(y = (glideWave * -18f).dp),
-                contentAlignment = Alignment.Center,
-              ) {
-                if (tapRingT > 0.01f && tapRingT < 0.99f) {
-                  Box(
-                    modifier =
-                      Modifier
-                        .size((28f + tapRingT * 28f).dp)
-                        .alpha((1f - tapRingT) * 0.65f)
-                        .border(1.5.dp, Color.White, CircleShape),
-                  )
+              if (!hasInteractedCard) {
+                Box(
+                  modifier =
+                    Modifier
+                      .align(Alignment.Center)
+                      .offset(y = (glideWave * -18f).dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  if (tapRingT > 0.01f && tapRingT < 0.99f) {
+                    Box(
+                      modifier =
+                        Modifier
+                          .size((28f + tapRingT * 28f).dp)
+                          .alpha((1f - tapRingT) * 0.65f)
+                          .border(1.5.dp, Color.White, CircleShape),
+                    )
+                  }
+                  TactileTouchOrb()
                 }
-                TactileTouchOrb()
               }
             }
 
             CoachmarkFloatingCopy(
               stepNumber = 1,
               totalSteps = steps.size,
-              title = "Swipe through sample cards",
-              body = "Start with ${activeCard.nickname} at the front. Scroll vertically to switch cards, or tap the front card to flip it.",
+              title = "Swipe and flip cards",
+              body =
+                if (isCardFlipped) {
+                  "Card back shows digits, CVV, Copy, and Edit. Tap the card again to flip back, or click Next."
+                } else {
+                  "Swipe vertically to try switching ${frontSampleCard.nickname}, or tap it to flip and inspect details."
+                },
               primaryLabel = "Next",
               onPrimaryClick = { advanceOrFinish() },
               onSkipClick = onDismiss,
@@ -290,8 +342,11 @@ fun CoachmarkSpotlightOverlay(
               else viewportH - 92f
 
             var demoFilter by remember { mutableStateOf(DeckFilter.ALL) }
+            var hasInteractedFilter by remember { mutableStateOf(false) }
+            var searchPreviewActive by remember { mutableStateOf(false) }
             if (!isPreview) {
-              LaunchedEffect(showFilters) {
+              LaunchedEffect(showFilters, hasInteractedFilter) {
+                if (hasInteractedFilter) return@LaunchedEffect
                 val sequence =
                   if (showFilters) {
                     buildList {
@@ -303,8 +358,9 @@ fun CoachmarkSpotlightOverlay(
                     listOf(DeckFilter.ALL)
                   }
                 var idx = 0
-                while (sequence.size > 1) {
+                while (sequence.size > 1 && !hasInteractedFilter) {
                   delay(950L)
+                  if (hasInteractedFilter) break
                   idx = (idx + 1) % sequence.size
                   demoFilter = sequence[idx]
                 }
@@ -333,11 +389,20 @@ fun CoachmarkSpotlightOverlay(
                 debitCount = debitCount,
                 showFilters = showFilters,
                 selectedFilter = demoFilter,
-                onSelectFilter = { advanceOrFinish() },
-                onOpenSearch = { advanceOrFinish() },
+                onSelectFilter = { selected ->
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  hasInteractedFilter = true
+                  searchPreviewActive = false
+                  demoFilter = selected
+                },
+                onOpenSearch = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  hasInteractedFilter = true
+                  searchPreviewActive = !searchPreviewActive
+                },
               )
 
-              if (showFilters) {
+              if (showFilters && !hasInteractedFilter) {
                 val pillCenterOffsetDp = ((orbSlideFrac - 0.5f) * 144f) - 29f
                 Box(
                   modifier =
@@ -351,11 +416,18 @@ fun CoachmarkSpotlightOverlay(
               }
             }
 
+            val liveFilterStatus =
+              when {
+                searchPreviewActive -> "Search filters live by bank, card network, or last 4 digits"
+                demoFilter == DeckFilter.ALL -> "Showing all $allCount cards"
+                demoFilter == DeckFilter.CREDIT -> "Filtered to $creditCount Credit cards"
+                else -> "Filtered to $debitCount Savings cards"
+              }
             CoachmarkFloatingCopy(
               stepNumber = 2,
               totalSteps = steps.size,
               title = "Switch Credit and Savings",
-              body = "Slide across the bottom pill to switch card types, or tap Search to find cards by bank, network, or last 4.",
+              body = "Try tapping All, Credit, Savings, or Search below ($liveFilterStatus). Click Next when ready.",
               primaryLabel = "Next",
               onPrimaryClick = { advanceOrFinish() },
               onSkipClick = onDismiss,
@@ -605,13 +677,26 @@ private fun CoachmarkFloatingCopy(
         Box(
           modifier =
             Modifier
-              .clip(CircleShape)
-              .clickable(onClick = onSkipClick)
-              .padding(horizontal = 4.dp, vertical = 9.dp),
+              .then(
+                if (skipIsDestructive) {
+                  Modifier
+                    .height(42.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF331B19))
+                    .clickable(onClick = onSkipClick)
+                    .padding(horizontal = 18.dp)
+                } else {
+                  Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onSkipClick)
+                    .padding(horizontal = 4.dp, vertical = 9.dp)
+                },
+              ),
+          contentAlignment = Alignment.Center,
         ) {
           Text(
             text = skipLabel,
-            color = if (skipIsDestructive) Color(0xFFFF7A5C) else Color.White.copy(alpha = 0.68f),
+            color = if (skipIsDestructive) Color(0xFFFF8F75) else Color.White.copy(alpha = 0.68f),
             fontSize = 13.5.sp,
             fontWeight = FontWeight.Medium,
           )
