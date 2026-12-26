@@ -42,7 +42,7 @@
         <receiver
             android:name=".widget.DeckPipWidgetProvider"
             android:exported="true"
-            android:label="Deck PiP Card">
+            android:label="@string/widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

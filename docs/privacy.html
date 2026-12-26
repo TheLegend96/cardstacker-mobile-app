@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — WalletDeck</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f3f3f6;
+      --surface: #ffffff;
+      --text: #101114;
+      --muted: #585b64;
+      --border: rgba(16, 17, 20, 0.08);
+      --accent: #f44d27;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0e0f13;
+        --surface: #17181e;
+        --text: #f3f4f7;
+        --muted: #a1a5b2;
+        --border: rgba(255, 255, 255, 0.08);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 20px 64px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px 28px;
+    }
+    header { margin-bottom: 24px; }
+    .eyebrow {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 28px;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .updated {
+      font-size: 14px;
+      color: var(--muted);
+    }
+    h2 {
+      margin: 28px 0 8px;
+      font-size: 18px;
+      letter-spacing: -0.01em;
+    }
+    p, li {
+      font-size: 15px;
+      color: var(--muted);
+    }
+    strong { color: var(--text); }
+    ul { padding-left: 20px; margin: 8px 0 0; }
+    li + li { margin-top: 8px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      background: rgba(128, 134, 148, 0.14);
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="eyebrow">WalletDeck</div>
+      <h1>Privacy Policy</h1>
+      <div class="updated">Last updated: December 26, 2026</div>
+    </header>
+
+    <p>
+      WalletDeck is an offline payment-card and bank-detail organizer designed so your sensitive details never leave your device.
+    </p>
+
+    <h2>Zero network access and zero data collection</h2>
+    <ul>
+      <li>WalletDeck does not declare <code>INTERNET</code> or <code>ACCESS_NETWORK_STATE</code> permissions.</li>
+      <li>There are no analytics, ads, crash reporting SDKs, tracking libraries, or remote servers.</li>
+      <li>We do not collect, store on external servers, sell, or share any personal, financial, or device data.</li>
+    </ul>
+
+    <h2>On-device encryption</h2>
+    <ul>
+      <li>Card details, notes, linked savings account numbers and IFSC codes, and optional card photos are stored strictly inside app-private storage encrypted with Android Keystore (<code>AES-256-GCM</code>).</li>
+      <li>Automatic cloud app backup is disabled (<code>android:allowBackup="false"</code>).</li>
+    </ul>
+
+    <h2>Permissions used</h2>
+    <ul>
+      <li><strong>Biometrics / device lock (<code>USE_BIOMETRIC</code>):</strong> Optional unlock on app open and required check before displaying savings account numbers and IFSC codes. WalletDeck never accesses raw fingerprint templates.</li>
+      <li><strong>Camera (<code>CAMERA</code>, optional):</strong> Used only if you opt to photograph a card front for local cropping and encrypted on-device storage.</li>
+      <li><strong>Vibration (<code>VIBRATE</code>):</strong> Optional tactile haptics for card scrolling and actions.</li>
+    </ul>
+
+    <h2>Encrypted backups and clipboard privacy</h2>
+    <ul>
+      <li>Exported <code>.deck</code> backups are passphrase-encrypted (<code>AES-256-GCM</code>) and saved only where you pick via Android's system file picker.</li>
+      <li>Copied card numbers are marked sensitive on Android 13+ and cleared after 45 seconds when enabled in Settings. Screenshot and recents blocking (<code>FLAG_SECURE</code>) can also be turned on under <strong>Settings &rarr; Privacy &amp; lock</strong>.</li>
+    </ul>
+
+    <h2>Data deletion</h2>
+    <p>
+      You can delete individual cards anytime from the card <strong>Edit</strong> sheet, wipe all saved cards from <strong>Settings &rarr; Backup &amp; data</strong>, or uninstall WalletDeck to remove all app-private encrypted storage.
+    </p>
+
+    <h2>Contact</h2>
+    <p>
+      For support or privacy inquiries, please use the developer contact email on the Google Play listing or open an issue on the project repository.
+    </p>
+  </main>
+</body>
+</html>

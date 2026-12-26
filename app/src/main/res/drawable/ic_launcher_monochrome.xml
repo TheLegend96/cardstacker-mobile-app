@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Top peeking card strip -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37,31.5 C37,29.6 38.6,28 40.5,28 L67.5,28 C69.4,28 71,29.6 71,31.5 L71,33.5 L37,33.5 Z" />
+    <!-- Middle peeking card strip -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M33.5,39.5 C33.5,37.3 35.3,35.5 37.5,35.5 L70.5,35.5 C72.7,35.5 74.5,37.3 74.5,39.5 L74.5,41.5 L33.5,41.5 Z" />
+    <!-- Front sculpted U-notch dual-pocket sleeve -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30,45.5 C30,44.4 30.9,43.5 32,43.5 L42.5,43.5 C44.8,43.5 46.2,49.5 54,49.5 C61.8,49.5 63.2,43.5 65.5,43.5 L76,43.5 C77.1,43.5 78,44.4 78,45.5 L78,69 C78,74 74,78 69,78 L39,78 C34,78 30,74 30,69 Z" />
+</vector>

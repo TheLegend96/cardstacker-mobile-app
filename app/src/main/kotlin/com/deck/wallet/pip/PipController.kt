@@ -13,7 +13,7 @@ import android.util.Rational
 import com.deck.wallet.R
 
 object PipController {
-  const val ACTION_PIP_CONTROL = "com.deck.wallet.demo.ACTION_PIP_CONTROL"
+  const val ACTION_PIP_CONTROL = "com.deck.wallet.ACTION_PIP_CONTROL"
   const val EXTRA_CONTROL_TYPE = "extra_control_type"
 
   const val CONTROL_TOGGLE_CVV = 1

@@ -32,10 +32,10 @@ class DeckPipWidgetProvider : AppWidgetProvider() {
             views.setTextViewText(R.id.widget_card_title, topCard.nickname)
             views.setTextViewText(
               R.id.widget_card_subtitle,
-              "•••• ${topCard.last4} · Tap for PiP",
+              "•••• ${topCard.last4} · Tap to float",
             )
           } else {
-            views.setTextViewText(R.id.widget_card_title, "Deck")
+            views.setTextViewText(R.id.widget_card_title, "WalletDeck")
             views.setTextViewText(R.id.widget_card_subtitle, "Add a card")
           }
 

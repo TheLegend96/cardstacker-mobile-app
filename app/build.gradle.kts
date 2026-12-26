@@ -1,28 +1,69 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
 }
 
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps =
+  Properties().apply {
+    if (keystorePropsFile.exists()) {
+      keystorePropsFile.inputStream().use { load(it) }
+    }
+  }
+val releaseStorePath =
+  System.getenv("WALLETDECK_KEYSTORE_PATH") ?: keystoreProps.getProperty("storeFile")
+val releaseStoreFile = releaseStorePath?.let { rootProject.file(it) }?.takeIf { it.exists() }
+
 android {
   namespace = "com.deck.wallet"
   compileSdk = 36
   defaultConfig {
-    applicationId = "com.deck.wallet.demo"
+    applicationId = "com.deck.wallet"
     minSdk = 28
     targetSdk = 36
     versionCode = 49
-    versionName = "0.2.23-demo.19"
+    versionName = "1.0.0"
+  }
+
+  flavorDimensions += "distribution"
+  productFlavors {
+    create("prod") {
+      dimension = "distribution"
+      applicationId = "com.deck.wallet"
+    }
+    create("demo") {
+      dimension = "distribution"
+      applicationId = "com.deck.wallet.demo"
+      versionName = "0.2.23-demo.19"
+    }
+  }
+
+  signingConfigs {
+    if (releaseStoreFile != null) {
+      create("release") {
+        storeFile = releaseStoreFile
+        storePassword =
+          System.getenv("WALLETDECK_KEYSTORE_PASSWORD")
+            ?: keystoreProps.getProperty("storePassword", "")
+        keyAlias =
+          System.getenv("WALLETDECK_KEY_ALIAS")
+            ?: keystoreProps.getProperty("keyAlias", "")
+        keyPassword =
+          System.getenv("WALLETDECK_KEY_PASSWORD")
+            ?: keystoreProps.getProperty("keyPassword", "")
+      }
+    }
   }
 
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
-      signingConfig = signingConfigs.getByName("debug")
-      ndk {
-        abiFilters += listOf("arm64-v8a")
-      }
+      signingConfig =
+        signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }

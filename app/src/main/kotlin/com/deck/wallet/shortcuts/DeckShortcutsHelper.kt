@@ -10,8 +10,8 @@ import com.deck.wallet.R
 import com.deck.wallet.model.CardItem
 
 object DeckIntents {
-  const val ACTION_OPEN_PIP = "com.deck.wallet.demo.ACTION_OPEN_PIP"
-  const val ACTION_OPEN_ADD = "com.deck.wallet.demo.ACTION_OPEN_ADD"
+  const val ACTION_OPEN_PIP = "com.deck.wallet.ACTION_OPEN_PIP"
+  const val ACTION_OPEN_ADD = "com.deck.wallet.ACTION_OPEN_ADD"
   const val EXTRA_CARD_ID = "extra_card_id"
 }
 
