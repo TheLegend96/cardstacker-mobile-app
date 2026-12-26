@@ -474,12 +474,7 @@ fun CoachmarkSpotlightOverlay(
               stepNumber = 1,
               totalSteps = steps.size,
               title = "Swipe and flip cards",
-              body =
-                if (isCardFlipped) {
-                  "Digits, CVV, Copy, and Edit live on the back. Tap again to flip."
-                } else {
-                  "Swipe up or down to switch ${frontSampleCard.nickname}. Tap to flip."
-                },
+              body = "Swipe up or down to switch cards. Tap the front card to flip and see details.",
               primaryLabel = "Next",
               onPrimaryClick = { advanceOrFinish() },
               onSkipClick = onDismiss,
@@ -501,23 +496,16 @@ fun CoachmarkSpotlightOverlay(
             var searchPreviewActive by remember { mutableStateOf(false) }
             if (!isPreview) {
               LaunchedEffect(showFilters, hasInteractedFilter) {
+                if (!showFilters || hasInteractedFilter) return@LaunchedEffect
+                // Gentle one-shot glance across Credit -> All, then rest until the user taps
+                delay(420L)
                 if (hasInteractedFilter) return@LaunchedEffect
-                val sequence =
-                  if (showFilters) {
-                    buildList {
-                      add(DeckFilter.ALL)
-                      if (creditCount > 0) add(DeckFilter.CREDIT)
-                      if (debitCount > 0) add(DeckFilter.DEBIT)
-                    }
-                  } else {
-                    listOf(DeckFilter.ALL)
-                  }
-                var idx = 0
-                while (sequence.size > 1 && !hasInteractedFilter) {
-                  delay(950L)
-                  if (hasInteractedFilter) break
-                  idx = (idx + 1) % sequence.size
-                  demoFilter = sequence[idx]
+                if (creditCount > 0) {
+                  demoFilter = DeckFilter.CREDIT
+                  delay(780L)
+                }
+                if (!hasInteractedFilter) {
+                  demoFilter = DeckFilter.ALL
                 }
               }
             }
@@ -571,27 +559,49 @@ fun CoachmarkSpotlightOverlay(
               }
             }
 
-            val liveFilterStatus =
+            val interactivePillNote =
               when {
-                searchPreviewActive -> "Search finds cards by bank, network, or last 4."
-                demoFilter == DeckFilter.ALL -> "Showing all $allCount cards."
-                demoFilter == DeckFilter.CREDIT -> "Showing $creditCount Credit cards."
-                else -> "Showing $debitCount Savings cards."
+                searchPreviewActive -> "Search filters by bank, network, or last 4"
+                demoFilter == DeckFilter.ALL -> "Showing all $allCount cards"
+                demoFilter == DeckFilter.CREDIT -> "Showing $creditCount Credit cards"
+                else -> "Showing $debitCount Savings cards"
               }
-            CoachmarkFloatingCopy(
-              stepNumber = 2,
-              totalSteps = steps.size,
-              title = "Switch Credit and Savings",
-              body = "$liveFilterStatus Tap All, Credit, Savings, or Search below.",
-              primaryLabel = "Next",
-              onPrimaryClick = { advanceOrFinish() },
-              onSkipClick = onDismiss,
+            Column(
               modifier =
                 Modifier
                   .align(Alignment.BottomCenter)
                   .padding(horizontal = 28.dp)
-                  .padding(bottom = (viewportH - measuredDockTopDp + 38f).coerceAtLeast(136f).dp),
-            )
+                  .padding(bottom = (viewportH - measuredDockTopDp + 34f).coerceAtLeast(132f).dp),
+              verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+              CoachmarkFloatingCopy(
+                stepNumber = 2,
+                totalSteps = steps.size,
+                title = "Switch Credit and Savings",
+                body = "Filter by Credit or Savings below, or tap Search to look up any card.",
+                primaryLabel = "Next",
+                onPrimaryClick = { advanceOrFinish() },
+                onSkipClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+              )
+
+              if (hasInteractedFilter) {
+                Box(
+                  modifier =
+                    Modifier
+                      .clip(CircleShape)
+                      .background(Color.White.copy(alpha = 0.14f))
+                      .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                  Text(
+                    text = interactivePillNote,
+                    color = Color.White.copy(alpha = 0.88f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                  )
+                }
+              }
+            }
           }
 
           CoachmarkStep.ADD_CARD -> {

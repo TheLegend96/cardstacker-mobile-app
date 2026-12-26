@@ -466,14 +466,14 @@ fun SettingsSheetContent(
             SettingsCardContainer {
               SettingsToggleRow(
                 title = "Float on app switch",
-                subtitle = "Open floating card when leaving a card detail",
+                subtitle = "Keep a floating card open when leaving card details",
                 checked = settings.autoPipOnDetails,
                 onCheckedChange = { onUpdateSettings(settings.copy(autoPipOnDetails = it)) },
               )
               HairlineDivider()
               SettingsToggleRow(
                 title = "Auto-clear clipboard",
-                subtitle = "Remove copied card numbers after 45s",
+                subtitle = "Clear copied card numbers after 45 seconds",
                 checked = settings.autoClearClipboard,
                 onCheckedChange = { onUpdateSettings(settings.copy(autoClearClipboard = it)) },
               )
@@ -521,14 +521,14 @@ fun SettingsSheetContent(
             SettingsCardContainer {
               SettingsToggleRow(
                 title = "Haptic feedback",
-                subtitle = "Subtle vibrations on scroll and card actions",
+                subtitle = "Light vibrations when scrolling or flipping cards",
                 checked = settings.enableHaptics,
                 onCheckedChange = { onUpdateSettings(settings.copy(enableHaptics = it)) },
               )
               HairlineDivider()
               SettingsToggleRow(
                 title = "Sound effects",
-                subtitle = "Subtle audio cues on scroll and delete",
+                subtitle = "Soft clicks when scrolling or removing cards",
                 checked = settings.enableSoundEffects,
                 onCheckedChange = { onUpdateSettings(settings.copy(enableSoundEffects = it)) },
               )
@@ -598,7 +598,7 @@ fun SettingsSheetContent(
               if (sampleCount > 0) {
                 SettingsActionRow(
                   title = "Remove sample cards",
-                  subtitle = "Delete the $sampleCount starter cards and keep yours",
+                  subtitle = "Remove $sampleCount starter samples and keep your cards",
                   enabled = true,
                   onClick = {
                     onClearSampleCards()
@@ -609,7 +609,7 @@ fun SettingsSheetContent(
               } else {
                 SettingsActionRow(
                   title = "Try 3 sample cards",
-                  subtitle = "Load sample cards with starter tips",
+                  subtitle = "Add 3 demo cards with the quick walkthrough",
                   enabled = true,
                   onClick = {
                     onLoadSampleDeck()
@@ -619,28 +619,7 @@ fun SettingsSheetContent(
               }
             }
 
-            if (cards.isEmpty()) {
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.raised)
-                    .clickable {
-                      onReplayOnboarding()
-                      onDismiss()
-                    },
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = "Replay welcome guide",
-                  color = colors.textPrimary,
-                  fontSize = 14.sp,
-                  fontWeight = FontWeight.SemiBold,
-                )
-              }
-            } else {
+            if (cards.isNotEmpty()) {
               HoldToBurnActionBar(
                 idleLabel = "Hold to clear all cards",
                 holdingLabel = "Keep holding...",
@@ -659,7 +638,7 @@ fun SettingsSheetContent(
   if (showExportPrompt) {
     BackupPassphraseSheet(
       title = "Export encrypted backup",
-      subtitle = "Set a passphrase of at least 4 characters. You will need it to restore on another phone.",
+      subtitle = "Set a passphrase of at least 4 characters to restore on another device.",
       confirmLabel = "Save .deck file",
       passphrase = passphraseInput,
       revealPassphrase = revealPassphrase,

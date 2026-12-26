@@ -649,7 +649,7 @@ internal fun InlineSearchBottomDock(
         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
           if (query.isEmpty()) {
             Text(
-              text = "Search card, carrier, or last 4",
+              text = "Search bank, network, or last 4",
               fontSize = 14.sp,
               color = colors.textMuted,
               maxLines = 1,

@@ -380,7 +380,7 @@ fun DeckMainScreen(
             color = colors.textPrimary,
           )
           Text(
-            text = "Try another card name, carrier, or last 4",
+            text = "Try another card name, network, or last 4",
             fontSize = 13.sp,
             color = colors.textMuted,
           )

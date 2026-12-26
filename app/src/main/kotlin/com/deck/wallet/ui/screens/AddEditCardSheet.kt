@@ -957,7 +957,7 @@ fun AddEditCardContent(
           color = colors.textPrimary,
         )
         Text(
-          text = "Card ending in ${existingCard.last4} will be removed from your deck.",
+          text = "Card ending in ${existingCard.last4} will be removed from this device.",
           fontSize = 14.sp,
           color = colors.textSecondary,
         )
