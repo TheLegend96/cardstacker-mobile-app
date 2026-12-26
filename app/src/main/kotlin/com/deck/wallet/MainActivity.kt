@@ -255,7 +255,10 @@ class MainActivity : FragmentActivity() {
         onDispose { unregisterReceiver(receiver) }
       }
 
-      DeckTheme(preference = state.settings.themePreference) {
+      DeckTheme(
+        preference = state.settings.themePreference,
+        region = state.settings.region,
+      ) {
         if (isInPipMode) {
           PipReadingOverlay(
             card = activeCard,
@@ -599,7 +602,7 @@ class MainActivity : FragmentActivity() {
     BiometricHelper.promptUnlock(
       activity = this,
       title = "Verify to view account",
-      subtitle = "Confirm fingerprint or device lock to view Account no. & IFSC",
+      subtitle = "Confirm biometrics or device lock to view account details",
       onSuccess = { unlockedBankCard = card },
       onFailure = { message ->
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()

@@ -7,6 +7,7 @@ import com.deck.wallet.model.AppSettings
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.model.ThemePreference
+import com.deck.wallet.model.WalletRegion
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.KeyStore
@@ -126,6 +127,10 @@ class SettingsStore(context: Context) {
         }.getOrDefault(ThemePreference.SYSTEM),
       enableHaptics = prefs.getBoolean(KEY_ENABLE_HAPTICS, true),
       enableSoundEffects = prefs.getBoolean(KEY_ENABLE_SOUND, false),
+      region =
+        runCatching {
+          WalletRegion.valueOf(prefs.getString(KEY_REGION, WalletRegion.AUTO.name)!!)
+        }.getOrDefault(WalletRegion.AUTO),
     )
 
   fun save(settings: AppSettings) {
@@ -140,6 +145,7 @@ class SettingsStore(context: Context) {
       .putString(KEY_THEME, settings.themePreference.name)
       .putBoolean(KEY_ENABLE_HAPTICS, settings.enableHaptics)
       .putBoolean(KEY_ENABLE_SOUND, settings.enableSoundEffects)
+      .putString(KEY_REGION, settings.region.name)
       .apply()
   }
 
@@ -154,5 +160,6 @@ class SettingsStore(context: Context) {
     const val KEY_ENABLE_HAPTICS = "enable_haptics"
     const val KEY_ENABLE_SOUND = "enable_sound_effects"
     const val KEY_THEME = "theme_preference"
+    const val KEY_REGION = "wallet_region"
   }
 }

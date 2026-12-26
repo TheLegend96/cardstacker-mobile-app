@@ -9,24 +9,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.deck.wallet.model.ThemePreference
+import com.deck.wallet.model.WalletRegion
+
+val LocalWalletRegion = staticCompositionLocalOf { WalletRegion.AUTO.resolveEffectiveRegion() }
 
 object DeckPalette {
   val colors: DeckColors
     @Composable
     @ReadOnlyComposable
     get() = LocalDeckColors.current
+
+  val region: WalletRegion
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalWalletRegion.current
 }
 
 @Composable
 fun DeckTheme(
   preference: ThemePreference = ThemePreference.LIGHT,
   darkTone: DarkSurfaceTone = DarkSurfaceTone.NEAR_DARK,
+  region: WalletRegion = WalletRegion.AUTO,
   content: @Composable () -> Unit,
 ) {
+  val resolvedRegion = region.resolveEffectiveRegion()
   val systemDark = isSystemInDarkTheme()
   val useDark =
     when (preference) {
@@ -84,7 +95,10 @@ fun DeckTheme(
     }
   }
 
-  CompositionLocalProvider(LocalDeckColors provides deckColors) {
+  CompositionLocalProvider(
+    LocalDeckColors provides deckColors,
+    LocalWalletRegion provides resolvedRegion,
+  ) {
     MaterialTheme(
       colorScheme = materialScheme,
       typography = DeckTypography,

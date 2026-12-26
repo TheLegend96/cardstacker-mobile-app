@@ -77,6 +77,7 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
+import com.deck.wallet.ui.theme.DeckPalette
 import com.deck.wallet.ui.theme.DeckSoundEffects
 import kotlin.math.abs
 import kotlin.math.hypot
@@ -559,12 +560,13 @@ fun CoachmarkSpotlightOverlay(
               }
             }
 
+            val debitLabel = DeckPalette.region.debitLabel
             val interactivePillNote =
               when {
                 searchPreviewActive -> "Search filters by bank, network, or last 4"
                 demoFilter == DeckFilter.ALL -> "Showing all $allCount cards"
                 demoFilter == DeckFilter.CREDIT -> "Showing $creditCount Credit cards"
-                else -> "Showing $debitCount Savings cards"
+                else -> "Showing $debitCount $debitLabel cards"
               }
             Column(
               modifier =
@@ -577,8 +579,8 @@ fun CoachmarkSpotlightOverlay(
               CoachmarkFloatingCopy(
                 stepNumber = 2,
                 totalSteps = steps.size,
-                title = "Switch Credit and Savings",
-                body = "Filter by Credit or Savings below, or tap Search to look up any card.",
+                title = "Switch Credit and $debitLabel",
+                body = "Filter by Credit or $debitLabel below, or tap Search to look up any card.",
                 primaryLabel = "Next",
                 onPrimaryClick = { advanceOrFinish() },
                 onSkipClick = onDismiss,

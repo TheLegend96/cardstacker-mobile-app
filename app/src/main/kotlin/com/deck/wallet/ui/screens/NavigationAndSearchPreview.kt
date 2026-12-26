@@ -72,15 +72,19 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.deck.wallet.R
 import com.deck.wallet.model.AppSettings
+import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
+import com.deck.wallet.model.CardPattern
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.model.DemoSampleDeck
 import com.deck.wallet.model.ThemePreference
+import com.deck.wallet.model.WalletRegion
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.LiquidGlassPlusButton
+import com.deck.wallet.ui.components.WalletDeckTopHeader
 import com.deck.wallet.ui.theme.DarkSurfaceTone
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
@@ -2861,6 +2865,506 @@ fun SearchStackWithKeyboardPreview() {
           fontSize = 12.sp,
           fontWeight = FontWeight.Medium,
         )
+      }
+    }
+  }
+}
+
+@Preview(
+  name = "46. Global Support — Settings Region Row & Picker",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun GlobalRegionSettingsPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val colors = DeckPalette.colors
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(colors.surface)
+          .padding(horizontal = 22.dp, vertical = 20.dp),
+      verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = "Settings",
+          fontSize = 22.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = colors.textPrimary,
+        )
+        Box(
+          modifier =
+            Modifier
+              .size(34.dp)
+              .clip(CircleShape)
+              .background(colors.chipSurface),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = DeckIcons.Close,
+            contentDescription = null,
+            tint = colors.textPrimary,
+            modifier = Modifier.size(15.dp),
+          )
+        }
+      }
+
+      // Root Settings nav group showing the single new Region drill row
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.raised),
+      ) {
+        listOf(
+          "Region" to "Auto · UK",
+          "Checkout & clipboard" to "On",
+          "Privacy & lock" to "Protected",
+          "Haptics & audio" to "Haptics",
+          "Backup & data" to "4 cards",
+        ).forEachIndexed { idx, (title, value) ->
+          if (idx > 0) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 16.dp)
+                  .height(1.dp)
+                  .background(colors.hairline),
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Text(value, fontSize = 13.sp, color = colors.textSecondary)
+              Icon(
+                imageVector = DeckIcons.ArrowRight,
+                contentDescription = null,
+                tint = colors.textMuted,
+                modifier = Modifier.size(13.dp),
+              )
+            }
+          }
+        }
+      }
+
+      // Sub-layer preview when tapping Region -> Auto / UK / US / India / Global
+      Text(
+        text = "Region sub-page preview",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Medium,
+        color = colors.textMuted,
+      )
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.raised),
+      ) {
+        listOf(
+          Triple("Auto (from phone)", "Uses device region for Debit & bank codes", true),
+          Triple("United Kingdom", "Debit · Sort code · Monzo / HSBC samples", false),
+          Triple("United States", "Debit · Routing number · Chase / Amex samples", false),
+          Triple("India", "Savings · IFSC code · HDFC / ICICI samples", false),
+          Triple("Europe & Global", "Debit · IBAN / BIC · Revolut / Wise samples", false),
+        ).forEachIndexed { idx, (title, subtitle, selected) ->
+          if (idx > 0) {
+            Box(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .padding(horizontal = 16.dp)
+                  .height(1.dp)
+                  .background(colors.hairline),
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(title, fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+              Text(subtitle, fontSize = 12.sp, color = colors.textSecondary)
+            }
+            if (selected) {
+              Box(
+                modifier =
+                  Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(colors.coral),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                  imageVector = DeckIcons.Check,
+                  contentDescription = null,
+                  tint = Color.White,
+                  modifier = Modifier.size(12.dp),
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Preview(
+  name = "47. Global Support — UK & US Add Card Sheet",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun GlobalUkAddCardPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+    region = WalletRegion.UK,
+  ) {
+    val colors = DeckPalette.colors
+    val monzoCard =
+      CardItem(
+        id = "uk-monzo",
+        nickname = "Monzo Max",
+        issuer = "Monzo",
+        kind = CardKind.DEBIT,
+        network = CardNetwork.MASTERCARD,
+        number = "5355221044819204",
+        holderName = "Alex Morgan",
+        expiry = "09/29",
+        cvv = "412",
+        finishId = CardFinish.COPPER.id,
+        patternId = CardPattern.DIAGONAL.id,
+        accountNumber = "48291034",
+        ifscCode = "04-00-04",
+      )
+
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(colors.surface)
+          .padding(horizontal = 20.dp, vertical = 18.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      CardFrontFace(
+        card = monzoCard,
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .aspectRatio(5f / 3f)
+            .clip(RoundedCornerShape(18.dp)),
+      )
+
+      // Kind selector showing Credit vs Debit (auto-adapted from Savings outside India)
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        listOf("Credit" to false, "Debit" to true).forEach { (label, active) ->
+          Box(
+            modifier =
+              Modifier
+                .weight(1f)
+                .height(38.dp)
+                .clip(CircleShape)
+                .background(if (active) colors.coralTint else colors.raised)
+                .border(
+                  width = if (active) 1.5.dp else 1.dp,
+                  color = if (active) colors.coral else colors.borderSubtle,
+                  shape = CircleShape,
+                ),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = label,
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = if (active) colors.coral else colors.textSecondary,
+            )
+          }
+        }
+      }
+
+      // Clean grouped card details with adaptive UK/US/Global bank routing row
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.raised)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text("Card name", fontSize = 11.5.sp, color = colors.textSecondary)
+          Text("Monzo Max", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+          Text("Matched · Monzo (Coral Dusk)", fontSize = 11.5.sp, color = colors.coral)
+        }
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("Account number", fontSize = 11.5.sp, color = colors.textSecondary)
+            Text("48291034", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+          }
+          Box(modifier = Modifier.width(1.dp).height(34.dp).background(colors.hairline))
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              Text("Sort code", fontSize = 11.5.sp, color = colors.coral, fontWeight = FontWeight.Medium)
+              Text("▾", fontSize = 11.sp, color = colors.coral)
+            }
+            Text("04-00-04", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+          }
+        }
+        Text(
+          text = "Tap Sort code to switch per card: Sort code · Routing no. · IBAN · IFSC",
+          fontSize = 11.5.sp,
+          color = colors.textMuted,
+        )
+      }
+
+      Spacer(Modifier.weight(1f))
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(colors.primaryAction),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Add to wallet",
+          fontSize = 15.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = colors.onPrimaryAction,
+        )
+      }
+    }
+  }
+}
+
+@Preview(
+  name = "48. Global Support — US & UK Card Stack + Adaptive Search Chips",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun GlobalUsUkWalletStackPreview() {
+  val globalCards =
+    listOf(
+      CardItem(
+        id = "g-chase",
+        nickname = "Chase Sapphire",
+        issuer = "Chase",
+        kind = CardKind.CREDIT,
+        network = CardNetwork.VISA,
+        number = "4147202188904312",
+        holderName = "Alex Morgan",
+        expiry = "08/29",
+        cvv = "418",
+        finishId = CardFinish.COBALT.id,
+        patternId = CardPattern.PRISM.id,
+        note = "Travel & dining",
+      ),
+      CardItem(
+        id = "g-amex",
+        nickname = "Amex Gold",
+        issuer = "American Express",
+        kind = CardKind.CREDIT,
+        network = CardNetwork.AMEX,
+        number = "378282246310005",
+        holderName = "Alex Morgan",
+        expiry = "11/28",
+        cvv = "7621",
+        finishId = CardFinish.GOLD.id,
+        patternId = CardPattern.PINSTRIPE.id,
+        note = "Groceries",
+      ),
+      CardItem(
+        id = "g-monzo",
+        nickname = "Monzo Max",
+        issuer = "Monzo",
+        kind = CardKind.DEBIT,
+        network = CardNetwork.MASTERCARD,
+        number = "5355221044819204",
+        holderName = "Alex Morgan",
+        expiry = "04/30",
+        cvv = "905",
+        finishId = CardFinish.COPPER.id,
+        patternId = CardPattern.DIAGONAL.id,
+        note = "Current account",
+        accountNumber = "48291034",
+        ifscCode = "04-00-04",
+      ),
+      CardItem(
+        id = "g-hsbc",
+        nickname = "HSBC Premier",
+        issuer = "HSBC",
+        kind = CardKind.CREDIT,
+        network = CardNetwork.MASTERCARD,
+        number = "5291340081144216",
+        holderName = "Alex Morgan",
+        expiry = "06/29",
+        cvv = "234",
+        finishId = CardFinish.SLATE.id,
+        patternId = CardPattern.DIAGONAL.id,
+        note = "Zero FX travel",
+      ),
+    )
+
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+    region = WalletRegion.US,
+  ) {
+    val colors = DeckPalette.colors
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(colors.background)
+          .statusBarsPadding(),
+    ) {
+      WalletDeckTopHeader(
+        onAddCard = {},
+        onOpenSettings = {},
+        modifier = Modifier.align(Alignment.TopCenter),
+      )
+
+      // Clean global stacked deck (Chase Sapphire, Amex Gold, Monzo Max, HSBC Premier)
+      Box(
+        modifier =
+          Modifier
+            .align(Alignment.Center)
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        contentAlignment = Alignment.TopCenter,
+      ) {
+        for (idx in globalCards.lastIndex downTo 0) {
+          val card = globalCards[idx]
+          val offsetDp = (globalCards.lastIndex - idx) * 38
+          val scale = 1f - idx * 0.045f
+          Box(
+            modifier =
+              Modifier
+                .padding(top = offsetDp.dp)
+                .fillMaxWidth()
+                .aspectRatio(5f / 3f)
+                .graphicsLayer {
+                  scaleX = scale
+                  scaleY = scale
+                  transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+                .shadow(16.dp, RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(18.dp)),
+          ) {
+            CardFrontFace(card = card, receded = idx != 0, modifier = Modifier.fillMaxSize())
+          }
+        }
+      }
+
+      // Bottom adaptive global search & filter chips preview (Credit | Debit | Visa | Mastercard | Amex)
+      Column(
+        modifier =
+          Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          listOf("Credit", "Debit", "Visa", "Mastercard", "Amex").forEachIndexed { idx, chip ->
+            Box(
+              modifier =
+                Modifier
+                  .height(34.dp)
+                  .clip(CircleShape)
+                  .background(if (idx == 0) colors.primaryAction else colors.raised)
+                  .padding(horizontal = 14.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = chip,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (idx == 0) colors.onPrimaryAction else colors.textPrimary,
+              )
+            }
+          }
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .weight(1f)
+                .height(48.dp)
+                .clip(CircleShape)
+                .background(colors.raised)
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.CenterStart,
+          ) {
+            Text(
+              text = "Search bank, network, or last 4",
+              fontSize = 14.sp,
+              color = colors.textMuted,
+            )
+          }
+          Box(
+            modifier =
+              Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(colors.raised),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = DeckIcons.Close,
+              contentDescription = null,
+              tint = colors.textPrimary,
+              modifier = Modifier.size(16.dp),
+            )
+          }
+        }
       }
     }
   }

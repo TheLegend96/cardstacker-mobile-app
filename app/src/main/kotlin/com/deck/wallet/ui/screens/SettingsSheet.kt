@@ -95,6 +95,7 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.model.DemoSampleDeck
 import com.deck.wallet.model.ThemePreference
+import com.deck.wallet.model.WalletRegion
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
@@ -104,6 +105,7 @@ import kotlinx.coroutines.withContext
 
 private enum class SettingsPage(val title: String) {
   ROOT("Settings"),
+  REGION("Region"),
   CHECKOUT("Checkout & clipboard"),
   PRIVACY("Privacy & lock"),
   FEEDBACK("Haptics & audio"),
@@ -234,9 +236,9 @@ fun SettingsSheetContent(
       }
     }
 
-  val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.80f).dp
+  val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
 
-  // Hug content height cleanly across root and sub-pages while capping at ~80% on short viewports.
+  // Hug content height cleanly across root and sub-pages while capping at ~86% on short viewports.
   Column(
     modifier =
       Modifier
@@ -345,7 +347,7 @@ fun SettingsSheetContent(
               Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
           ) {
             // Minimal visual card layout chooser (Stack / Grid / List) with zero text bloat
             LayoutVisualPicker(
@@ -367,6 +369,22 @@ fun SettingsSheetContent(
 
             // Clean layered navigation list with current state values & trailing chevrons
             SettingsCardContainer {
+              val regionValue =
+                if (settings.region == WalletRegion.AUTO) {
+                  "Auto · ${settings.region.resolveEffectiveRegion().shortCode}"
+                } else {
+                  settings.region.label
+                }
+              SettingsDrillRow(
+                title = "Region",
+                value = regionValue,
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  currentPage = SettingsPage.REGION
+                },
+              )
+              HairlineDivider()
+
               val checkoutSummary =
                 when {
                   settings.autoPipOnDetails && settings.autoClearClipboard -> "On"
@@ -455,6 +473,78 @@ fun SettingsSheetContent(
           }
         }
 
+        SettingsPage.REGION -> {
+          Column(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            SettingsCardContainer {
+              WalletRegion.entries.forEachIndexed { idx, option ->
+                if (idx > 0) HairlineDivider()
+                val selected = settings.region == option
+                val titleText =
+                  if (option == WalletRegion.AUTO) {
+                    "Auto · ${option.resolveEffectiveRegion().shortCode}"
+                  } else {
+                    option.label
+                  }
+                Row(
+                  modifier =
+                    Modifier
+                      .fillMaxWidth()
+                      .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                      ) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onUpdateSettings(settings.copy(region = option))
+                      }
+                      .padding(horizontal = 16.dp, vertical = 14.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                  Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                  ) {
+                    Text(
+                      text = titleText,
+                      fontSize = 15.sp,
+                      fontWeight = FontWeight.Medium,
+                      color = colors.textPrimary,
+                    )
+                    Text(
+                      text = option.subtitle,
+                      fontSize = 12.sp,
+                      color = colors.textSecondary,
+                    )
+                  }
+                  if (selected) {
+                    Box(
+                      modifier =
+                        Modifier
+                          .size(20.dp)
+                          .clip(CircleShape)
+                          .background(colors.coral),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Icon(
+                        imageVector = DeckIcons.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp),
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+
         SettingsPage.CHECKOUT -> {
           Column(
             modifier =
@@ -491,7 +581,7 @@ fun SettingsSheetContent(
           ) {
             SettingsCardContainer {
               SettingsToggleRow(
-                title = "Lock with fingerprint or PIN",
+                title = "Lock with biometrics or PIN",
                 subtitle =
                   if (biometricAvailable) "Require device unlock to open wallet"
                   else "Set a screen lock in phone Settings first",
@@ -1153,7 +1243,7 @@ private fun SettingsDrillRow(
           indication = null,
           onClick = onClick,
         )
-        .padding(horizontal = 16.dp, vertical = 16.dp),
+        .padding(horizontal = 16.dp, vertical = 13.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {

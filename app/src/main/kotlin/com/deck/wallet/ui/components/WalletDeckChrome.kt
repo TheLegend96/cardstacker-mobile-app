@@ -81,6 +81,7 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.DeckFilter
+import com.deck.wallet.model.displayLabel
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
 
@@ -488,7 +489,7 @@ internal fun WalletFloatingBottomDock(
               horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
             ) {
               Text(
-                text = item.label,
+                text = item.displayLabel(DeckPalette.region),
                 color = labelColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -591,7 +592,7 @@ internal fun InlineSearchBottomDock(
         },
       )
       SearchFilterChip(
-        label = "Savings",
+        label = CardKind.DEBIT.displayLabel(DeckPalette.region),
         selected = selectedKind == CardKind.DEBIT,
         onClick = {
           haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)

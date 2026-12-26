@@ -79,7 +79,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
       val storedCards = vault.loadCards().sortedWith(compareByDescending { it.pinned })
       val savedCards =
         if (storedCards.isEmpty() && !demoPrefs.getBoolean("demo_seeded", false)) {
-          val sample = DemoSampleDeck.cards()
+          val sample = DemoSampleDeck.cards(initialSettings.region)
           demoPrefs.edit()
             .putBoolean("demo_seeded", true)
             .putBoolean("demo_v5_bank_patterns_seeded", true)
@@ -87,7 +87,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
           vault.saveCards(sample)
           sample
         } else if (!demoPrefs.getBoolean("demo_v5_bank_patterns_seeded", false) && storedCards.isNotEmpty()) {
-          val samplesById = DemoSampleDeck.cards().associateBy { it.id }
+          val samplesById = DemoSampleDeck.cards(initialSettings.region).associateBy { it.id }
           val enriched =
             storedCards.map { card ->
               val sample = samplesById[card.id] ?: return@map card
@@ -274,7 +274,29 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun updateSettings(updated: AppSettings) {
+    val previousRegion = _uiState.value.settings.region
     settingsStore.save(updated)
+    val currentCards = _uiState.value.cards
+    val onlySampleCardsLoaded =
+      currentCards.isNotEmpty() && currentCards.all { DemoSampleDeck.isSampleCard(it) }
+    if (previousRegion != updated.region && onlySampleCardsLoaded) {
+      val refreshedSamples =
+        if (currentCards.size <= 3) DemoSampleDeck.starterWalkthroughCards(updated.region)
+        else DemoSampleDeck.cards(updated.region)
+      _uiState.update {
+        it.copy(
+          settings = updated,
+          cards = refreshedSamples,
+          filter = DeckFilter.ALL,
+          activeCardId = refreshedSamples.firstOrNull()?.id,
+          isFlipped = false,
+          isNumberRevealed = if (!updated.maskNumbersByDefault) true else it.isNumberRevealed,
+        )
+      }
+      syncSystemIntegrations(refreshedSamples)
+      viewModelScope.launch { vault.saveCards(refreshedSamples) }
+      return
+    }
     _uiState.update {
       it.copy(
         settings = updated,
@@ -346,9 +368,10 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun loadSampleDeck(starterOnly: Boolean = true) {
+    val region = _uiState.value.settings.region
     val samples =
-      if (starterOnly) DemoSampleDeck.starterWalkthroughCards()
-      else DemoSampleDeck.cards()
+      if (starterOnly) DemoSampleDeck.starterWalkthroughCards(region)
+      else DemoSampleDeck.cards(region)
     val existingIds = _uiState.value.cards.map { it.id }.toSet()
     val merged = (_uiState.value.cards + samples.filterNot { it.id in existingIds })
       .sortedWith(compareByDescending { it.pinned })

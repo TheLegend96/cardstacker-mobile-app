@@ -1,11 +1,15 @@
 package com.deck.wallet
 
 import androidx.compose.ui.text.AnnotatedString
+import com.deck.wallet.model.BankRoutingFormat
+import com.deck.wallet.model.CardBankMatcher
 import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.DeckViewMode
+import com.deck.wallet.model.DemoSampleDeck
+import com.deck.wallet.model.WalletRegion
 import com.deck.wallet.model.resolveCardBackAppearance
 import com.deck.wallet.ui.components.cardNumberVisualTransformation
 import com.deck.wallet.ui.components.defaultCardCorners
@@ -178,5 +182,43 @@ class CardFormatterTest {
     val fallback = resolveCardBackAppearance(CardFinish.EMERALD, null)
     assertFalse(fallback.isCustomColor)
     assertEquals(CardFinish.EMERALD.baseColor, fallback.baseColor)
+  }
+
+  @Test
+  fun detectNetwork_supportsGlobalCardsAndResolvesRegionalBinOverlap() {
+    assertEquals(CardNetwork.DISCOVER, CardFormatter.detectNetwork("6011000990139424", WalletRegion.US))
+    assertEquals(CardNetwork.DISCOVER, CardFormatter.detectNetwork("6510000000000000", WalletRegion.US))
+    assertEquals(CardNetwork.RUPAY, CardFormatter.detectNetwork("6070941288036148", WalletRegion.INDIA))
+    assertEquals(CardNetwork.DINERS, CardFormatter.detectNetwork("36220011223344", WalletRegion.US))
+    assertEquals(CardNetwork.JCB, CardFormatter.detectNetwork("3528000000000007", WalletRegion.US))
+    assertEquals(CardNetwork.UNIONPAY, CardFormatter.detectNetwork("6200000000000005", WalletRegion.EUROPE))
+  }
+
+  @Test
+  fun cleanAndValidateRoutingCode_supportsSortCodeRoutingIbanAndIfsc() {
+    assertEquals("04-00-04", CardFormatter.cleanRoutingCode("040004", BankRoutingFormat.SORT_CODE))
+    assertTrue(CardFormatter.isValidRoutingCode("04-00-04", BankRoutingFormat.SORT_CODE))
+    assertFalse(CardFormatter.isValidRoutingCode("04-00", BankRoutingFormat.SORT_CODE))
+
+    assertTrue(CardFormatter.isValidRoutingCode("026009593", BankRoutingFormat.ROUTING))
+    assertFalse(CardFormatter.isValidRoutingCode("12345", BankRoutingFormat.ROUTING))
+
+    assertTrue(CardFormatter.isValidRoutingCode("GB29NWBK60161331926819", BankRoutingFormat.IBAN))
+    assertTrue(CardFormatter.isValidRoutingCode("HDFC0001234", BankRoutingFormat.IFSC))
+  }
+
+  @Test
+  fun bankMatcherAndSampleDeck_coverMajorGlobalEconomies() {
+    assertEquals("Chase", CardBankMatcher.match("Chase Sapphire")?.bankLabel)
+    assertEquals("Monzo", CardBankMatcher.match("Monzo Max")?.bankLabel)
+    assertEquals("Revolut", CardBankMatcher.match("Revolut Metal")?.bankLabel)
+    assertEquals(CardNetwork.DISCOVER, CardBankMatcher.match("Discover it")?.suggestedNetwork)
+
+    assertEquals(3, DemoSampleDeck.starterWalkthroughCards(WalletRegion.US).size)
+    assertEquals(3, DemoSampleDeck.starterWalkthroughCards(WalletRegion.UK).size)
+    assertEquals(3, DemoSampleDeck.starterWalkthroughCards(WalletRegion.EUROPE).size)
+    assertEquals(3, DemoSampleDeck.starterWalkthroughCards(WalletRegion.INDIA).size)
+    assertEquals("Debit", WalletRegion.UK.debitLabel)
+    assertEquals("Savings", WalletRegion.INDIA.debitLabel)
   }
 }

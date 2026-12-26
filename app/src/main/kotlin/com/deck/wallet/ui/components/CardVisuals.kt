@@ -61,7 +61,9 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.CardPattern
 import com.deck.wallet.model.defaultPattern
+import com.deck.wallet.model.displayLabel
 import com.deck.wallet.ui.theme.DeckIcons
+import com.deck.wallet.ui.theme.DeckPalette
 
 private val FlipEasing = CubicBezierEasing(0.45f, 0f, 0.18f, 1f)
 
@@ -848,7 +850,7 @@ fun CardFrontFace(
           modifier = Modifier.align(Alignment.CenterStart),
         )
         Text(
-          text = card.kind.label.uppercase(),
+          text = card.kind.displayLabel(DeckPalette.region).uppercase(),
           color = ink.copy(alpha = 0.85f),
           fontSize = 6.sp,
           fontWeight = FontWeight.SemiBold,
@@ -892,7 +894,7 @@ fun CardFrontFace(
         }
 
         Text(
-          text = card.kind.label.uppercase(),
+          text = card.kind.displayLabel(DeckPalette.region).uppercase(),
           color = ink.copy(alpha = 0.9f),
           fontSize = 10.sp,
           fontWeight = FontWeight.SemiBold,
@@ -1421,6 +1423,41 @@ fun NetworkWordmark(network: CardNetwork, ink: Color) {
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.6.sp,
+      )
+    }
+    CardNetwork.DISCOVER -> {
+      Text(
+        text = "DISCOVER",
+        color = ink,
+        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.6.sp,
+      )
+    }
+    CardNetwork.DINERS -> {
+      Text(
+        text = "DINERS",
+        color = ink,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.5.sp,
+      )
+    }
+    CardNetwork.JCB -> {
+      Text(
+        text = "JCB",
+        color = ink,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.5.sp,
+      )
+    }
+    CardNetwork.UNIONPAY -> {
+      Text(
+        text = "UnionPay",
+        color = ink,
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.SemiBold,
       )
     }
     CardNetwork.OTHER -> Unit

@@ -3,16 +3,136 @@ package com.deck.wallet.model
 import androidx.compose.ui.graphics.Color
 import kotlinx.serialization.Serializable
 
+enum class WalletRegion(
+  val label: String,
+  val subtitle: String,
+  val shortCode: String,
+) {
+  AUTO("Auto (from phone)", "Matches your device region", "Auto"),
+  US("United States", "Debit · Routing number · Chase / Amex", "US"),
+  UK("United Kingdom", "Debit · Sort code · Monzo / HSBC", "UK"),
+  EUROPE("Europe & Global", "Debit · IBAN / BIC · Revolut / Wise", "Global"),
+  INDIA("India", "Savings · IFSC code · HDFC / ICICI", "India");
+
+  fun resolveEffectiveRegion(): WalletRegion {
+    if (this != AUTO) return this
+    return when (java.util.Locale.getDefault().country.uppercase()) {
+      "IN" -> INDIA
+      "GB" -> UK
+      "US" -> US
+      else -> EUROPE
+    }
+  }
+
+  val debitLabel: String
+    get() = if (resolveEffectiveRegion() == INDIA) "Savings" else "Debit"
+
+  val cardNamePlaceholder: String
+    get() =
+      when (resolveEffectiveRegion()) {
+        INDIA -> "e.g. HDFC Infinia"
+        US -> "e.g. Chase Sapphire"
+        UK -> "e.g. Monzo Max"
+        else -> "e.g. Revolut Metal"
+      }
+
+  val defaultRoutingFormat: BankRoutingFormat
+    get() =
+      when (resolveEffectiveRegion()) {
+        INDIA -> BankRoutingFormat.IFSC
+        UK -> BankRoutingFormat.SORT_CODE
+        US -> BankRoutingFormat.ROUTING
+        else -> BankRoutingFormat.IBAN
+      }
+
+  val preferredNetworks: List<CardNetwork>
+    get() =
+      when (resolveEffectiveRegion()) {
+        INDIA ->
+          listOf(
+            CardNetwork.VISA,
+            CardNetwork.MASTERCARD,
+            CardNetwork.RUPAY,
+            CardNetwork.AMEX,
+            CardNetwork.DINERS,
+            CardNetwork.DISCOVER,
+            CardNetwork.JCB,
+            CardNetwork.UNIONPAY,
+          )
+        US ->
+          listOf(
+            CardNetwork.VISA,
+            CardNetwork.MASTERCARD,
+            CardNetwork.AMEX,
+            CardNetwork.DISCOVER,
+            CardNetwork.DINERS,
+            CardNetwork.JCB,
+            CardNetwork.UNIONPAY,
+            CardNetwork.RUPAY,
+          )
+        UK, EUROPE, AUTO ->
+          listOf(
+            CardNetwork.VISA,
+            CardNetwork.MASTERCARD,
+            CardNetwork.AMEX,
+            CardNetwork.DISCOVER,
+            CardNetwork.DINERS,
+            CardNetwork.JCB,
+            CardNetwork.UNIONPAY,
+            CardNetwork.RUPAY,
+          )
+      }
+}
+
+enum class BankRoutingFormat(
+  val label: String,
+  val shortLabel: String,
+  val placeholder: String,
+  val validationMessage: String,
+) {
+  SORT_CODE(
+    label = "Sort code",
+    shortLabel = "Sort code",
+    placeholder = "Optional · e.g. 04-00-04",
+    validationMessage = "Enter a valid 6-digit sort code (e.g. 04-00-04).",
+  ),
+  ROUTING(
+    label = "Routing number",
+    shortLabel = "Routing no.",
+    placeholder = "Optional · e.g. 021000021",
+    validationMessage = "Enter a valid 9-digit routing number.",
+  ),
+  IBAN(
+    label = "IBAN / BIC",
+    shortLabel = "IBAN / BIC",
+    placeholder = "Optional · e.g. GB29 NWBK...",
+    validationMessage = "Enter a valid IBAN or BIC (6–34 characters).",
+  ),
+  IFSC(
+    label = "IFSC code",
+    shortLabel = "IFSC code",
+    placeholder = "Optional · e.g. HDFC0001234",
+    validationMessage = "Enter a valid 11-character IFSC code (e.g. HDFC0001234).",
+  ),
+}
+
 enum class CardKind(val label: String) {
   CREDIT("Credit"),
-  DEBIT("Savings"),
+  DEBIT("Debit"),
 }
+
+fun CardKind.displayLabel(region: WalletRegion): String =
+  if (this == CardKind.DEBIT) region.debitLabel else label
 
 enum class CardNetwork(val label: String) {
   VISA("Visa"),
   MASTERCARD("Mastercard"),
-  RUPAY("RuPay"),
   AMEX("Amex"),
+  DISCOVER("Discover"),
+  RUPAY("RuPay"),
+  DINERS("Diners"),
+  JCB("JCB"),
+  UNIONPAY("UnionPay"),
   OTHER("Card"),
 }
 
@@ -189,8 +309,11 @@ val CardFinish.defaultPattern: CardPattern
 enum class DeckFilter(val label: String) {
   ALL("All"),
   CREDIT("Credit"),
-  DEBIT("Savings"),
+  DEBIT("Debit"),
 }
+
+fun DeckFilter.displayLabel(region: WalletRegion): String =
+  if (this == DeckFilter.DEBIT) region.debitLabel else label
 
 enum class DeckViewMode(val label: String) {
   STACK("Stack"),
@@ -223,6 +346,7 @@ data class CardItem(
   val note: String = "",
   val accountNumber: String = "",
   val ifscCode: String = "",
+  val bankRoutingFormat: String? = null,
   val pinned: Boolean = false,
   val updatedAt: Long = 0L,
 ) {
@@ -234,6 +358,23 @@ data class CardItem(
 
   val pattern: CardPattern
     get() = CardPattern.entries.firstOrNull { it.id == patternId } ?: finish.defaultPattern
+
+  fun resolvedRoutingFormat(region: WalletRegion): BankRoutingFormat {
+    val explicit = BankRoutingFormat.entries.firstOrNull { it.name == bankRoutingFormat }
+    if (explicit != null) return explicit
+    val cleanCode = ifscCode.trim().uppercase()
+    if (cleanCode.isNotEmpty()) {
+      return when {
+        cleanCode.contains('-') && cleanCode.filter(Char::isDigit).length == 6 -> BankRoutingFormat.SORT_CODE
+        Regex("""^[A-Z]{4}0[A-Z0-9]{6}$""").matches(cleanCode) -> BankRoutingFormat.IFSC
+        cleanCode.all(Char::isDigit) && cleanCode.length == 9 -> BankRoutingFormat.ROUTING
+        cleanCode.all(Char::isDigit) && cleanCode.length == 6 -> BankRoutingFormat.SORT_CODE
+        cleanCode.length > 11 -> BankRoutingFormat.IBAN
+        else -> region.defaultRoutingFormat
+      }
+    }
+    return region.defaultRoutingFormat
+  }
 
   fun resolveBackAppearance(): CardBackAppearance =
     resolveCardBackAppearance(
@@ -330,6 +471,7 @@ data class AppSettings(
   val themePreference: ThemePreference = ThemePreference.SYSTEM,
   val enableHaptics: Boolean = true,
   val enableSoundEffects: Boolean = false,
+  val region: WalletRegion = WalletRegion.AUTO,
 )
 
 data class ScannedCardDraft(
@@ -343,24 +485,62 @@ data class ScannedCardDraft(
 )
 
 object CardFormatter {
-  fun detectNetwork(rawDigits: String): CardNetwork {
+  fun detectNetwork(
+    rawDigits: String,
+    region: WalletRegion = WalletRegion.AUTO,
+  ): CardNetwork {
     val digits = rawDigits.filter(Char::isDigit)
     if (digits.isEmpty()) return CardNetwork.OTHER
     if (digits.startsWith("4")) return CardNetwork.VISA
     if (digits.startsWith("34") || digits.startsWith("37")) return CardNetwork.AMEX
+
     val first2 = digits.take(2).toIntOrNull() ?: 0
+    val first3 = digits.take(3).toIntOrNull() ?: 0
     val first4 = digits.take(4).toIntOrNull() ?: 0
-    if (
-      first2 in listOf(60, 65, 81, 82) ||
-        digits.startsWith("508") ||
-        first4 in 3530..3569 ||
-        first4 in 6521..6532
-    ) {
+    val first6 = digits.take(6).toIntOrNull() ?: 0
+    val effectiveRegion = region.resolveEffectiveRegion()
+
+    if (first3 in 300..305 || first4 == 3095 || first2 == 36 || first2 in 38..39) {
+      return CardNetwork.DINERS
+    }
+    if (first4 in 3528..3589) {
+      return if (effectiveRegion == WalletRegion.INDIA && first4 in 3530..3569) {
+        CardNetwork.RUPAY
+      } else {
+        CardNetwork.JCB
+      }
+    }
+    if (first4 == 6011 || first3 in 644..649 || first6 in 622126..622925) {
+      return CardNetwork.DISCOVER
+    }
+    if (first4 in 6521..6532 || digits.startsWith("508") || first2 == 81 || first2 == 82) {
       return CardNetwork.RUPAY
+    }
+    if (first2 == 60) {
+      return CardNetwork.RUPAY
+    }
+    if (first2 == 65) {
+      return if (effectiveRegion == WalletRegion.INDIA) CardNetwork.RUPAY else CardNetwork.DISCOVER
+    }
+    if (first2 == 62) {
+      return CardNetwork.UNIONPAY
     }
     if (first2 in 51..55 || first4 in 2221..2720) return CardNetwork.MASTERCARD
     return CardNetwork.OTHER
   }
+
+  fun minDigitsForNetwork(network: CardNetwork): Int =
+    when (network) {
+      CardNetwork.AMEX -> 15
+      CardNetwork.DINERS -> 14
+      else -> 16
+    }
+
+  fun maxDigitsForNetwork(network: CardNetwork): Int =
+    when (network) {
+      CardNetwork.AMEX -> 15
+      else -> 19
+    }
 
   fun isValidLuhn(rawDigits: String): Boolean {
     val digits = rawDigits.filter(Char::isDigit)
@@ -387,18 +567,28 @@ object CardFormatter {
     if (network == CardNetwork.AMEX && digits.length == 15) {
       return "${digits.substring(0, 4)}  ${digits.substring(4, 10)}  ${digits.substring(10)}"
     }
+    if (network == CardNetwork.DINERS && digits.length == 14) {
+      return "${digits.substring(0, 4)}  ${digits.substring(4, 10)}  ${digits.substring(10)}"
+    }
     return digits.chunked(4).joinToString("  ")
   }
 
   fun formatMasked(last4: String): String = "••••  ••••  ••••  ${last4.takeLast(4).padStart(4, '•')}"
 
   fun formatInputGroups(rawDigits: String, network: CardNetwork = detectNetwork(rawDigits)): String {
-    val digits = rawDigits.filter(Char::isDigit).take(16)
+    val maxLen = maxDigitsForNetwork(network)
+    val digits = rawDigits.filter(Char::isDigit).take(maxLen)
     if (digits.isEmpty()) return ""
     if (network == CardNetwork.AMEX && digits.length <= 15) {
       val a = digits.take(4)
       val b = digits.drop(4).take(6)
       val c = digits.drop(10).take(5)
+      return listOf(a, b, c).filter { it.isNotEmpty() }.joinToString(" ")
+    }
+    if (network == CardNetwork.DINERS && digits.length <= 14) {
+      val a = digits.take(4)
+      val b = digits.drop(4).take(6)
+      val c = digits.drop(10).take(4)
       return listOf(a, b, c).filter { it.isNotEmpty() }.joinToString(" ")
     }
     return digits.chunked(4).joinToString(" ")
@@ -414,12 +604,13 @@ object CardFormatter {
     return Regex("""^(0[1-9]|1[0-2])/\d{2}$""").matches(expiry)
   }
 
-  fun cleanAccountDigits(raw: String): String = raw.filter(Char::isDigit).take(18)
+  fun cleanAccountDigits(raw: String): String =
+    raw.uppercase().filter { it.isLetterOrDigit() }.take(34)
 
-  fun formatAccountNumber(rawDigits: String): String {
-    val digits = rawDigits.filter(Char::isDigit)
-    if (digits.isEmpty()) return ""
-    return digits.chunked(4).joinToString(" ")
+  fun formatAccountNumber(rawValue: String): String {
+    val clean = rawValue.uppercase().filter { it.isLetterOrDigit() }
+    if (clean.isEmpty()) return ""
+    return clean.chunked(4).joinToString(" ")
   }
 
   fun cleanIfsc(raw: String): String = raw.uppercase().filter { it.isLetterOrDigit() }.take(11)
@@ -427,6 +618,41 @@ object CardFormatter {
   fun isValidIfsc(ifsc: String): Boolean {
     if (ifsc.isBlank()) return true
     return Regex("""^[A-Z]{4}0[A-Z0-9]{6}$""").matches(ifsc.trim().uppercase())
+  }
+
+  fun cleanRoutingCode(raw: String, format: BankRoutingFormat): String =
+    when (format) {
+      BankRoutingFormat.IFSC -> raw.uppercase().filter { it.isLetterOrDigit() }.take(11)
+      BankRoutingFormat.ROUTING -> raw.filter(Char::isDigit).take(9)
+      BankRoutingFormat.SORT_CODE -> {
+        val digits = raw.filter(Char::isDigit).take(6)
+        digits.chunked(2).joinToString("-")
+      }
+      BankRoutingFormat.IBAN -> raw.uppercase().filter { it.isLetterOrDigit() }.take(34)
+    }
+
+  fun formatRoutingDisplay(raw: String, format: BankRoutingFormat): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return ""
+    return when (format) {
+      BankRoutingFormat.SORT_CODE -> {
+        val digits = trimmed.filter(Char::isDigit).take(6)
+        if (digits.length == 6) digits.chunked(2).joinToString("-") else trimmed
+      }
+      BankRoutingFormat.IBAN -> trimmed.uppercase().filter { it.isLetterOrDigit() }.chunked(4).joinToString(" ")
+      BankRoutingFormat.IFSC, BankRoutingFormat.ROUTING -> trimmed.uppercase()
+    }
+  }
+
+  fun isValidRoutingCode(code: String, format: BankRoutingFormat): Boolean {
+    val trimmed = code.trim().uppercase()
+    if (trimmed.isEmpty()) return true
+    return when (format) {
+      BankRoutingFormat.IFSC -> Regex("""^[A-Z]{4}0[A-Z0-9]{6}$""").matches(trimmed)
+      BankRoutingFormat.SORT_CODE -> trimmed.filter(Char::isDigit).length == 6
+      BankRoutingFormat.ROUTING -> trimmed.all(Char::isDigit) && trimmed.length == 9
+      BankRoutingFormat.IBAN -> trimmed.filter { it.isLetterOrDigit() }.length in 6..34
+    }
   }
 
   /**
@@ -448,6 +674,13 @@ object CardFormatter {
         digits.substring(10),
       )
     }
+    if (network == CardNetwork.DINERS && digits.length == 14) {
+      return listOf(
+        digits.substring(0, 4),
+        digits.substring(4, 10),
+        digits.substring(10),
+      )
+    }
     return digits.chunked(4)
   }
 
@@ -462,7 +695,9 @@ object CardFormatter {
     if (digits.length <= 4) {
       return listOf(listOf("••••", "••••"), listOf("••••", digits.padStart(4, '•')))
     }
-    if (network == CardNetwork.AMEX && digits.length == 15) {
+    if ((network == CardNetwork.AMEX && digits.length == 15) ||
+      (network == CardNetwork.DINERS && digits.length == 14)
+    ) {
       return listOf(
         listOf(digits.substring(0, 4), digits.substring(4, 10)),
         listOf(digits.substring(10)),
@@ -1004,20 +1239,96 @@ object CardBankMatcher {
         CardBrandSuggestion("Bank of Baroda", CardFinish.COPPER, CardPattern.PINSTRIPE),
       ),
       BrandRule(
-        listOf("chase", "sapphire"),
-        CardBrandSuggestion("Chase", CardFinish.COBALT, CardPattern.PRISM, CardKind.CREDIT),
+        listOf("sapphire", "chase"),
+        CardBrandSuggestion("Chase", CardFinish.NAVY_PRISM, CardPattern.PRISM, CardKind.CREDIT, CardNetwork.VISA),
+      ),
+      BrandRule(
+        listOf("freedom", "ink "),
+        CardBrandSuggestion("Chase", CardFinish.COBALT, CardPattern.DIAGONAL, CardKind.CREDIT, CardNetwork.VISA),
       ),
       BrandRule(
         listOf("apple card"),
         CardBrandSuggestion("Apple", CardFinish.SANDSTONE, CardPattern.SMOOTH, CardKind.CREDIT, CardNetwork.MASTERCARD),
       ),
       BrandRule(
-        listOf("revolut", "monzo", "wise"),
-        CardBrandSuggestion("Digital Card", CardFinish.ARCTIC_ICE, CardPattern.DIAGONAL),
+        listOf("venture", "savor", "quicksilver", "capital one"),
+        CardBrandSuggestion("Capital One", CardFinish.NAVY_PRISM, CardPattern.SLASH, CardKind.CREDIT, CardNetwork.MASTERCARD),
       ),
       BrandRule(
-        listOf("salary", "savings"),
-        CardBrandSuggestion("Savings Account", CardFinish.FOREST_BRONZE, CardPattern.WAVES, CardKind.DEBIT),
+        listOf("citi", "double cash", "custom cash", "strata"),
+        CardBrandSuggestion("Citi", CardFinish.COBALT, CardPattern.WAVES, CardKind.CREDIT, CardNetwork.MASTERCARD),
+      ),
+      BrandRule(
+        listOf("bank of america", "bofa", "customized cash"),
+        CardBrandSuggestion("Bank of America", CardFinish.CRIMSON, CardPattern.PINSTRIPE),
+      ),
+      BrandRule(
+        listOf("wells fargo", "bilt", "autograph", "active cash"),
+        CardBrandSuggestion("Wells Fargo", CardFinish.OBSIDIAN, CardPattern.CARBON, CardKind.CREDIT),
+      ),
+      BrandRule(
+        listOf("discover"),
+        CardBrandSuggestion("Discover", CardFinish.COPPER, CardPattern.ORBIT, CardKind.CREDIT, CardNetwork.DISCOVER),
+      ),
+      BrandRule(
+        listOf("sofi", "chime", "venmo"),
+        CardBrandSuggestion("Digital Bank", CardFinish.TEAL, CardPattern.WAVES, CardKind.DEBIT),
+      ),
+      BrandRule(
+        listOf("monzo"),
+        CardBrandSuggestion("Monzo", CardFinish.COPPER, CardPattern.DIAGONAL, CardKind.DEBIT, CardNetwork.MASTERCARD),
+      ),
+      BrandRule(
+        listOf("starling"),
+        CardBrandSuggestion("Starling Bank", CardFinish.TEAL, CardPattern.WAVES, CardKind.DEBIT, CardNetwork.MASTERCARD),
+      ),
+      BrandRule(
+        listOf("barclay", "avios"),
+        CardBrandSuggestion("Barclays", CardFinish.COBALT, CardPattern.PRISM),
+      ),
+      BrandRule(
+        listOf("lloyds"),
+        CardBrandSuggestion("Lloyds Bank", CardFinish.EMERALD, CardPattern.PINSTRIPE, CardKind.DEBIT, CardNetwork.VISA),
+      ),
+      BrandRule(
+        listOf("natwest", "rbs"),
+        CardBrandSuggestion("NatWest", CardFinish.VIOLET_INK, CardPattern.ORBIT, CardKind.DEBIT, CardNetwork.MASTERCARD),
+      ),
+      BrandRule(
+        listOf("santander"),
+        CardBrandSuggestion("Santander", CardFinish.CRIMSON, CardPattern.SLASH),
+      ),
+      BrandRule(
+        listOf("nationwide", "halifax", "virgin money"),
+        CardBrandSuggestion("UK Bank", CardFinish.COBALT, CardPattern.DIAGONAL, CardKind.DEBIT),
+      ),
+      BrandRule(
+        listOf("revolut"),
+        CardBrandSuggestion("Revolut", CardFinish.SLATE, CardPattern.CARBON),
+      ),
+      BrandRule(
+        listOf("wise"),
+        CardBrandSuggestion("Wise", CardFinish.EMERALD, CardPattern.ORBIT, CardKind.DEBIT, CardNetwork.VISA),
+      ),
+      BrandRule(
+        listOf("n26", "bunq", "trade republic", "ing ", "deutsche"),
+        CardBrandSuggestion("European Bank", CardFinish.ARCTIC_ICE, CardPattern.PINSTRIPE, CardKind.DEBIT),
+      ),
+      BrandRule(
+        listOf("dbs", "ocbc", "uob", "maribank"),
+        CardBrandSuggestion("Singapore Bank", CardFinish.CRIMSON, CardPattern.PRISM),
+      ),
+      BrandRule(
+        listOf("rbc", "td ", "scotiabank", "bmo", "cibc", "wealthsimple"),
+        CardBrandSuggestion("Canadian Bank", CardFinish.NAVY_PRISM, CardPattern.DIAGONAL),
+      ),
+      BrandRule(
+        listOf("commbank", "westpac", "anz", "nab", "macquarie"),
+        CardBrandSuggestion("Australian Bank", CardFinish.GOLD, CardPattern.PINSTRIPE),
+      ),
+      BrandRule(
+        listOf("checking", "current", "salary", "savings"),
+        CardBrandSuggestion("Bank Account", CardFinish.FOREST_BRONZE, CardPattern.WAVES, CardKind.DEBIT),
       ),
     )
 

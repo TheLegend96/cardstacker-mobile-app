@@ -85,6 +85,7 @@ import com.deck.wallet.R
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
+import com.deck.wallet.model.displayLabel
 import com.deck.wallet.ui.components.CardBackFace
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.WalletDeckTopHeader
@@ -319,7 +320,7 @@ private fun CardGridTile(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val subtitle = "${card.network.label} · ${card.kind.label}"
+  val subtitle = "${card.network.label} · ${card.kind.displayLabel(DeckPalette.region)}"
 
   Column(
     modifier =
@@ -387,7 +388,7 @@ internal fun CardListRowItem(
   modifier: Modifier = Modifier,
   onBoundsChanged: (Rect) -> Unit = {},
 ) {
-  val metaLine = "${card.network.label} · ${card.kind.label}"
+  val metaLine = "${card.network.label} · ${card.kind.displayLabel(DeckPalette.region)}"
   val colors = DeckPalette.colors
 
   Row(

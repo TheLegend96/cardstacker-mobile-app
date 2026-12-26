@@ -69,6 +69,7 @@ import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.CardPattern
 import com.deck.wallet.model.defaultPattern
+import com.deck.wallet.model.displayLabel
 import com.deck.wallet.ui.theme.DeckIcons
 
 val CARD_CARRIER_CHOICES =
@@ -689,7 +690,7 @@ fun CardKindAndNetworkRow(
           contentAlignment = Alignment.Center,
         ) {
           Text(
-            text = option.label,
+            text = option.displayLabel(DeckPalette.region),
             color = if (selected) colors.textPrimary else colors.textSecondary,
             fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -758,7 +759,7 @@ fun CardKindAndNetworkRow(
           color = colors.textPrimary,
           modifier = Modifier.padding(bottom = 6.dp),
         )
-        CARD_CARRIER_CHOICES.forEach { net ->
+        DeckPalette.region.preferredNetworks.forEach { net ->
           val isSelected = activeNetwork == net
           Row(
             modifier =

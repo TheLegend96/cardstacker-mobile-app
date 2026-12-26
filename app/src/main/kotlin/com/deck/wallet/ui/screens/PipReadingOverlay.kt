@@ -22,8 +22,10 @@ import androidx.compose.ui.unit.sp
 import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
+import com.deck.wallet.model.displayLabel
 import com.deck.wallet.ui.components.CardBackStyle
 import com.deck.wallet.ui.components.CardBrushedMetalSurface
+import com.deck.wallet.ui.theme.DeckPalette
 
 /**
  * Picture-in-Picture reading card: shares the brushed-metal card-back surface and displays the
@@ -99,7 +101,7 @@ fun PipReadingOverlay(
           modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
         Text(
-          text = "${card.network.label} · ${card.kind.label}",
+          text = "${card.network.label} · ${card.kind.displayLabel(DeckPalette.region)}",
           color = secondaryInk,
           fontSize = if (compact) 10.sp else 11.sp,
           fontWeight = FontWeight.Medium,

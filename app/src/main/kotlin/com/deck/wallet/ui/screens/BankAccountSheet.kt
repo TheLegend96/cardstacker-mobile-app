@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
+import com.deck.wallet.model.displayLabel
 import com.deck.wallet.ui.components.FinishSwatchDot
 import com.deck.wallet.ui.components.SheetDivider
 import com.deck.wallet.ui.theme.DeckIcons
@@ -105,10 +106,12 @@ fun BankAccountDetailsContent(
     }
   }
 
+  val region = DeckPalette.region
+  val routingFormat = card.resolvedRoutingFormat(region)
   val formattedAccount = CardFormatter.formatAccountNumber(card.accountNumber)
-  val cleanIfsc = CardFormatter.cleanIfsc(card.ifscCode)
+  val formattedRouting = CardFormatter.formatRoutingDisplay(card.ifscCode, routingFormat)
   val hasAccount = formattedAccount.isNotEmpty()
-  val hasIfsc = cleanIfsc.isNotEmpty()
+  val hasRouting = formattedRouting.isNotEmpty()
 
   Column(
     modifier =
@@ -133,7 +136,7 @@ fun BankAccountDetailsContent(
         FinishSwatchDot(finish = card.finish, sizeDp = 28)
         Column {
           Text(
-            text = card.nickname.ifBlank { card.issuer.ifBlank { "Savings account" } },
+            text = card.nickname.ifBlank { card.issuer.ifBlank { "${card.kind.displayLabel(region)} account" } },
             fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold,
             color = colors.textPrimary,
@@ -141,7 +144,7 @@ fun BankAccountDetailsContent(
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            text = "Bank account · Card ending ${card.last4}",
+            text = "${card.kind.displayLabel(region)} account · Card ending ${card.last4}",
             fontSize = 13.sp,
             color = colors.textSecondary,
           )
@@ -190,25 +193,25 @@ fun BankAccountDetailsContent(
       SheetDivider()
 
       BankDetailRow(
-        label = "IFSC code",
-        value = cleanIfsc.ifEmpty { "Not added" },
-        enabled = hasIfsc,
-        copied = copiedField == "ifsc",
+        label = routingFormat.label,
+        value = formattedRouting.ifEmpty { "Not added" },
+        enabled = hasRouting,
+        copied = copiedField == "routing",
         letterSpacingSp = 0.8f,
         onCopy = {
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-          copiedField = "ifsc"
-          onCopyIfsc(cleanIfsc)
+          copiedField = "routing"
+          onCopyIfsc(formattedRouting)
         },
       )
     }
 
-    if (hasAccount && hasIfsc) {
+    if (hasAccount && hasRouting) {
       Button(
         onClick = {
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           copiedField = "both"
-          onCopyBoth("Account: ${card.accountNumber}\nIFSC: $cleanIfsc")
+          onCopyBoth("Account: $formattedAccount\n${routingFormat.shortLabel}: $formattedRouting")
         },
         shape = CircleShape,
         colors =
@@ -229,7 +232,7 @@ fun BankAccountDetailsContent(
             modifier = Modifier.size(16.dp),
           )
           Text(
-            text = if (copiedField == "both") "Copied details" else "Copy account & IFSC",
+            text = if (copiedField == "both") "Copied details" else "Copy bank details",
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
           )
