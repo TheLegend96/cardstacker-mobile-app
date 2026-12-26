@@ -40,6 +40,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -118,17 +119,18 @@ import com.deck.wallet.R
 import com.deck.wallet.model.AppSettings
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
+import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.DeckFilter
 import com.deck.wallet.model.DeckViewMode
+import com.deck.wallet.ui.components.CalmChromeCircleButton
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.DeckMotion
 import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.FlippableCard
-import com.deck.wallet.ui.components.LiquidGlassCircleButton
-import com.deck.wallet.ui.components.WalletDeckQuickSearchOverlay
+import com.deck.wallet.ui.components.WalletBottomDockHost
 import com.deck.wallet.ui.components.WalletDeckTopHeader
-import com.deck.wallet.ui.components.WalletFloatingBottomDock
 import com.deck.wallet.ui.components.WalletHardwareMetrics
+import com.deck.wallet.ui.components.filterWalletCards
 import com.deck.wallet.ui.components.liquidGlassCapsule
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
@@ -183,6 +185,8 @@ fun DeckMainScreen(
   stackCollapsed: Boolean = false,
   stackHidden: Boolean = false,
   suppressEmptyOnboarding: Boolean = false,
+  initialSearchOpen: Boolean = false,
+  initialSearchNetwork: CardNetwork? = null,
   modifier: Modifier = Modifier,
 ) {
   if (isLocked) {
@@ -209,7 +213,60 @@ fun DeckMainScreen(
 
   val creditCount = cards.count { it.kind == CardKind.CREDIT }
   val showFilters = creditCount > 0 && creditCount < cards.size
-  var isSearchOpen by remember(cards.isEmpty()) { mutableStateOf(false) }
+  var isSearchOpen by remember(cards.isEmpty()) { mutableStateOf(initialSearchOpen) }
+  var searchQuery by remember { mutableStateOf("") }
+  var searchKind by remember { mutableStateOf<CardKind?>(null) }
+  var searchNetwork by remember { mutableStateOf<CardNetwork?>(initialSearchNetwork) }
+
+  fun closeSearch() {
+    isSearchOpen = false
+    searchQuery = ""
+    searchKind = null
+    searchNetwork = null
+  }
+
+  val stageCards =
+    remember(visibleCards, cards, isSearchOpen, searchQuery, searchKind, searchNetwork) {
+      if (isSearchOpen) {
+        filterWalletCards(
+          cards = cards,
+          query = searchQuery,
+          kind = searchKind,
+          network = searchNetwork,
+        )
+      } else {
+        visibleCards
+      }
+    }
+  val stageActiveCard =
+    remember(stageCards, activeCardId) {
+      stageCards.firstOrNull { it.id == activeCardId } ?: stageCards.firstOrNull()
+    }
+
+  val sharedBottomDock: @Composable BoxScope.() -> Unit = {
+    WalletBottomDockHost(
+      allCards = cards,
+      allCount = cards.size,
+      creditCount = creditCount,
+      debitCount = cards.size - creditCount,
+      showFilters = showFilters,
+      selectedFilter = filter,
+      isSearchOpen = isSearchOpen,
+      searchQuery = searchQuery,
+      searchKind = searchKind,
+      searchNetwork = searchNetwork,
+      onSelectFilter = onSelectFilter,
+      onOpenSearch = {
+        if (isFlipped) onClearFlip()
+        isSearchOpen = true
+      },
+      onSearchQueryChange = { searchQuery = it },
+      onSearchKindChange = { searchKind = it },
+      onSearchNetworkChange = { searchNetwork = it },
+      onCloseSearch = { closeSearch() },
+      modifier = Modifier.align(Alignment.BottomCenter).zIndex(960f),
+    )
+  }
 
   Box(
     modifier =
@@ -240,33 +297,84 @@ fun DeckMainScreen(
           )
         }
       }
-    } else if (activeCard != null) {
+    } else if (stageCards.isEmpty() && isSearchOpen) {
+      Box(modifier = Modifier.fillMaxSize()) {
+        WalletDeckTopHeader(
+          onAddCard = { onOpenAdd() },
+          onOpenSettings = onOpenSettings,
+          modifier = Modifier.align(Alignment.TopCenter).zIndex(920f),
+        )
+        Column(
+          modifier =
+            Modifier
+              .align(Alignment.Center)
+              .padding(horizontal = 24.dp)
+              .padding(bottom = 110.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Text(
+            text = "No matching cards",
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color(0xFF141418),
+          )
+          Text(
+            text = "Try another card name, carrier, or last 4",
+            fontSize = 13.sp,
+            color = Color(0xFF6B6B72),
+          )
+          Spacer(Modifier.height(6.dp))
+          Box(
+            modifier =
+              Modifier
+                .clip(CircleShape)
+                .background(Color.White)
+                .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
+                .clickable {
+                  searchQuery = ""
+                  searchKind = null
+                  searchNetwork = null
+                }
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+          ) {
+            Text(
+              text = "Clear filters",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Medium,
+              color = Color(0xFF101012),
+            )
+          }
+        }
+        sharedBottomDock()
+      }
+    } else if (stageActiveCard != null) {
       when (settings.viewMode) {
         DeckViewMode.STACK -> {
           CardStackStage(
             allCards = cards,
-            cards = visibleCards,
+            cards = stageCards,
             filter = filter,
             showFilters = showFilters,
             creditCount = creditCount,
             debitCount = cards.size - creditCount,
-            activeCard = activeCard,
+            activeCard = stageActiveCard,
             isFlipped = isFlipped,
             isNumberRevealed = isNumberRevealed,
             copiedField = copiedField,
             onSelectFilter = onSelectFilter,
             onAddCard = { onOpenAdd() },
-            onOpenSearch = { isSearchOpen = true },
             onSelectCard = onSelectCard,
             onSelectCardAndFlip = onSelectCardAndFlip,
             onToggleFlip = onToggleFlip,
             onClearFlip = onClearFlip,
             onToggleReveal = onToggleReveal,
-            onCopyNumber = { onCopyNumber(activeCard) },
-            onEdit = { onOpenEdit(activeCard) },
-            onOpenBankAccount = { onOpenBankAccount(activeCard) },
+            onCopyNumber = { onCopyNumber(stageActiveCard) },
+            onEdit = { onOpenEdit(stageActiveCard) },
+            onOpenBankAccount = { onOpenBankAccount(stageActiveCard) },
             onOpenSettings = onOpenSettings,
-            onFloatPip = { onFloatPip(activeCard) },
+            onFloatPip = { onFloatPip(stageActiveCard) },
+            bottomDockContent = sharedBottomDock,
             hiddenCardId = hiddenCardId,
             stackCollapsed = stackCollapsed,
             stackHidden = stackHidden,
@@ -279,18 +387,17 @@ fun DeckMainScreen(
           CardCatalogStage(
             viewMode = settings.viewMode,
             allCards = cards,
-            cards = visibleCards,
+            cards = stageCards,
             filter = filter,
             showFilters = showFilters,
             creditCount = creditCount,
             debitCount = cards.size - creditCount,
-            activeCard = activeCard,
+            activeCard = stageActiveCard,
             isFlipped = isFlipped,
             isNumberRevealed = isNumberRevealed,
             copiedField = copiedField,
             onSelectFilter = onSelectFilter,
             onAddCard = { onOpenAdd() },
-            onOpenSearch = { isSearchOpen = true },
             onSelectCardAndFlip = onSelectCardAndFlip,
             onToggleFlip = onToggleFlip,
             onClearFlip = onClearFlip,
@@ -300,35 +407,12 @@ fun DeckMainScreen(
             onOpenBankAccount = { card -> onOpenBankAccount(card) },
             onOpenSettings = onOpenSettings,
             onFloatPip = { card -> onFloatPip(card) },
+            bottomDockContent = sharedBottomDock,
             onActiveCardBoundsChanged = onActiveCardBoundsChanged,
             hiddenCardId = hiddenCardId,
             modifier = Modifier.fillMaxSize(),
           )
         }
-      }
-
-      AnimatedVisibility(
-        visible = isSearchOpen,
-        enter = fadeIn(tween(180)),
-        exit = fadeOut(tween(140)),
-        modifier = Modifier.fillMaxSize().zIndex(1200f),
-      ) {
-        WalletDeckQuickSearchOverlay(
-          allCards = cards,
-          onAddCard = {
-            isSearchOpen = false
-            onOpenAdd()
-          },
-          onOpenSettings = onOpenSettings,
-          onSelectCard = { picked ->
-            isSearchOpen = false
-            if (visibleCards.none { it.id == picked.id }) {
-              onSelectFilter(DeckFilter.ALL)
-            }
-            onSelectCardAndFlip(picked.id)
-          },
-          onDismiss = { isSearchOpen = false },
-        )
       }
     }
   }
@@ -365,7 +449,6 @@ private fun CardStackStage(
   copiedField: String?,
   onSelectFilter: (DeckFilter) -> Unit,
   onAddCard: () -> Unit,
-  onOpenSearch: () -> Unit,
   onSelectCard: (String) -> Unit,
   onSelectCardAndFlip: (String) -> Unit,
   onToggleFlip: () -> Unit,
@@ -376,6 +459,7 @@ private fun CardStackStage(
   onOpenBankAccount: () -> Unit = {},
   onOpenSettings: () -> Unit,
   onFloatPip: () -> Unit,
+  bottomDockContent: @Composable BoxScope.() -> Unit,
   hiddenCardId: String? = null,
   stackCollapsed: Boolean = false,
   stackHidden: Boolean = false,
@@ -1187,17 +1271,8 @@ private fun CardStackStage(
         }
       }
 
-      // Clean floating bottom dock: sliding category pill ('All / Credit / Savings') + circular Search trigger
-      WalletFloatingBottomDock(
-        allCount = allCards.size,
-        creditCount = creditCount,
-        debitCount = debitCount,
-        showFilters = showFilters,
-        selectedFilter = filter,
-        onSelectFilter = onSelectFilter,
-        onOpenSearch = onOpenSearch,
-        modifier = Modifier.align(Alignment.BottomCenter).zIndex(960f),
-      )
+      // Unified bottom dock (filter + Search OR live inline search tray)
+      bottomDockContent()
     }
   }
 }
@@ -1229,7 +1304,7 @@ private fun LockScreen(
         contentScale = ContentScale.Fit,
         modifier = Modifier.size(96.dp),
       )
-      LiquidGlassCircleButton(
+      CalmChromeCircleButton(
         icon = DeckIcons.Lock,
         contentDescription = "Locked",
         onClick = onUnlock,

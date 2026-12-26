@@ -17,6 +17,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -86,7 +87,6 @@ import com.deck.wallet.model.DeckViewMode
 import com.deck.wallet.ui.components.CardBackFace
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.WalletDeckTopHeader
-import com.deck.wallet.ui.components.WalletFloatingBottomDock
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
 import kotlin.math.roundToInt
@@ -111,7 +111,6 @@ fun CardCatalogStage(
   copiedField: String?,
   onSelectFilter: (DeckFilter) -> Unit,
   onAddCard: () -> Unit,
-  onOpenSearch: () -> Unit,
   onSelectCardAndFlip: (String) -> Unit,
   onToggleFlip: () -> Unit,
   onClearFlip: () -> Unit,
@@ -122,6 +121,7 @@ fun CardCatalogStage(
   onOpenSettings: () -> Unit,
   onFloatPip: (CardItem) -> Unit,
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
+  bottomDockContent: @Composable BoxScope.() -> Unit,
   hiddenCardId: String? = null,
   modifier: Modifier = Modifier,
 ) {
@@ -274,17 +274,8 @@ fun CardCatalogStage(
           ),
     )
 
-    // Clean floating category filter capsule + circular Search trigger
-    WalletFloatingBottomDock(
-      allCount = allCards.size,
-      creditCount = creditCount,
-      debitCount = debitCount,
-      showFilters = showFilters,
-      selectedFilter = filter,
-      onSelectFilter = onSelectFilter,
-      onOpenSearch = onOpenSearch,
-      modifier = Modifier.align(Alignment.BottomCenter).zIndex(960f),
-    )
+    // Unified bottom dock (filter + Search OR live inline search tray)
+    bottomDockContent()
 
     // Spatial Lift-and-Flip Hero Overlay
     val currentHero = heroCard
@@ -321,16 +312,7 @@ private fun CardGridTile(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val subtitle =
-    buildString {
-      append("•••• ")
-      append(card.last4)
-      val secondary = card.note.trim().ifBlank { card.kind.label }
-      if (secondary.isNotBlank()) {
-        append(" · ")
-        append(secondary)
-      }
-    }
+  val subtitle = "${card.network.label} · ${card.kind.label}"
 
   Column(
     modifier =
@@ -397,29 +379,7 @@ internal fun CardListRowItem(
   modifier: Modifier = Modifier,
   onBoundsChanged: (Rect) -> Unit = {},
 ) {
-  val metaLine =
-    buildString {
-      append("•••• ")
-      append(card.last4)
-      append(" · ")
-      append(card.network.label)
-      append(" ")
-      append(card.kind.label)
-    }
-  val tertiaryLine =
-    buildString {
-      if (card.issuer.isNotBlank()) append(card.issuer)
-      if (card.expiry.isNotBlank()) {
-        if (isNotEmpty()) append(" · ")
-        append("Exp ")
-        append(card.expiry)
-      }
-      val tag = card.note.trim()
-      if (tag.isNotBlank()) {
-        if (isNotEmpty()) append(" · ")
-        append(tag)
-      }
-    }
+  val metaLine = "${card.network.label} · ${card.kind.label}"
 
   Row(
     modifier =
@@ -474,21 +434,9 @@ internal fun CardListRowItem(
         fontSize = 12.sp,
         fontWeight = FontWeight.Normal,
         color = Color(0xFF5D5D64),
-        style = TextStyle(fontFeatureSettings = "tnum"),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
       )
-      if (tertiaryLine.isNotBlank()) {
-        Text(
-          text = tertiaryLine,
-          fontSize = 11.sp,
-          fontWeight = FontWeight.Normal,
-          color = Color(0xFF8A8A92),
-          style = TextStyle(fontFeatureSettings = "tnum"),
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
     }
   }
 }

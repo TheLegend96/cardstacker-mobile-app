@@ -1,14 +1,20 @@
 package com.deck.wallet.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,9 +25,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,8 +35,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -60,30 +62,27 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.deck.wallet.R
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.DeckFilter
-import com.deck.wallet.ui.screens.CardListRowItem
 import com.deck.wallet.ui.theme.DeckIcons
 import com.deck.wallet.ui.theme.DeckPalette
 
 /**
- * Unified 56dp WalletDeck top bar shared across Stack, Grid, List, and Search views:
- * H2 clean-sans WalletDeck wordmark on the left, Liquid Glass Add (+) and Cogwheel Settings on the right.
+ * Unified 56dp WalletDeck top bar shared across Stack, Grid, and List:
+ * clean-sans WalletDeck wordmark on the left, calm tactile Add (+) and Cogwheel Settings circles on the right.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -113,18 +112,20 @@ internal fun WalletDeckTopHeader(
 
     Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      LiquidGlassCircleButton(
+      CalmChromeCircleButton(
         icon = DeckIcons.Plus,
         contentDescription = "Add card",
         onClick = {
           haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
           onAddCard()
         },
+        sizeDp = 38.dp,
+        iconSizeDp = 17.dp,
       )
 
-      LiquidGlassCircleButton(
+      CalmChromeCircleButton(
         icon = DeckIcons.SettingsCog,
         contentDescription = "Settings",
         onClick = {
@@ -135,92 +136,41 @@ internal fun WalletDeckTopHeader(
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           onOpenSettings()
         },
+        sizeDp = 38.dp,
+        iconSizeDp = 18.dp,
       )
     }
   }
 }
 
-internal fun Modifier.liquidGlassCapsule(darkGlass: Boolean = false): Modifier =
-  this
-    .background(
-      if (darkGlass) {
-        Brush.verticalGradient(
-          0.0f to Color(0xFF2B2C32).copy(alpha = 0.92f),
-          0.50f to Color(0xFF16171B).copy(alpha = 0.88f),
-          1.0f to Color(0xFF222329).copy(alpha = 0.94f),
-        )
-      } else {
-        Brush.verticalGradient(
-          0.0f to Color.White.copy(alpha = 0.90f),
-          0.48f to Color(0xFFEEF1F8).copy(alpha = 0.64f),
-          1.0f to Color.White.copy(alpha = 0.82f),
-        )
-      },
-    )
-    .border(
-      width = 1.25.dp,
-      brush =
-        if (darkGlass) {
-          Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = 0.45f),
-            0.38f to Color(0xFFAEC8FF).copy(alpha = 0.22f),
-            0.72f to Color(0xFFFFC5B3).copy(alpha = 0.16f),
-            1.0f to Color.White.copy(alpha = 0.30f),
-          )
-        } else {
-          Brush.linearGradient(
-            0.0f to Color.White.copy(alpha = 0.98f),
-            0.32f to Color(0xFFD8E6FF).copy(alpha = 0.62f),
-            0.68f to Color(0xFFFFDFD4).copy(alpha = 0.45f),
-            1.0f to Color.White.copy(alpha = 0.90f),
-          )
-        },
-      shape = CircleShape,
-    )
-
-@Composable
-internal fun LiquidGlassPlusButton(
-  onClick: () -> Unit,
-  modifier: Modifier = Modifier,
-  sizeDp: androidx.compose.ui.unit.Dp = 40.dp,
-) {
-  LiquidGlassCircleButton(
-    icon = DeckIcons.Plus,
-    contentDescription = "Add card",
-    onClick = onClick,
-    modifier = modifier,
-    sizeDp = sizeDp,
-  )
-}
-
 /**
- * Tactile circular Liquid Glass button with translucent depth, diagonal chromatic rim
- * refraction, and an upper meniscus specular reflection.
+ * Calm matte-white elevated circle button with subtle hairline border — clean and low-glare.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun LiquidGlassCircleButton(
+internal fun CalmChromeCircleButton(
   icon: ImageVector,
   contentDescription: String?,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
   onLongClick: (() -> Unit)? = null,
-  darkGlass: Boolean = false,
-  sizeDp: androidx.compose.ui.unit.Dp = 40.dp,
-  iconSizeDp: androidx.compose.ui.unit.Dp = 18.dp,
+  sizeDp: Dp = 38.dp,
+  iconSizeDp: Dp = 18.dp,
+  elevationDp: Dp = 4.dp,
 ) {
   Box(
     modifier =
       modifier
         .size(sizeDp)
         .shadow(
-          elevation = if (darkGlass) 8.dp else 5.dp,
+          elevation = elevationDp,
           shape = CircleShape,
-          ambientColor = Color(0x16101624),
-          spotColor = Color(0x220D1522),
+          ambientColor = Color(0x14000000),
+          spotColor = Color(0x1E000000),
         )
         .clip(CircleShape)
-        .liquidGlassCapsule(darkGlass = darkGlass)
+        .background(Color.White.copy(alpha = 0.96f))
+        .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
         .then(
           if (onLongClick != null) {
             Modifier.combinedClickable(
@@ -235,47 +185,151 @@ internal fun LiquidGlassCircleButton(
         ),
     contentAlignment = Alignment.Center,
   ) {
-    Canvas(modifier = Modifier.fillMaxSize()) {
-      val w = size.width
-      val h = size.height
-      drawOval(
-        brush =
-          Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = if (darkGlass) 0.26f else 0.85f),
-            1.0f to Color.White.copy(alpha = 0.0f),
-          ),
-        topLeft = Offset(w * 0.16f, h * 0.07f),
-        size = Size(w * 0.68f, h * 0.36f),
-      )
-      drawArc(
-        brush =
-          Brush.horizontalGradient(
-            listOf(
-              Color.Transparent,
-              Color.White.copy(alpha = if (darkGlass) 0.24f else 0.72f),
-              Color.Transparent,
-            ),
-          ),
-        startAngle = 20f,
-        sweepAngle = 140f,
-        useCenter = false,
-        topLeft = Offset(w * 0.08f, h * 0.08f),
-        size = Size(w * 0.84f, h * 0.84f),
-        style = Stroke(width = 1.3.dp.toPx()),
-      )
-    }
     Icon(
       imageVector = icon,
       contentDescription = contentDescription,
-      tint = if (darkGlass) Color.White else Color(0xFF101012),
+      tint = Color(0xFF101012),
       modifier = Modifier.size(iconSizeDp),
     )
   }
 }
 
 /**
- * Floating bottom dock pairing the swipeable All / Credit / Savings filter capsule with
- * a thumb-reachable circular Search trigger.
+ * Subtle frosted Liquid Glass capsule surface used for floating pill navigation.
+ */
+internal fun Modifier.liquidGlassCapsule(darkGlass: Boolean = false): Modifier =
+  this
+    .background(
+      if (darkGlass) {
+        Brush.verticalGradient(
+          0.0f to Color(0xFF2B2C32).copy(alpha = 0.92f),
+          0.50f to Color(0xFF16171B).copy(alpha = 0.88f),
+          1.0f to Color(0xFF222329).copy(alpha = 0.94f),
+        )
+      } else {
+        Brush.verticalGradient(
+          0.0f to Color.White.copy(alpha = 0.92f),
+          0.52f to Color(0xFFF1F3F8).copy(alpha = 0.72f),
+          1.0f to Color.White.copy(alpha = 0.86f),
+        )
+      },
+    )
+    .border(
+      width = 1.dp,
+      brush =
+        if (darkGlass) {
+          Brush.linearGradient(
+            0.0f to Color.White.copy(alpha = 0.38f),
+            1.0f to Color.White.copy(alpha = 0.16f),
+          )
+        } else {
+          Brush.linearGradient(
+            0.0f to Color.White.copy(alpha = 0.95f),
+            0.5f to Color.Black.copy(alpha = 0.06f),
+            1.0f to Color.White.copy(alpha = 0.82f),
+          )
+        },
+      shape = CircleShape,
+    )
+
+@Composable
+internal fun LiquidGlassCircleButton(
+  icon: ImageVector,
+  contentDescription: String?,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  onLongClick: (() -> Unit)? = null,
+  darkGlass: Boolean = false,
+  sizeDp: Dp = 40.dp,
+  iconSizeDp: Dp = 18.dp,
+) {
+  CalmChromeCircleButton(
+    icon = icon,
+    contentDescription = contentDescription,
+    onClick = onClick,
+    modifier = modifier,
+    onLongClick = onLongClick,
+    sizeDp = sizeDp,
+    iconSizeDp = iconSizeDp,
+  )
+}
+
+@Composable
+internal fun LiquidGlassPlusButton(
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  sizeDp: Dp = 40.dp,
+) {
+  CalmChromeCircleButton(
+    icon = DeckIcons.Plus,
+    contentDescription = "Add card",
+    onClick = onClick,
+    modifier = modifier,
+    sizeDp = sizeDp,
+  )
+}
+
+/**
+ * Transitions cleanly at the bottom of Stack, Grid, and List between the frosted filter pill +
+ * Search button and the inline thumb-first Search + Type/Network filter bar.
+ */
+@Composable
+internal fun WalletBottomDockHost(
+  allCards: List<CardItem>,
+  allCount: Int,
+  creditCount: Int,
+  debitCount: Int,
+  showFilters: Boolean,
+  selectedFilter: DeckFilter,
+  isSearchOpen: Boolean,
+  searchQuery: String,
+  searchKind: CardKind?,
+  searchNetwork: CardNetwork?,
+  onSelectFilter: (DeckFilter) -> Unit,
+  onOpenSearch: () -> Unit,
+  onSearchQueryChange: (String) -> Unit,
+  onSearchKindChange: (CardKind?) -> Unit,
+  onSearchNetworkChange: (CardNetwork?) -> Unit,
+  onCloseSearch: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  AnimatedContent(
+    targetState = isSearchOpen,
+    transitionSpec = {
+      (fadeIn(tween(180)) + slideInVertically(tween(200, easing = FastOutSlowInEasing)) { it / 5 }) togetherWith
+        (fadeOut(tween(140)) + slideOutVertically(tween(140)) { it / 5 })
+    },
+    modifier = modifier,
+    label = "bottom_dock_mode",
+  ) { searching ->
+    if (searching) {
+      InlineSearchBottomDock(
+        allCards = allCards,
+        query = searchQuery,
+        selectedKind = searchKind,
+        selectedNetwork = searchNetwork,
+        onQueryChange = onSearchQueryChange,
+        onKindChange = onSearchKindChange,
+        onNetworkChange = onSearchNetworkChange,
+        onDismiss = onCloseSearch,
+      )
+    } else {
+      WalletFloatingBottomDock(
+        allCount = allCount,
+        creditCount = creditCount,
+        debitCount = debitCount,
+        showFilters = showFilters,
+        selectedFilter = selectedFilter,
+        onSelectFilter = onSelectFilter,
+        onOpenSearch = onOpenSearch,
+      )
+    }
+  }
+}
+
+/**
+ * Floating bottom dock pairing the frosted Liquid Glass All / Credit / Savings pill with a calm
+ * matching circular Search trigger.
  */
 @Composable
 internal fun WalletFloatingBottomDock(
@@ -439,30 +493,34 @@ internal fun WalletFloatingBottomDock(
       }
     }
 
-    LiquidGlassCircleButton(
+    CalmChromeCircleButton(
       icon = DeckIcons.Search,
       contentDescription = "Search cards",
-      darkGlass = true,
-      sizeDp = 48.dp,
-      iconSizeDp = 19.dp,
       onClick = {
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         onOpenSearch()
       },
+      sizeDp = 48.dp,
+      iconSizeDp = 19.dp,
+      elevationDp = 8.dp,
     )
   }
 }
 
 /**
- * Full-screen thumb-first Quick Search mode filtering across banks, types, networks,
- * card names, notes, and last-4 digits without leaving local device memory.
+ * Compact thumb-first inline Search tray anchored cleanly at the bottom of Stack, Grid, or List.
+ * Includes only Type (Credit / Savings) & Network (Visa / Mastercard / RuPay / Amex) filter chips
+ * above a live Search input bar and Close button.
  */
 @Composable
-internal fun WalletDeckQuickSearchOverlay(
+internal fun InlineSearchBottomDock(
   allCards: List<CardItem>,
-  onAddCard: () -> Unit,
-  onOpenSettings: () -> Unit,
-  onSelectCard: (CardItem) -> Unit,
+  query: String,
+  selectedKind: CardKind?,
+  selectedNetwork: CardNetwork?,
+  onQueryChange: (String) -> Unit,
+  onKindChange: (CardKind?) -> Unit,
+  onNetworkChange: (CardNetwork?) -> Unit,
   onDismiss: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -470,349 +528,165 @@ internal fun WalletDeckQuickSearchOverlay(
   val keyboardController = LocalSoftwareKeyboardController.current
   val canvasColor = DeckPalette.colors.background
 
-  var query by remember { mutableStateOf("") }
-  var selectedKind by remember { mutableStateOf<CardKind?>(null) }
-  var selectedNetwork by remember { mutableStateOf<CardNetwork?>(null) }
-  var selectedBank by remember { mutableStateOf<String?>(null) }
-
   BackHandler(enabled = true) {
     keyboardController?.hide()
     onDismiss()
   }
-
-  val banks =
-    remember(allCards) {
-      allCards
-        .map { compactBankLabel(it.issuer) }
-        .filter { it.isNotBlank() }
-        .distinct()
-    }
 
   val availableNetworks =
     remember(allCards) {
       CardNetwork.entries.filter { net -> allCards.any { it.network == net } }
     }
 
-  val filtered =
-    remember(allCards, query, selectedKind, selectedNetwork, selectedBank) {
-      filterWalletCards(
-        cards = allCards,
-        query = query,
-        kind = selectedKind,
-        network = selectedNetwork,
-        bank = selectedBank,
-      )
-    }
-
-  val hasActiveFilter =
-    query.isNotBlank() || selectedKind != null || selectedNetwork != null || selectedBank != null
-
-  Box(
+  Column(
     modifier =
       modifier
-        .fillMaxSize()
-        .background(canvasColor),
-  ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-      WalletDeckTopHeader(
-        onAddCard = onAddCard,
-        onOpenSettings = onOpenSettings,
-      )
-
-      Row(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text =
-            if (!hasActiveFilter) {
-              "All ${filtered.size} ${if (filtered.size == 1) "card" else "cards"}"
-            } else {
-              "${filtered.size} ${if (filtered.size == 1) "match" else "matches"}"
-            },
-          fontSize = 13.sp,
-          fontWeight = FontWeight.Medium,
-          color = Color(0xFF6B6B72),
-          style = TextStyle(fontFeatureSettings = "tnum"),
+        .fillMaxWidth()
+        .background(
+          Brush.verticalGradient(
+            0.0f to canvasColor.copy(alpha = 0f),
+            0.20f to canvasColor.copy(alpha = 0.92f),
+            0.35f to canvasColor,
+            1.0f to canvasColor,
+          ),
         )
-        if (hasActiveFilter) {
-          Text(
-            text = "Reset",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = Color(0xFF101012),
-            modifier =
-              Modifier
-                .clip(CircleShape)
-                .clickable {
-                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                  query = ""
-                  selectedKind = null
-                  selectedNetwork = null
-                  selectedBank = null
-                }
-                .padding(horizontal = 6.dp, vertical = 2.dp),
-          )
-        }
-      }
-
-      if (filtered.isEmpty()) {
-        Column(
+        .imePadding()
+        .navigationBarsPadding()
+        .padding(top = 18.dp, bottom = 14.dp),
+    verticalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    // Single clean horizontal filter strip: Type (Credit / Savings) + Card Networks
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .horizontalScroll(rememberScrollState())
+          .padding(horizontal = 18.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      SearchFilterChip(
+        label = "Credit",
+        selected = selectedKind == CardKind.CREDIT,
+        onClick = {
+          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onKindChange(if (selectedKind == CardKind.CREDIT) null else CardKind.CREDIT)
+        },
+      )
+      SearchFilterChip(
+        label = "Savings",
+        selected = selectedKind == CardKind.DEBIT,
+        onClick = {
+          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          onKindChange(if (selectedKind == CardKind.DEBIT) null else CardKind.DEBIT)
+        },
+      )
+      if (availableNetworks.isNotEmpty()) {
+        Box(
           modifier =
             Modifier
-              .fillMaxWidth()
-              .weight(1f)
-              .padding(horizontal = 24.dp),
-          verticalArrangement = Arrangement.Center,
-          horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-          Text(
-            text = "No matching cards",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color(0xFF141418),
+              .width(1.dp)
+              .height(16.dp)
+              .background(Color.Black.copy(alpha = 0.12f)),
+        )
+        availableNetworks.forEach { net ->
+          SearchFilterChip(
+            label = net.label,
+            selected = selectedNetwork == net,
+            onClick = {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onNetworkChange(if (selectedNetwork == net) null else net)
+            },
           )
-          Spacer(Modifier.height(6.dp))
-          Text(
-            text = "Try another bank, network, or card name",
-            fontSize = 13.sp,
-            color = Color(0xFF6B6B72),
-          )
-          Spacer(Modifier.height(14.dp))
-          Box(
-            modifier =
-              Modifier
-                .clip(CircleShape)
-                .background(Color.White)
-                .border(1.dp, Color.Black.copy(alpha = 0.08f), CircleShape)
-                .clickable {
-                  query = ""
-                  selectedKind = null
-                  selectedNetwork = null
-                  selectedBank = null
-                }
-                .padding(horizontal = 16.dp, vertical = 9.dp),
-          ) {
-            Text(
-              text = "Clear filters",
-              fontSize = 13.sp,
-              fontWeight = FontWeight.Medium,
-              color = Color(0xFF101012),
-            )
-          }
-          Spacer(Modifier.height(140.dp))
-        }
-      } else {
-        LazyColumn(
-          contentPadding =
-            PaddingValues(
-              start = 18.dp,
-              end = 18.dp,
-              top = 6.dp,
-              bottom = 196.dp,
-            ),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .weight(1f),
-        ) {
-          items(filtered, key = { it.id }) { card ->
-            CardListRowItem(
-              card = card,
-              isHiddenDuringHero = false,
-              onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                keyboardController?.hide()
-                onSelectCard(card)
-              },
-            )
-          }
         }
       }
     }
 
-    // Bottom thumb-first Search Dock anchored above keyboard and navigation bar
-    Column(
+    // Bottom Search input capsule + matching Close circle
+    Row(
       modifier =
         Modifier
-          .align(Alignment.BottomCenter)
           .fillMaxWidth()
-          .background(
-            Brush.verticalGradient(
-              0.0f to canvasColor.copy(alpha = 0f),
-              0.16f to canvasColor.copy(alpha = 0.96f),
-              0.28f to canvasColor,
-              1.0f to canvasColor,
-            ),
-          )
-          .imePadding()
-          .navigationBarsPadding()
-          .padding(top = 18.dp, bottom = 14.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+          .padding(horizontal = 18.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      // Row 1: Type & Network filter pills
       Row(
         modifier =
           Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        SearchFilterChip(
-          label = "Credit",
-          selected = selectedKind == CardKind.CREDIT,
-          onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            selectedKind = if (selectedKind == CardKind.CREDIT) null else CardKind.CREDIT
-          },
-        )
-        SearchFilterChip(
-          label = "Savings",
-          selected = selectedKind == CardKind.DEBIT,
-          onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            selectedKind = if (selectedKind == CardKind.DEBIT) null else CardKind.DEBIT
-          },
-        )
-        if (availableNetworks.isNotEmpty()) {
-          Box(
-            modifier =
-              Modifier
-                .width(1.dp)
-                .height(16.dp)
-                .background(Color.Black.copy(alpha = 0.12f)),
-          )
-          availableNetworks.forEach { net ->
-            SearchFilterChip(
-              label = net.label,
-              selected = selectedNetwork == net,
-              onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                selectedNetwork = if (selectedNetwork == net) null else net
-              },
-            )
-          }
-        }
-      }
-
-      // Row 2: Bank quick pills derived dynamically from cards in the wallet
-      if (banks.isNotEmpty()) {
-        Row(
-          modifier =
-            Modifier
-              .fillMaxWidth()
-              .horizontalScroll(rememberScrollState())
-              .padding(horizontal = 18.dp),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          banks.forEach { bank ->
-            SearchFilterChip(
-              label = bank,
-              selected = selectedBank == bank,
-              onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                selectedBank = if (selectedBank == bank) null else bank
-              },
-            )
-          }
-        }
-      }
-
-      // Row 3: Live bottom Search input + Close circle aligned cleanly with bottom dock
-      Row(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 2.dp),
+            .weight(1f)
+            .height(48.dp)
+            .shadow(10.dp, CircleShape, ambientColor = Color(0x18101624), spotColor = Color(0x240D1522))
+            .clip(CircleShape)
+            .liquidGlassCapsule(darkGlass = false)
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Row(
-          modifier =
-            Modifier
-              .weight(1f)
-              .height(48.dp)
-              .shadow(10.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x28000000))
-              .clip(CircleShape)
-              .background(Color.White)
-              .border(1.dp, Color(0xFF171718).copy(alpha = 0.18f), CircleShape)
-              .padding(horizontal = 16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          Icon(
-            imageVector = DeckIcons.Search,
-            contentDescription = null,
-            tint = Color(0xFF6B6B72),
-            modifier = Modifier.size(17.dp),
-          )
-          Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) {
-              Text(
-                text = "Search bank, card, last 4, or tag",
-                fontSize = 14.sp,
-                color = Color(0xFF8A8A93),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
-            BasicTextField(
-              value = query,
-              onValueChange = { query = it },
-              singleLine = true,
-              textStyle =
-                TextStyle(
-                  fontSize = 14.sp,
-                  fontWeight = FontWeight.Medium,
-                  color = Color(0xFF101012),
-                ),
-              keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-              keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
-              cursorBrush = SolidColor(Color(0xFF101012)),
-              modifier = Modifier.fillMaxWidth(),
+        Icon(
+          imageVector = DeckIcons.Search,
+          contentDescription = null,
+          tint = Color(0xFF6B6B72),
+          modifier = Modifier.size(17.dp),
+        )
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+          if (query.isEmpty()) {
+            Text(
+              text = "Search card, carrier, or last 4",
+              fontSize = 14.sp,
+              color = Color(0xFF8A8A93),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
             )
           }
-          if (query.isNotEmpty()) {
-            Box(
-              modifier =
-                Modifier
-                  .size(22.dp)
-                  .clip(CircleShape)
-                  .background(Color(0xFFF0F0F4))
-                  .clickable { query = "" },
-              contentAlignment = Alignment.Center,
-            ) {
-              Icon(
-                imageVector = DeckIcons.Close,
-                contentDescription = "Clear search",
-                tint = Color(0xFF5A5A62),
-                modifier = Modifier.size(12.dp),
-              )
-            }
+          BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            textStyle =
+              TextStyle(
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF101012),
+              ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
+            cursorBrush = SolidColor(Color(0xFF101012)),
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+        if (query.isNotEmpty()) {
+          Box(
+            modifier =
+              Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFEAEAEF))
+                .clickable { onQueryChange("") },
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = DeckIcons.Close,
+              contentDescription = "Clear search",
+              tint = Color(0xFF5A5A62),
+              modifier = Modifier.size(12.dp),
+            )
           }
         }
-
-        LiquidGlassCircleButton(
-          icon = DeckIcons.Close,
-          contentDescription = "Close search",
-          darkGlass = true,
-          sizeDp = 48.dp,
-          iconSizeDp = 18.dp,
-          onClick = {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            keyboardController?.hide()
-            onDismiss()
-          },
-        )
       }
+
+      CalmChromeCircleButton(
+        icon = DeckIcons.Close,
+        contentDescription = "Close search",
+        onClick = {
+          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+          keyboardController?.hide()
+          onDismiss()
+        },
+        sizeDp = 48.dp,
+        iconSizeDp = 18.dp,
+        elevationDp = 8.dp,
+      )
     }
   }
 }
@@ -860,7 +734,7 @@ internal fun filterWalletCards(
   query: String,
   kind: CardKind?,
   network: CardNetwork?,
-  bank: String?,
+  bank: String? = null,
 ): List<CardItem> {
   val q = query.trim()
   return cards.filter { card ->

@@ -38,8 +38,8 @@ import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.CardFrontSurfaceCanvas
 import com.deck.wallet.ui.components.CardStyleCustomizer
 import com.deck.wallet.ui.components.CardStyleTab
+import com.deck.wallet.ui.components.CleanRowInput
 import com.deck.wallet.ui.components.FinishSwatchRail
-import com.deck.wallet.ui.components.WalletDeckQuickSearchOverlay
 import com.deck.wallet.ui.theme.DeckTheme
 
 internal object DeckPreviewFixtures {
@@ -934,17 +934,66 @@ fun BackCardColorCustomizerPreview() {
   }
 }
 
-@Preview(name = "27. Quick Search (Live Overlay)", showBackground = true, widthDp = 390, heightDp = 844)
+@Preview(name = "27. Inline Search Inside Stack", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun QuickSearchLivePreview() {
   DeckTheme(preference = ThemePreference.LIGHT) {
-    WalletDeckQuickSearchOverlay(
-      allCards = previewCards,
-      onAddCard = {},
-      onOpenSettings = {},
+    DeckMainScreen(
+      cards = previewCards,
+      filter = DeckFilter.ALL,
+      activeCardId = previewCards.first().id,
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.STACK),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
       onSelectCard = {},
-      onDismiss = {},
-      modifier = Modifier.statusBarsPadding(),
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+      initialSearchOpen = true,
+      initialSearchNetwork = CardNetwork.VISA,
     )
+  }
+}
+
+@Preview(name = "28. Expiry Invalid Red Exclamation", showBackground = true, widthDp = 360)
+@Composable
+fun ExpiryErrorBadgePreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .background(Color(0xFFF5F5F7))
+          .padding(16.dp),
+    ) {
+      CleanRowInput(
+        label = "Expiry",
+        value = "1329",
+        onValueChange = {},
+        placeholder = "MM/YY",
+        fieldDescription = "Expiry preview",
+        textStyle =
+          androidx.compose.ui.text.TextStyle(
+            color = Color(0xFF101012),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+          ),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions.Default,
+        errorMessage = "Enter month 01–12",
+      )
+    }
   }
 }
