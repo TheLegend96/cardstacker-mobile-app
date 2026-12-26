@@ -87,7 +87,7 @@ class CardOcrAndFormattingTest {
 
   @Test
   fun filterWalletCards_filtersByBankTypeNetworkAndQuery() {
-    val deck = DemoSampleDeck.cards()
+    val deck = DemoSampleDeck.cards(com.deck.wallet.model.WalletRegion.INDIA)
 
     val hdfcCredit =
       filterWalletCards(
@@ -97,7 +97,7 @@ class CardOcrAndFormattingTest {
         network = null,
         bank = "HDFC",
       )
-    assertEquals(listOf("preview-infinia", "preview-swiggy"), hdfcCredit.map { it.id })
+    assertEquals(listOf("preview-infinia", "preview-swiggy", "preview-tata-neu"), hdfcCredit.map { it.id })
 
     val sbiChip =
       filterWalletCards(

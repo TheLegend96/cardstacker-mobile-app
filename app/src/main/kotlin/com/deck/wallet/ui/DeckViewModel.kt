@@ -37,15 +37,16 @@ data class DeckUiState(
   val lockError: String? = null,
   val isLoaded: Boolean = false,
   val sampleGuideDismissed: Boolean = false,
-  val freePipFloatsRemaining: Int = FREE_PIP_FLOAT_ALLOWANCE,
   val isProUnlocked: Boolean = false,
   val proPlanType: WalletDeckProPlan? = null,
 ) {
   companion object {
-    const val FREE_PIP_FLOAT_ALLOWANCE = 5
-    const val FREE_CREDIT_CARD_LIMIT = 4
-    const val FREE_SAVINGS_CARD_LIMIT = 2
+    const val FREE_TOTAL_CARD_LIMIT = 6
+    const val FREE_CUSTOM_COVER_LIMIT = 1
   }
+
+  val userCardsCount: Int
+    get() = cards.count { !DemoSampleDeck.isSampleCard(it) }
 
   val userCreditCount: Int
     get() = cards.count { it.kind == CardKind.CREDIT && !DemoSampleDeck.isSampleCard(it) }
@@ -53,20 +54,36 @@ data class DeckUiState(
   val userSavingsCount: Int
     get() = cards.count { it.kind == CardKind.DEBIT && !DemoSampleDeck.isSampleCard(it) }
 
-  fun canAddCardKind(kind: CardKind): Boolean {
-    if (isProUnlocked) return true
-    return when (kind) {
-      CardKind.CREDIT -> userCreditCount < FREE_CREDIT_CARD_LIMIT
-      CardKind.DEBIT -> userSavingsCount < FREE_SAVINGS_CARD_LIMIT
-    }
-  }
+  val userCustomCoverCount: Int
+    get() = cards.count { !DemoSampleDeck.isSampleCard(it) && !it.customFrontImageId.isNullOrBlank() }
+
+  /** Pinned card #1 (or top user card) can float over apps free; Pro unlocks any card. */
+  val freePipCardId: String?
+    get() = cards.firstOrNull { !DemoSampleDeck.isSampleCard(it) }?.id
+
+  fun canAddUserCard(): Boolean = isProUnlocked || userCardsCount < FREE_TOTAL_CARD_LIMIT
 
   fun canSaveCard(card: CardItem): Boolean {
-    if (isProUnlocked || DemoSampleDeck.isSampleCard(card)) return true
+    if (DemoSampleDeck.isSampleCard(card)) return false
+    if (isProUnlocked) return true
     val existing = cards.firstOrNull { it.id == card.id }
-    if (existing != null && existing.kind == card.kind) return true
-    return canAddCardKind(card.kind)
+    if (existing != null) return true
+    return userCardsCount < FREE_TOTAL_CARD_LIMIT
   }
+
+  fun canFloatCard(card: CardItem): Boolean =
+    isProUnlocked || DemoSampleDeck.isSampleCard(card) || card.id == freePipCardId
+
+  fun canUseCustomCover(editingCardId: String?): Boolean {
+    if (isProUnlocked) return true
+    val existingHasCover =
+      editingCardId != null &&
+        cards.firstOrNull { it.id == editingCardId }?.customFrontImageId?.isNotBlank() == true
+    return existingHasCover || userCustomCoverCount < FREE_CUSTOM_COVER_LIMIT
+  }
+
+  fun isViewModeUnlocked(mode: DeckViewMode): Boolean =
+    isProUnlocked || mode == DeckViewMode.STACK
   val sampleCardsCount: Int
     get() = cards.count { DemoSampleDeck.isSampleCard(it) }
 
@@ -112,34 +129,34 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
           val sample = DemoSampleDeck.cards(initialSettings.region)
           demoPrefs.edit()
             .putBoolean("demo_seeded", true)
-            .putBoolean("demo_v5_bank_patterns_seeded", true)
+            .putBoolean("demo_v14_pack_seeded", true)
             .apply()
           vault.saveCards(sample)
           sample
-        } else if (!demoPrefs.getBoolean("demo_v5_bank_patterns_seeded", false) && storedCards.isNotEmpty()) {
-          val samplesById = DemoSampleDeck.cards(initialSettings.region).associateBy { it.id }
-          val enriched =
-            storedCards.map { card ->
-              val sample = samplesById[card.id] ?: return@map card
-              card.copy(
-                patternId = card.patternId ?: sample.patternId,
-                accountNumber = card.accountNumber.ifEmpty { sample.accountNumber },
-                ifscCode = card.ifscCode.ifEmpty { sample.ifscCode },
-              )
-            }
-          demoPrefs.edit().putBoolean("demo_v5_bank_patterns_seeded", true).apply()
-          if (enriched != storedCards) {
-            vault.saveCards(enriched)
-          }
-          enriched
+        } else if (!demoPrefs.getBoolean("demo_v14_pack_seeded", false) &&
+          storedCards.isNotEmpty() &&
+          storedCards.all { DemoSampleDeck.isSampleCard(it) }
+        ) {
+          val fullPack = DemoSampleDeck.cards(initialSettings.region)
+          demoPrefs.edit().putBoolean("demo_v14_pack_seeded", true).apply()
+          vault.saveCards(fullPack)
+          fullPack
         } else {
+          demoPrefs.edit().putBoolean("demo_v14_pack_seeded", true).apply()
           storedCards
         }
-      val upgradedSettings =
-        if (savedCards.isNotEmpty() && !initialSettings.hasCompletedOnboarding) {
-          initialSettings.copy(hasCompletedOnboarding = true).also { settingsStore.save(it) }
+      val isPro = demoPrefs.getBoolean("pro_unlocked", false)
+      val baseSettings =
+        if (!isPro && initialSettings.viewMode != DeckViewMode.STACK) {
+          initialSettings.copy(viewMode = DeckViewMode.STACK).also { settingsStore.save(it) }
         } else {
           initialSettings
+        }
+      val upgradedSettings =
+        if (savedCards.isNotEmpty() && !baseSettings.hasCompletedOnboarding) {
+          baseSettings.copy(hasCompletedOnboarding = true).also { settingsStore.save(it) }
+        } else {
+          baseSettings
         }
       _uiState.update { state ->
         val savedPlan =
@@ -152,10 +169,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
           activeCardId = savedCards.firstOrNull()?.id,
           isLoaded = true,
           sampleGuideDismissed = demoPrefs.getBoolean("sample_guide_dismissed", false),
-          freePipFloatsRemaining =
-            demoPrefs.getInt("free_pip_floats_remaining", DeckUiState.FREE_PIP_FLOAT_ALLOWANCE)
-              .coerceIn(0, DeckUiState.FREE_PIP_FLOAT_ALLOWANCE),
-          isProUnlocked = demoPrefs.getBoolean("pro_unlocked", false),
+          isProUnlocked = isPro,
           proPlanType = savedPlan,
         )
       }
@@ -300,36 +314,46 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
   }
 
   fun toggleViewMode() {
-    val current = _uiState.value.settings
+    val currentState = _uiState.value
+    val current = currentState.settings
+    if (!currentState.isProUnlocked) return
     val entries = DeckViewMode.entries
     val nextMode = entries[(entries.indexOf(current.viewMode) + 1) % entries.size]
     updateSettings(current.copy(viewMode = nextMode))
   }
 
   fun setViewMode(mode: DeckViewMode) {
-    val current = _uiState.value.settings
+    val currentState = _uiState.value
+    val current = currentState.settings
+    if (!currentState.isProUnlocked && mode != DeckViewMode.STACK) return
     if (current.viewMode == mode) return
     updateSettings(current.copy(viewMode = mode))
   }
 
   fun updateSettings(updated: AppSettings) {
     val previousRegion = _uiState.value.settings.region
-    settingsStore.save(updated)
+    val sanitized =
+      if (!_uiState.value.isProUnlocked && updated.viewMode != DeckViewMode.STACK) {
+        updated.copy(viewMode = DeckViewMode.STACK)
+      } else {
+        updated
+      }
+    settingsStore.save(sanitized)
     val currentCards = _uiState.value.cards
     val onlySampleCardsLoaded =
       currentCards.isNotEmpty() && currentCards.all { DemoSampleDeck.isSampleCard(it) }
-    if (previousRegion != updated.region && onlySampleCardsLoaded) {
+    if (previousRegion != sanitized.region && onlySampleCardsLoaded) {
       val refreshedSamples =
-        if (currentCards.size <= 3) DemoSampleDeck.starterWalkthroughCards(updated.region)
-        else DemoSampleDeck.cards(updated.region)
+        if (currentCards.size <= 3) DemoSampleDeck.starterWalkthroughCards(sanitized.region)
+        else DemoSampleDeck.cards(sanitized.region)
       _uiState.update {
         it.copy(
-          settings = updated,
+          settings = sanitized,
           cards = refreshedSamples,
           filter = DeckFilter.ALL,
           activeCardId = refreshedSamples.firstOrNull()?.id,
           isFlipped = false,
-          isNumberRevealed = if (!updated.maskNumbersByDefault) true else it.isNumberRevealed,
+          isNumberRevealed = if (!sanitized.maskNumbersByDefault) true else it.isNumberRevealed,
         )
       }
       syncSystemIntegrations(refreshedSamples)
@@ -338,13 +362,14 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     }
     _uiState.update {
       it.copy(
-        settings = updated,
-        isNumberRevealed = if (!updated.maskNumbersByDefault) true else it.isNumberRevealed,
+        settings = sanitized,
+        isNumberRevealed = if (!sanitized.maskNumbersByDefault) true else it.isNumberRevealed,
       )
     }
   }
 
   fun saveCard(card: CardItem) {
+    if (DemoSampleDeck.isSampleCard(card)) return
     val current = _uiState.value.cards
     val exists = current.any { it.id == card.id }
     val rawUpdated =
@@ -406,7 +431,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     updateSettings(updated)
   }
 
-  fun loadSampleDeck(starterOnly: Boolean = true) {
+  fun loadSampleDeck(starterOnly: Boolean = false) {
     val region = _uiState.value.settings.region
     val samples =
       if (starterOnly) DemoSampleDeck.starterWalkthroughCards(region)
@@ -462,18 +487,6 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     _uiState.update { it.copy(sampleGuideDismissed = true) }
   }
 
-  /** Returns true if Picture-in-Picture launch is allowed; decrements free trial floats cleanly. */
-  fun consumeFreePipFloat(): Boolean {
-    val current = _uiState.value
-    if (current.isProUnlocked) return true
-    val remaining = current.freePipFloatsRemaining
-    if (remaining <= 0) return false
-    val updated = (remaining - 1).coerceAtLeast(0)
-    demoPrefs.edit().putInt("free_pip_floats_remaining", updated).apply()
-    _uiState.update { it.copy(freePipFloatsRemaining = updated) }
-    return true
-  }
-
   fun unlockProDemo(plan: WalletDeckProPlan) {
     demoPrefs.edit()
       .putBoolean("pro_unlocked", true)
@@ -486,13 +499,19 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     demoPrefs.edit()
       .putBoolean("pro_unlocked", false)
       .remove("pro_plan")
-      .putInt("free_pip_floats_remaining", DeckUiState.FREE_PIP_FLOAT_ALLOWANCE)
       .apply()
+    val currentSettings = _uiState.value.settings
+    val resetSettings =
+      if (currentSettings.viewMode != DeckViewMode.STACK) {
+        currentSettings.copy(viewMode = DeckViewMode.STACK).also { settingsStore.save(it) }
+      } else {
+        currentSettings
+      }
     _uiState.update {
       it.copy(
         isProUnlocked = false,
         proPlanType = null,
-        freePipFloatsRemaining = DeckUiState.FREE_PIP_FLOAT_ALLOWANCE,
+        settings = resetSettings,
       )
     }
   }

@@ -208,7 +208,7 @@ fun DeckMainScreen(
   stackCollapsed: Boolean = false,
   stackHidden: Boolean = false,
   suppressEmptyOnboarding: Boolean = false,
-  freePipFloatsRemaining: Int? = null,
+  isCardPipLocked: (CardItem) -> Boolean = { false },
   initialSearchOpen: Boolean = false,
   initialSearchNetwork: CardNetwork? = null,
   initialWalkthroughStep: Int = 0,
@@ -437,7 +437,7 @@ fun DeckMainScreen(
             onOpenBankAccount = { onOpenBankAccount(stageActiveCard) },
             onOpenSettings = onOpenSettings,
             onFloatPip = { onFloatPip(stageActiveCard) },
-            freePipFloatsRemaining = freePipFloatsRemaining,
+            isPipLocked = isCardPipLocked(stageActiveCard),
             bottomDockContent = sharedBottomDock,
             hiddenCardId = hiddenCardId,
             stackCollapsed = stackCollapsed,
@@ -473,7 +473,7 @@ fun DeckMainScreen(
             onOpenBankAccount = { card -> onOpenBankAccount(card) },
             onOpenSettings = onOpenSettings,
             onFloatPip = { card -> onFloatPip(card) },
-            freePipFloatsRemaining = freePipFloatsRemaining,
+            isCardPipLocked = isCardPipLocked,
             bottomDockContent = sharedBottomDock,
             onActiveCardBoundsChanged = onActiveCardBoundsChanged,
             hiddenCardId = hiddenCardId,
@@ -557,7 +557,7 @@ private fun CardStackStage(
   onOpenBankAccount: () -> Unit = {},
   onOpenSettings: () -> Unit,
   onFloatPip: () -> Unit,
-  freePipFloatsRemaining: Int? = null,
+  isPipLocked: Boolean = false,
   bottomDockContent: @Composable BoxScope.() -> Unit,
   hiddenCardId: String? = null,
   stackCollapsed: Boolean = false,
@@ -1369,7 +1369,7 @@ private fun CardStackStage(
               scaleOut(targetScale = 0.86f),
         ) {
           FloatOverAppsActionPill(
-            freeFloatsRemaining = freePipFloatsRemaining,
+            isProLocked = isPipLocked,
             onClick = onFloatPip,
           )
         }
@@ -1564,7 +1564,7 @@ private fun EmptyWalletDottedStage(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
           ) {
             Text(
-              text = "Try 3 sample cards",
+              text = "Try 14 demo cards",
               fontSize = 13.sp,
               fontWeight = FontWeight.Medium,
               color = colors.textPrimary,

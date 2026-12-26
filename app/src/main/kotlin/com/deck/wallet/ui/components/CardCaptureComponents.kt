@@ -502,6 +502,7 @@ fun CardStyleCustomizer(
   tabContainerColor: Color = DeckPalette.colors.chipSurface,
   patternChipIdleColor: Color = DeckPalette.colors.raised,
   customFrontImageId: String? = null,
+  customCoverLocked: Boolean = false,
   onAddCustomPhotoClick: (() -> Unit)? = null,
   onTabChanged: ((CardStyleTab) -> Unit)? = null,
 ) {
@@ -593,6 +594,19 @@ fun CardStyleCustomizer(
             fontSize = 12.sp,
             fontWeight = if (hasCustomCover) FontWeight.SemiBold else FontWeight.Medium,
           )
+          if (customCoverLocked && !hasCustomCover) {
+            Text(
+              text = "Pro",
+              fontSize = 10.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = colors.coral,
+              modifier =
+                Modifier
+                  .clip(CircleShape)
+                  .background(colors.coralTint)
+                  .padding(horizontal = 6.dp, vertical = 1.dp),
+            )
+          }
         }
       }
     }

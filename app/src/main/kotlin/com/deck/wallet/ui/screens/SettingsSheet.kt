@@ -127,8 +127,10 @@ fun SettingsSheet(
   onDismiss: () -> Unit,
   isProUnlocked: Boolean = false,
   proPlanType: WalletDeckProPlan? = null,
-  freePipFloatsRemaining: Int = 5,
+  userCardsCount: Int = 0,
+  freeCardLimit: Int = 6,
   onOpenProPaywall: () -> Unit = {},
+  onOpenViewModePaywall: () -> Unit = onOpenProPaywall,
   onResetProTrial: () -> Unit = {},
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -166,8 +168,10 @@ fun SettingsSheet(
       onDismiss = onDismiss,
       isProUnlocked = isProUnlocked,
       proPlanType = proPlanType,
-      freePipFloatsRemaining = freePipFloatsRemaining,
+      userCardsCount = userCardsCount,
+      freeCardLimit = freeCardLimit,
       onOpenProPaywall = onOpenProPaywall,
+      onOpenViewModePaywall = onOpenViewModePaywall,
       onResetProTrial = onResetProTrial,
     )
   }
@@ -189,8 +193,10 @@ fun SettingsSheetContent(
   initialShowExportSheet: Boolean = false,
   isProUnlocked: Boolean = false,
   proPlanType: WalletDeckProPlan? = null,
-  freePipFloatsRemaining: Int = 5,
+  userCardsCount: Int = 0,
+  freeCardLimit: Int = 6,
   onOpenProPaywall: () -> Unit = {},
+  onOpenViewModePaywall: () -> Unit = onOpenProPaywall,
   onResetProTrial: () -> Unit = {},
 ) {
   val context = LocalContext.current
@@ -209,6 +215,7 @@ fun SettingsSheetContent(
   var backupMessage by remember { mutableStateOf<String?>(null) }
   var backupError by remember { mutableStateOf<String?>(null) }
   val holdProgress = remember { Animatable(0f) }
+  val demoHoldProgress = remember { Animatable(0f) }
 
   BackHandler(enabled = currentPage != SettingsPage.ROOT) {
     currentPage = SettingsPage.ROOT
@@ -364,12 +371,17 @@ fun SettingsSheetContent(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
           ) {
-            // Minimal visual card layout chooser (Stack / Grid / List) with zero text bloat
+            // Minimal visual card layout chooser (Grid / Stack / List)
             LayoutVisualPicker(
               selectedMode = settings.viewMode,
+              isProUnlocked = isProUnlocked,
               onSelectMode = { mode ->
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onUpdateSettings(settings.copy(viewMode = mode))
+                if (!isProUnlocked && mode != DeckViewMode.STACK) {
+                  onOpenViewModePaywall()
+                } else {
+                  onUpdateSettings(settings.copy(viewMode = mode))
+                }
               },
             )
 
@@ -388,8 +400,8 @@ fun SettingsSheetContent(
                 when {
                   isProUnlocked && proPlanType == WalletDeckProPlan.YEARLY -> "Yearly active"
                   isProUnlocked -> "Lifetime active"
-                  freePipFloatsRemaining == 0 -> "Upgrade"
-                  else -> "$freePipFloatsRemaining floats left"
+                  userCardsCount >= freeCardLimit -> "Limit reached"
+                  else -> "$userCardsCount of $freeCardLimit free"
                 }
               SettingsDrillRow(
                 title = "WalletDeck Pro",
@@ -480,35 +492,38 @@ fun SettingsSheetContent(
 
             val rootSampleCount = cards.count { DemoSampleDeck.isSampleCard(it) }
             if (rootSampleCount > 0) {
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.negativeSurface)
-                    .clickable {
-                      DeckHaptics.playBurnIgnite(context, view)
-                      onClearSampleCards()
-                      onDismiss()
-                    },
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = "Clear samples & start fresh",
-                  color = colors.negative,
-                  fontSize = 14.sp,
-                  fontWeight = FontWeight.SemiBold,
+              HoldToBurnActionBar(
+                idleLabel = "Hold to delete $rootSampleCount demo cards",
+                holdingLabel = "Keep holding...",
+                holdProgress = demoHoldProgress,
+                triggerKey = rootSampleCount,
+                holdDurationMs = 1150,
+                onTriggered = {
+                  onClearSampleCards()
+                  onDismiss()
+                },
+              )
+            } else {
+              SettingsCardContainer {
+                SettingsActionRow(
+                  title = "Restore 14 demo cards",
+                  subtitle = "Try 10 credit & 4 savings demo cards in your deck",
+                  enabled = true,
+                  onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onLoadSampleDeck()
+                    onDismiss()
+                  },
                 )
               }
             }
 
-            if (isProUnlocked || freePipFloatsRemaining < 5) {
+            if (isProUnlocked) {
               Box(
                 modifier =
                   Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(42.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(colors.chipSurface)
                     .clickable {
@@ -518,7 +533,7 @@ fun SettingsSheetContent(
                 contentAlignment = Alignment.Center,
               ) {
                 Text(
-                  text = "Reset 5-float demo trial",
+                  text = "Reset Pro state (demo)",
                   color = colors.textSecondary,
                   fontSize = 13.sp,
                   fontWeight = FontWeight.Medium,
@@ -595,29 +610,6 @@ fun SettingsSheetContent(
                     }
                   }
                 }
-              }
-            }
-
-            if (isProUnlocked || freePipFloatsRemaining < 5) {
-              Box(
-                modifier =
-                  Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.chipSurface)
-                    .clickable {
-                      haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                      onResetProTrial()
-                    },
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = "Reset 5-float demo trial",
-                  color = colors.textSecondary,
-                  fontSize = 13.sp,
-                  fontWeight = FontWeight.Medium,
-                )
               }
             }
           }
@@ -762,22 +754,24 @@ fun SettingsSheetContent(
             Spacer(Modifier.height(4.dp))
 
             val sampleCount = cards.count { DemoSampleDeck.isSampleCard(it) }
-            SettingsCardContainer {
-              if (sampleCount > 0) {
+            if (sampleCount > 0) {
+              HoldToBurnActionBar(
+                idleLabel = "Hold to delete $sampleCount demo cards",
+                holdingLabel = "Keep holding...",
+                holdProgress = demoHoldProgress,
+                triggerKey = sampleCount,
+                holdDurationMs = 1150,
+                onTriggered = {
+                  onClearSampleCards()
+                  backupMessage = "Removed $sampleCount demo cards"
+                  backupError = null
+                },
+              )
+            } else {
+              SettingsCardContainer {
                 SettingsActionRow(
-                  title = "Remove sample cards",
-                  subtitle = "Remove $sampleCount starter samples and keep your cards",
-                  enabled = true,
-                  onClick = {
-                    onClearSampleCards()
-                    backupMessage = "Removed sample cards"
-                    backupError = null
-                  },
-                )
-              } else {
-                SettingsActionRow(
-                  title = "Try 3 sample cards",
-                  subtitle = "Add 3 demo cards with the quick walkthrough",
+                  title = "Restore 14 demo cards",
+                  subtitle = "Install 10 credit & 4 savings read-only demo cards",
                   enabled = true,
                   onClick = {
                     onLoadSampleDeck()
@@ -1187,6 +1181,7 @@ private fun AppearanceToneGlyph(
 @Composable
 private fun LayoutVisualPicker(
   selectedMode: DeckViewMode,
+  isProUnlocked: Boolean,
   onSelectMode: (DeckViewMode) -> Unit,
 ) {
   val colors = DeckPalette.colors
@@ -1195,7 +1190,8 @@ private fun LayoutVisualPicker(
     horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
     listOf(DeckViewMode.GRID, DeckViewMode.STACK, DeckViewMode.LIST).forEach { mode ->
-      val selected = mode == selectedMode
+      val lockedForPro = !isProUnlocked && mode != DeckViewMode.STACK
+      val selected = mode == selectedMode && !lockedForPro
       val bg by
         animateColorAsState(
           targetValue = if (selected) colors.coralTint else colors.raised,
@@ -1208,7 +1204,7 @@ private fun LayoutVisualPicker(
         )
       val glyphInk = if (selected) colors.coral else colors.textMuted
 
-      Column(
+      Box(
         modifier =
           Modifier
             .weight(1f)
@@ -1222,22 +1218,40 @@ private fun LayoutVisualPicker(
             .clickable(
               interactionSource = remember { MutableInteractionSource() },
               indication = null,
-            ) { onSelectMode(mode) }
-            .padding(vertical = 14.dp, horizontal = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) { onSelectMode(mode) },
       ) {
-        LayoutSchematicGlyph(
-          mode = mode,
-          tint = glyphInk,
-          modifier = Modifier.size(width = 48.dp, height = 34.dp),
-        )
-        Text(
-          text = mode.label,
-          fontSize = 13.sp,
-          fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-          color = if (selected) colors.textPrimary else colors.textSecondary,
-        )
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 10.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          LayoutSchematicGlyph(
+            mode = mode,
+            tint = glyphInk,
+            modifier = Modifier.size(width = 48.dp, height = 34.dp),
+          )
+          Text(
+            text = mode.label,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) colors.textPrimary else colors.textSecondary,
+          )
+        }
+        if (lockedForPro) {
+          Text(
+            text = "Pro",
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.coral,
+            modifier =
+              Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 6.dp, end = 6.dp)
+                .clip(CircleShape)
+                .background(colors.coralTint)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+          )
+        }
       }
     }
   }

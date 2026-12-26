@@ -82,7 +82,6 @@ private sealed interface ActiveSheet {
   data object Add : ActiveSheet
   data class Edit(val card: CardItem) : ActiveSheet
   data object Settings : ActiveSheet
-  data class ProPaywall(val trigger: ProPaywallTrigger = ProPaywallTrigger.GENERAL) : ActiveSheet
 }
 
 private data class CardAddedTransition(
@@ -130,6 +129,7 @@ class MainActivity : FragmentActivity() {
     setContent {
       val state by viewModel.uiState.collectAsStateWithLifecycle()
       var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
+      var proPaywallTrigger by remember { mutableStateOf<ProPaywallTrigger?>(null) }
       var celebratingCard by remember { mutableStateOf<CardAddedTransition?>(null) }
       var burningCard by remember { mutableStateOf<CardAddedTransition?>(null) }
       var hiddenCardId by remember { mutableStateOf<String?>(null) }
@@ -161,8 +161,8 @@ class MainActivity : FragmentActivity() {
           celebratingCard == null &&
           burningCard == null &&
           state.settings.autoPipOnDetails &&
-          (state.isProUnlocked || state.freePipFloatsRemaining > 0) &&
           activeCard != null &&
+          state.canFloatCard(activeCard) &&
           (state.isFlipped || state.isNumberRevealed)
 
       LaunchedEffect(state.settings.enableHaptics, state.settings.enableSoundEffects) {
@@ -200,7 +200,11 @@ class MainActivity : FragmentActivity() {
         pendingShortcut = null
         when (action) {
           is PendingShortcutAction.OpenAdd -> {
-            activeSheet = ActiveSheet.Add
+            if (!state.canAddUserCard()) {
+              proPaywallTrigger = ProPaywallTrigger.CARD_LIMIT
+            } else {
+              activeSheet = ActiveSheet.Add
+            }
           }
           is PendingShortcutAction.OpenPip -> {
             val targetCard =
@@ -208,22 +212,26 @@ class MainActivity : FragmentActivity() {
                 ?: state.activeCard
                 ?: state.cards.firstOrNull()
             if (targetCard != null) {
-              viewModel.prepareForPip(targetCard)
-              if (targetCard.hasFullNumber) {
-                copySensitive(
-                  targetCard.digitsOnly,
-                  "Card number",
-                  autoClear = state.settings.autoClearClipboard,
+              if (!state.canFloatCard(targetCard)) {
+                proPaywallTrigger = ProPaywallTrigger.PIP_LIMIT
+              } else {
+                viewModel.prepareForPip(targetCard)
+                if (targetCard.hasFullNumber) {
+                  copySensitive(
+                    targetCard.digitsOnly,
+                    "Card number",
+                    autoClear = state.settings.autoClearClipboard,
+                  )
+                }
+                PipController.enterPip(
+                  activity = this@MainActivity,
+                  cvvVisible = true,
+                  hasCopyableNumber = targetCard.hasFullNumber,
+                  hasMultipleCards = state.visibleCards.size > 1,
+                  autoEnterEnabled = state.settings.autoPipOnDetails,
+                  sourceRect = activeCardBounds,
                 )
               }
-              PipController.enterPip(
-                activity = this@MainActivity,
-                cvvVisible = true,
-                hasCopyableNumber = targetCard.hasFullNumber,
-                hasMultipleCards = state.visibleCards.size > 1,
-                autoEnterEnabled = state.settings.autoPipOnDetails,
-                sourceRect = activeCardBounds,
-              )
             }
           }
         }
@@ -351,8 +359,8 @@ class MainActivity : FragmentActivity() {
               }
             },
             onFloatPip = { card ->
-              if (!viewModel.consumeFreePipFloat()) {
-                activeSheet = ActiveSheet.ProPaywall(ProPaywallTrigger.PIP_LIMIT)
+              if (!state.canFloatCard(card)) {
+                proPaywallTrigger = ProPaywallTrigger.PIP_LIMIT
                 return@DeckMainScreen
               }
               viewModel.prepareForPip(card)
@@ -381,25 +389,28 @@ class MainActivity : FragmentActivity() {
               }
             },
             onOpenAdd = {
-              val allowCredit = state.canAddCardKind(CardKind.CREDIT)
-              val allowDebit = state.canAddCardKind(CardKind.DEBIT)
-              activeSheet =
-                when {
-                  state.filter == DeckFilter.CREDIT && !allowCredit ->
-                    ActiveSheet.ProPaywall(ProPaywallTrigger.CREDIT_LIMIT)
-                  state.filter == DeckFilter.DEBIT && !allowDebit ->
-                    ActiveSheet.ProPaywall(ProPaywallTrigger.SAVINGS_LIMIT)
-                  state.filter == DeckFilter.ALL && !allowCredit && !allowDebit ->
-                    ActiveSheet.ProPaywall(ProPaywallTrigger.CREDIT_LIMIT)
-                  else -> ActiveSheet.Add
-                }
+              if (!state.canAddUserCard()) {
+                proPaywallTrigger = ProPaywallTrigger.CARD_LIMIT
+              } else {
+                activeSheet = ActiveSheet.Add
+              }
             },
-            onOpenEdit = { card -> activeSheet = ActiveSheet.Edit(card) },
+            onOpenEdit = { card ->
+              if (com.deck.wallet.model.DemoSampleDeck.isSampleCard(card)) {
+                Toast.makeText(
+                  this@MainActivity,
+                  "Demo cards can't be edited",
+                  Toast.LENGTH_SHORT,
+                ).show()
+              } else {
+                activeSheet = ActiveSheet.Edit(card)
+              }
+            },
             onOpenBankAccount = { card -> requestBankAccountUnlock(card) },
             onToggleViewMode = viewModel::toggleViewMode,
             onOpenSettings = { activeSheet = ActiveSheet.Settings },
             onSaveFirstCard = viewModel::saveCard,
-            onTrySampleCards = { viewModel.loadSampleDeck(starterOnly = true) },
+            onTrySampleCards = { viewModel.loadSampleDeck(starterOnly = false) },
             onClearSampleCards = { burnSampleCardsTogether() },
             onDismissSampleGuide = viewModel::dismissSampleGuide,
             showSampleGuide = state.showSampleGuide,
@@ -414,8 +425,7 @@ class MainActivity : FragmentActivity() {
             stackCollapsed = stackCollapsed,
             stackHidden = stackHidden,
             suppressEmptyOnboarding = burningCard != null,
-            freePipFloatsRemaining =
-              if (state.isProUnlocked) null else state.freePipFloatsRemaining,
+            isCardPipLocked = { card -> !state.canFloatCard(card) },
           )
 
           when (val sheet = activeSheet) {
@@ -423,13 +433,12 @@ class MainActivity : FragmentActivity() {
               AddEditCardSheet(
                 existingCard = null,
                 defaultKind = if (state.filter == DeckFilter.DEBIT) CardKind.DEBIT else CardKind.CREDIT,
+                customCoverLocked = !state.canUseCustomCover(editingCardId = null),
+                onCustomCoverPaywall = { proPaywallTrigger = ProPaywallTrigger.CUSTOM_COVER_LIMIT },
                 onDismiss = { activeSheet = null },
                 onSave = { card ->
                   if (!state.canSaveCard(card)) {
-                    val trigger =
-                      if (card.kind == CardKind.CREDIT) ProPaywallTrigger.CREDIT_LIMIT
-                      else ProPaywallTrigger.SAVINGS_LIMIT
-                    activeSheet = ActiveSheet.ProPaywall(trigger)
+                    proPaywallTrigger = ProPaywallTrigger.CARD_LIMIT
                   } else {
                     viewModel.saveCard(card)
                     activeSheet = null
@@ -437,10 +446,7 @@ class MainActivity : FragmentActivity() {
                 },
                 onSaveNewWithCelebration = { card, startRect ->
                   if (!state.canSaveCard(card)) {
-                    val trigger =
-                      if (card.kind == CardKind.CREDIT) ProPaywallTrigger.CREDIT_LIMIT
-                      else ProPaywallTrigger.SAVINGS_LIMIT
-                    activeSheet = ActiveSheet.ProPaywall(trigger)
+                    proPaywallTrigger = ProPaywallTrigger.CARD_LIMIT
                   } else {
                     if (state.settings.viewMode == com.deck.wallet.model.DeckViewMode.STACK) {
                       hiddenCardId = card.id
@@ -459,13 +465,12 @@ class MainActivity : FragmentActivity() {
               AddEditCardSheet(
                 existingCard = sheet.card,
                 defaultKind = sheet.card.kind,
+                customCoverLocked = !state.canUseCustomCover(editingCardId = sheet.card.id),
+                onCustomCoverPaywall = { proPaywallTrigger = ProPaywallTrigger.CUSTOM_COVER_LIMIT },
                 onDismiss = { activeSheet = null },
                 onSave = { card ->
                   if (!state.canSaveCard(card)) {
-                    val trigger =
-                      if (card.kind == CardKind.CREDIT) ProPaywallTrigger.CREDIT_LIMIT
-                      else ProPaywallTrigger.SAVINGS_LIMIT
-                    activeSheet = ActiveSheet.ProPaywall(trigger)
+                    proPaywallTrigger = ProPaywallTrigger.CARD_LIMIT
                   } else {
                     viewModel.saveCard(card)
                     activeSheet = null
@@ -487,51 +492,55 @@ class MainActivity : FragmentActivity() {
                 onUpdateSettings = viewModel::updateSettings,
                 onImportCards = viewModel::importCards,
                 onReplayOnboarding = viewModel::replayWelcomeGuide,
-                onLoadSampleDeck = { viewModel.loadSampleDeck(starterOnly = true) },
+                onLoadSampleDeck = { viewModel.loadSampleDeck(starterOnly = false) },
                 onClearSampleCards = { burnSampleCardsTogether() },
                 onClearAllCards = viewModel::clearAllCards,
                 onDismiss = { activeSheet = null },
                 isProUnlocked = state.isProUnlocked,
                 proPlanType = state.proPlanType,
-                freePipFloatsRemaining = state.freePipFloatsRemaining,
-                onOpenProPaywall = { activeSheet = ActiveSheet.ProPaywall(ProPaywallTrigger.GENERAL) },
+                userCardsCount = state.userCardsCount,
+                freeCardLimit = com.deck.wallet.ui.DeckUiState.FREE_TOTAL_CARD_LIMIT,
+                onOpenProPaywall = { proPaywallTrigger = ProPaywallTrigger.GENERAL },
+                onOpenViewModePaywall = { proPaywallTrigger = ProPaywallTrigger.VIEW_MODE_LOCKED },
                 onResetProTrial = {
                   viewModel.resetProDemoTrial()
                   Toast.makeText(
                     this@MainActivity,
-                    "5 free floats restored for testing",
+                    "Pro state reset for demo testing",
                     Toast.LENGTH_SHORT,
                   ).show()
                 },
-              )
-            is ActiveSheet.ProPaywall ->
-              WalletDeckProSheet(
-                freeFloatsRemaining = state.freePipFloatsRemaining,
-                freeFloatsTotal = com.deck.wallet.ui.DeckUiState.FREE_PIP_FLOAT_ALLOWANCE,
-                trigger = sheet.trigger,
-                initialPlan = state.proPlanType ?: WalletDeckProPlan.LIFETIME,
-                pricing = PaywallPricingDisplay.forRegion(state.settings.region),
-                onContinue = { plan ->
-                  viewModel.unlockProDemo(plan)
-                  activeSheet = null
-                  Toast.makeText(
-                    this@MainActivity,
-                    "WalletDeck Pro (${plan.name.lowercase()}) unlocked in demo mode",
-                    Toast.LENGTH_SHORT,
-                  ).show()
-                },
-                onRestorePurchase = {
-                  viewModel.unlockProDemo(WalletDeckProPlan.LIFETIME)
-                  activeSheet = null
-                  Toast.makeText(
-                    this@MainActivity,
-                    "Pro access restored in demo mode",
-                    Toast.LENGTH_SHORT,
-                  ).show()
-                },
-                onDismiss = { activeSheet = null },
               )
             null -> Unit
+          }
+
+          proPaywallTrigger?.let { trigger ->
+            WalletDeckProSheet(
+              userCardsCount = state.userCardsCount,
+              freeCardLimit = com.deck.wallet.ui.DeckUiState.FREE_TOTAL_CARD_LIMIT,
+              trigger = trigger,
+              initialPlan = state.proPlanType ?: WalletDeckProPlan.LIFETIME,
+              pricing = PaywallPricingDisplay.forRegion(state.settings.region),
+              onContinue = { plan ->
+                viewModel.unlockProDemo(plan)
+                proPaywallTrigger = null
+                Toast.makeText(
+                  this@MainActivity,
+                  "WalletDeck Pro (${plan.name.lowercase()}) unlocked in demo mode",
+                  Toast.LENGTH_SHORT,
+                ).show()
+              },
+              onRestorePurchase = {
+                viewModel.unlockProDemo(WalletDeckProPlan.LIFETIME)
+                proPaywallTrigger = null
+                Toast.makeText(
+                  this@MainActivity,
+                  "Pro access restored in demo mode",
+                  Toast.LENGTH_SHORT,
+                ).show()
+              },
+              onDismiss = { proPaywallTrigger = null },
+            )
           }
 
           unlockedBankCard?.let { bankCard ->

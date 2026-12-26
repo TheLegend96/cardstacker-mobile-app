@@ -104,6 +104,8 @@ fun AddEditCardSheet(
   onSave: (CardItem) -> Unit,
   onDelete: ((CardItem) -> Unit)? = null,
   onSaveNewWithCelebration: ((CardItem, android.graphics.Rect?) -> Unit)? = null,
+  customCoverLocked: Boolean = false,
+  onCustomCoverPaywall: () -> Unit = {},
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val colors = DeckPalette.colors
@@ -134,6 +136,8 @@ fun AddEditCardSheet(
       onSave = onSave,
       onDelete = onDelete,
       onSaveNewWithCelebration = onSaveNewWithCelebration,
+      customCoverLocked = customCoverLocked,
+      onCustomCoverPaywall = onCustomCoverPaywall,
     )
   }
 }
@@ -149,6 +153,8 @@ fun AddEditCardContent(
   onSaveNewWithCelebration: ((CardItem, android.graphics.Rect?) -> Unit)? = null,
   initialStyleTab: CardStyleTab = CardStyleTab.COLOR,
   initialCardFlipped: Boolean = false,
+  customCoverLocked: Boolean = false,
+  onCustomCoverPaywall: () -> Unit = {},
 ) {
   val haptics = LocalHapticFeedback.current
   val focusManager = LocalFocusManager.current
@@ -540,10 +546,15 @@ fun AddEditCardContent(
             },
             initialTab = initialStyleTab,
             customFrontImageId = customFrontImageId,
+            customCoverLocked = customCoverLocked,
             onAddCustomPhotoClick = {
               cardFlipped = false
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              showPhotoSourceSheet = true
+              if (customCoverLocked && customFrontImageId.isNullOrBlank()) {
+                onCustomCoverPaywall()
+              } else {
+                showPhotoSourceSheet = true
+              }
             },
             onTabChanged = {
               cardFlipped = false

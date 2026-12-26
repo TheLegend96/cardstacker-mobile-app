@@ -3567,11 +3567,11 @@ fun WalletDeckProSheetDarkPreview() {
             ),
       ) {
         WalletDeckProSheetContent(
-          freeFloatsRemaining = 0,
-          freeFloatsTotal = 5,
-          trigger = ProPaywallTrigger.CREDIT_LIMIT,
+          userCardsCount = 6,
+          freeCardLimit = 6,
+          trigger = ProPaywallTrigger.CARD_LIMIT,
           selectedPlan = WalletDeckProPlan.LIFETIME,
-          lifetimePriceLabel = "$7.99",
+          lifetimePriceLabel = "$9.99",
           yearlyPriceLabel = "$3.99",
           footerProviderText = "Billed via Google Play",
         )
@@ -3611,11 +3611,11 @@ fun WalletDeckProSheetLightPreview() {
             ),
       ) {
         WalletDeckProSheetContent(
-          freeFloatsRemaining = 3,
-          freeFloatsTotal = 5,
+          userCardsCount = 3,
+          freeCardLimit = 6,
           trigger = ProPaywallTrigger.GENERAL,
           selectedPlan = WalletDeckProPlan.LIFETIME,
-          lifetimePriceLabel = "₹399",
+          lifetimePriceLabel = "₹499",
           yearlyPriceLabel = "₹199",
           footerProviderText = "Localized via Google Play",
         )
@@ -3826,13 +3826,13 @@ fun FloatCounterDockPreview() {
               .aspectRatio(1.586f),
         )
         FloatOverAppsActionPill(
-          freeFloatsRemaining = 3,
+          isProLocked = false,
           onClick = {},
         )
       }
     }
 
-    // Counter state progression (Dark & Light)
+    // Pro lock states (Dark & Light)
     DeckTheme(preference = ThemePreference.DARK, darkTone = DarkSurfaceTone.NEAR_DARK) {
       Column(
         modifier =
@@ -3846,13 +3846,12 @@ fun FloatCounterDockPreview() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Text(
-          text = "Dark · Counter states (5 -> 1 -> 0)",
+          text = "Dark · Pinned free vs Pro locked",
           fontSize = 12.sp,
           color = DeckPalette.colors.textSecondary,
         )
-        FloatOverAppsActionPill(freeFloatsRemaining = 5, onClick = {})
-        FloatOverAppsActionPill(freeFloatsRemaining = 1, onClick = {})
-        FloatOverAppsActionPill(freeFloatsRemaining = 0, onClick = {})
+        FloatOverAppsActionPill(isProLocked = false, onClick = {})
+        FloatOverAppsActionPill(isProLocked = true, onClick = {})
       }
     }
 
@@ -3868,12 +3867,12 @@ fun FloatCounterDockPreview() {
         verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
         Text(
-          text = "Light · Ready & exhausted states",
+          text = "Light · Pinned free vs Pro locked",
           fontSize = 12.sp,
           color = DeckPalette.colors.textSecondary,
         )
-        FloatOverAppsActionPill(freeFloatsRemaining = 5, onClick = {})
-        FloatOverAppsActionPill(freeFloatsRemaining = 0, onClick = {})
+        FloatOverAppsActionPill(isProLocked = false, onClick = {})
+        FloatOverAppsActionPill(isProLocked = true, onClick = {})
       }
     }
   }

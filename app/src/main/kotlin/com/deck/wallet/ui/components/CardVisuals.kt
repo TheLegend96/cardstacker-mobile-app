@@ -61,6 +61,7 @@ import com.deck.wallet.model.CardFormatter
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.CardPattern
+import com.deck.wallet.model.DemoSampleDeck
 import com.deck.wallet.model.defaultPattern
 import com.deck.wallet.model.displayLabel
 import com.deck.wallet.model.emvChipTone
@@ -1169,20 +1170,39 @@ fun CardBackFace(
                   )
                 }
               }
-              Box(
-                modifier =
-                  Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(onClick = onEdit)
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center,
-              ) {
-                Text(
-                  text = "Edit",
-                  color = ink.copy(alpha = 0.85f),
-                  fontSize = 13.sp,
-                  fontWeight = FontWeight.Medium,
-                )
+              if (DemoSampleDeck.isSampleCard(card)) {
+                Box(
+                  modifier =
+                    Modifier
+                      .clip(CircleShape)
+                      .background(chipBg)
+                      .border(0.75.dp, chipBorder, CircleShape)
+                      .padding(horizontal = 9.dp, vertical = 4.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = "Demo",
+                    color = ink.copy(alpha = 0.72f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                  )
+                }
+              } else {
+                Box(
+                  modifier =
+                    Modifier
+                      .clip(RoundedCornerShape(8.dp))
+                      .clickable(onClick = onEdit)
+                      .padding(horizontal = 8.dp, vertical = 6.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Text(
+                    text = "Edit",
+                    color = ink.copy(alpha = 0.85f),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                  )
+                }
               }
             }
           }

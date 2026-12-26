@@ -921,7 +921,7 @@ private fun StoryOnboardingStage(
         contentAlignment = Alignment.Center,
       ) {
         Text(
-          text = "Try 3 sample cards",
+          text = "Try 14 demo cards",
           color = colors.textPrimary,
           fontSize = 14.sp,
           fontWeight = FontWeight.SemiBold,

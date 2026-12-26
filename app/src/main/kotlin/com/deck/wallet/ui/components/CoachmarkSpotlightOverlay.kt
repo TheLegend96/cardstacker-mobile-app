@@ -730,11 +730,11 @@ fun CoachmarkSpotlightOverlay(
               stepNumber = 4,
               totalSteps = steps.size,
               title = "Delete any card anytime",
-              body = "Tap Edit on any card back to delete it, or remove sample cards below.",
+              body = "Tap Edit on your own cards to update or delete them, or clear demo cards below.",
               primaryLabel = "Keep exploring",
               onPrimaryClick = onDismiss,
               onSkipClick = if (sampleCardsCount > 0) onRemoveSamples else null,
-              skipLabel = if (sampleCardsCount > 0) "Remove $sampleCardsCount samples" else "",
+              skipLabel = if (sampleCardsCount > 0) "Remove $sampleCardsCount demo cards" else "",
               skipIsDestructive = true,
               modifier =
                 Modifier

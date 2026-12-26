@@ -59,14 +59,15 @@ enum class WalletDeckProPlan {
 
 enum class ProPaywallTrigger {
   GENERAL,
+  CARD_LIMIT,
   PIP_LIMIT,
-  CREDIT_LIMIT,
-  SAVINGS_LIMIT,
+  CUSTOM_COVER_LIMIT,
+  VIEW_MODE_LOCKED,
 }
 
 @Immutable
 data class PaywallPricingDisplay(
-  val lifetimeFormatted: String = "$7.99",
+  val lifetimeFormatted: String = "$9.99",
   val yearlyFormatted: String = "$3.99",
   val currencyHint: String = "Billed via Google Play",
 ) {
@@ -75,19 +76,19 @@ data class PaywallPricingDisplay(
       when (region.resolveEffectiveRegion()) {
         WalletRegion.INDIA ->
           PaywallPricingDisplay(
-            lifetimeFormatted = "₹399",
+            lifetimeFormatted = "₹499",
             yearlyFormatted = "₹199",
             currencyHint = "Localized via Google Play",
           )
         WalletRegion.UK ->
           PaywallPricingDisplay(
-            lifetimeFormatted = "£6.99",
+            lifetimeFormatted = "£8.99",
             yearlyFormatted = "£3.49",
             currencyHint = "Billed via Google Play",
           )
         WalletRegion.EUROPE ->
           PaywallPricingDisplay(
-            lifetimeFormatted = "€7.99",
+            lifetimeFormatted = "€9.99",
             yearlyFormatted = "€3.99",
             currencyHint = "Billed via Google Play",
           )
@@ -100,8 +101,8 @@ data class PaywallPricingDisplay(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalletDeckProSheet(
-  freeFloatsRemaining: Int,
-  freeFloatsTotal: Int = 5,
+  userCardsCount: Int = 0,
+  freeCardLimit: Int = 6,
   trigger: ProPaywallTrigger = ProPaywallTrigger.GENERAL,
   initialPlan: WalletDeckProPlan = WalletDeckProPlan.LIFETIME,
   pricing: PaywallPricingDisplay = PaywallPricingDisplay(),
@@ -122,8 +123,8 @@ fun WalletDeckProSheet(
     dragHandle = null,
   ) {
     WalletDeckProSheetContent(
-      freeFloatsRemaining = freeFloatsRemaining,
-      freeFloatsTotal = freeFloatsTotal,
+      userCardsCount = userCardsCount,
+      freeCardLimit = freeCardLimit,
       trigger = trigger,
       selectedPlan = selectedPlan,
       onSelectPlan = { selectedPlan = it },
@@ -140,12 +141,12 @@ fun WalletDeckProSheet(
 
 @Composable
 fun WalletDeckProSheetContent(
-  freeFloatsRemaining: Int,
-  freeFloatsTotal: Int = 5,
+  userCardsCount: Int = 0,
+  freeCardLimit: Int = 6,
   trigger: ProPaywallTrigger = ProPaywallTrigger.GENERAL,
   selectedPlan: WalletDeckProPlan = WalletDeckProPlan.LIFETIME,
   onSelectPlan: (WalletDeckProPlan) -> Unit = {},
-  lifetimePriceLabel: String = "$7.99",
+  lifetimePriceLabel: String = "$9.99",
   yearlyPriceLabel: String = "$3.99",
   footerProviderText: String = "Billed via Google Play",
   onContinue: () -> Unit = {},
@@ -155,36 +156,25 @@ fun WalletDeckProSheetContent(
 ) {
   val colors = DeckPalette.colors
   val haptics = LocalHapticFeedback.current
-  val clampedRemaining = freeFloatsRemaining.coerceIn(0, freeFloatsTotal)
-  val exhausted = clampedRemaining == 0 ||
-    trigger == ProPaywallTrigger.CREDIT_LIMIT ||
-    trigger == ProPaywallTrigger.SAVINGS_LIMIT ||
-    trigger == ProPaywallTrigger.PIP_LIMIT
+  val clampedCount = userCardsCount.coerceIn(0, freeCardLimit)
+  val isTriggered = trigger != ProPaywallTrigger.GENERAL
 
   val statusText =
     when (trigger) {
-      ProPaywallTrigger.CREDIT_LIMIT -> "4 of 4 free credit slots used"
-      ProPaywallTrigger.SAVINGS_LIMIT -> "2 of 2 free savings slots used"
-      ProPaywallTrigger.PIP_LIMIT -> "0 of $freeFloatsTotal free floats left"
-      ProPaywallTrigger.GENERAL ->
-        if (clampedRemaining == 0) {
-          "0 of $freeFloatsTotal free floats left"
-        } else {
-          "$clampedRemaining of $freeFloatsTotal free floats left"
-        }
+      ProPaywallTrigger.CARD_LIMIT -> "$freeCardLimit of $freeCardLimit free card slots used"
+      ProPaywallTrigger.PIP_LIMIT -> "Top pinned card floats free · Pro floats any card"
+      ProPaywallTrigger.CUSTOM_COVER_LIMIT -> "1 of 1 free scanned cover used"
+      ProPaywallTrigger.VIEW_MODE_LOCKED -> "Grid & List views require Pro"
+      ProPaywallTrigger.GENERAL -> "$clampedCount of $freeCardLimit free cards used"
     }
 
   val headlineText =
     when (trigger) {
-      ProPaywallTrigger.CREDIT_LIMIT -> "Add unlimited credit cards to your deck"
-      ProPaywallTrigger.SAVINGS_LIMIT -> "Keep every savings account ready offline"
-      ProPaywallTrigger.PIP_LIMIT -> "Keep floating cards above any app"
-      ProPaywallTrigger.GENERAL ->
-        if (clampedRemaining == 0) {
-          "Keep floating cards above any app"
-        } else {
-          "Hold your entire wallet on device"
-        }
+      ProPaywallTrigger.CARD_LIMIT -> "Carry your entire wallet offline"
+      ProPaywallTrigger.PIP_LIMIT -> "Float any card over checkout"
+      ProPaywallTrigger.CUSTOM_COVER_LIMIT -> "Scan unlimited physical card covers"
+      ProPaywallTrigger.VIEW_MODE_LOCKED -> "Browse in Grid & List layouts"
+      ProPaywallTrigger.GENERAL -> "Unlock everything once, offline forever"
     }
 
   Column(
@@ -256,15 +246,15 @@ fun WalletDeckProSheetContent(
 
     Spacer(Modifier.height(20.dp))
 
-    // Limit / trial status pill
+    // Limit / status pill
     Row(
       modifier =
         Modifier
           .clip(CircleShape)
-          .background(if (exhausted) colors.coralTint else colors.raised)
+          .background(if (isTriggered) colors.coralTint else colors.raised)
           .border(
             width = 0.8.dp,
-            color = if (exhausted) colors.coral.copy(alpha = 0.35f) else colors.hairline,
+            color = if (isTriggered) colors.coral.copy(alpha = 0.35f) else colors.hairline,
             shape = CircleShape,
           )
           .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -276,14 +266,14 @@ fun WalletDeckProSheetContent(
           Modifier
             .size(6.dp)
             .clip(CircleShape)
-            .background(if (exhausted) colors.coral else colors.positive),
+            .background(if (isTriggered) colors.coral else colors.positive),
       )
       Text(
         text = statusText,
         style = TextStyle(fontFeatureSettings = "tnum"),
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,
-        color = if (exhausted) colors.coral else colors.textSecondary,
+        color = if (isTriggered) colors.coral else colors.textSecondary,
       )
     }
 
@@ -300,7 +290,7 @@ fun WalletDeckProSheetContent(
     Spacer(Modifier.height(8.dp))
 
     Text(
-      text = "Float card details at checkout, store unlimited cards, and back up your encrypted deck offline",
+      text = "One-time purchase · Store unlimited cards, float any card at checkout, and match every card with scanned covers",
       fontSize = 14.sp,
       lineHeight = 20.sp,
       color = colors.textSecondary,
@@ -308,7 +298,7 @@ fun WalletDeckProSheetContent(
 
     Spacer(Modifier.height(20.dp))
 
-    // Clean benefits container
+    // Clean benefits container (strictly matching real gated features)
     Column(
       modifier =
         Modifier
@@ -325,15 +315,15 @@ fun WalletDeckProSheetContent(
       )
       ProBenefitRow(
         icon = DeckIcons.PipWindow,
-        title = "Unlimited Picture-in-Picture floats",
+        title = "Float any card over other apps",
       )
       ProBenefitRow(
-        icon = DeckIcons.ShieldCheck,
-        title = "Encrypted .deck backup & restore",
+        icon = DeckIcons.Camera,
+        title = "Unlimited scanned & photo card covers",
       )
       ProBenefitRow(
         icon = DeckIcons.Lock,
-        title = "Zero internet permission, ever",
+        title = "Grid & List views · Zero internet permission",
       )
     }
 
@@ -583,17 +573,16 @@ private fun ProPlanOptionCard(
 }
 
 /**
- * Contextual floating PiP dock pill showing the remaining free floats counter.
+ * Contextual floating PiP dock pill. Shows a crisp "Pro" tag when the current card requires Pro.
  */
 @Composable
 fun FloatOverAppsActionPill(
-  freeFloatsRemaining: Int?,
+  isProLocked: Boolean = false,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val colors = DeckPalette.colors
   val haptics = LocalHapticFeedback.current
-  val exhausted = freeFloatsRemaining == 0
 
   Row(
     modifier =
@@ -605,7 +594,7 @@ fun FloatOverAppsActionPill(
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           onClick()
         }
-        .padding(start = 16.dp, end = if (freeFloatsRemaining != null) 10.dp else 18.dp, top = 9.dp, bottom = 9.dp),
+        .padding(start = 16.dp, end = if (isProLocked) 10.dp else 18.dp, top = 9.dp, bottom = 9.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
@@ -621,25 +610,24 @@ fun FloatOverAppsActionPill(
       fontWeight = FontWeight.SemiBold,
       color = colors.textPrimary,
     )
-    if (freeFloatsRemaining != null) {
+    if (isProLocked) {
       Box(
         modifier =
           Modifier
             .clip(CircleShape)
-            .background(if (exhausted) colors.coralTint else colors.chipSurface)
+            .background(colors.coralTint)
             .border(
               width = 0.8.dp,
-              color = if (exhausted) colors.coral.copy(alpha = 0.4f) else colors.hairline,
+              color = colors.coral.copy(alpha = 0.4f),
               shape = CircleShape,
             )
             .padding(horizontal = 8.dp, vertical = 3.dp),
       ) {
         Text(
-          text = if (exhausted) "Pro" else "$freeFloatsRemaining left",
-          style = TextStyle(fontFeatureSettings = "tnum"),
+          text = "Pro",
           fontSize = 11.sp,
           fontWeight = FontWeight.Medium,
-          color = if (exhausted) colors.coral else colors.textSecondary,
+          color = colors.coral,
         )
       }
     }

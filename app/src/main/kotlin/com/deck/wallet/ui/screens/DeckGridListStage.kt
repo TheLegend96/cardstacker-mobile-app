@@ -123,7 +123,7 @@ fun CardCatalogStage(
   onOpenBankAccount: (CardItem) -> Unit,
   onOpenSettings: () -> Unit,
   onFloatPip: (CardItem) -> Unit,
-  freePipFloatsRemaining: Int? = null,
+  isCardPipLocked: (CardItem) -> Boolean = { false },
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   bottomDockContent: @Composable BoxScope.() -> Unit,
   hiddenCardId: String? = null,
@@ -306,7 +306,7 @@ fun CardCatalogStage(
         onEdit = { onEdit(currentHero) },
         onOpenBankAccount = { onOpenBankAccount(currentHero) },
         onFloatPip = { onFloatPip(currentHero) },
-        freePipFloatsRemaining = freePipFloatsRemaining,
+        isPipLocked = isCardPipLocked(currentHero),
         onActiveCardBoundsChanged = onActiveCardBoundsChanged,
         modifier = Modifier.fillMaxSize().zIndex(1100f),
       )
@@ -473,7 +473,7 @@ private fun SpatialHeroCardOverlay(
   onEdit: () -> Unit,
   onOpenBankAccount: () -> Unit,
   onFloatPip: () -> Unit,
-  freePipFloatsRemaining: Int? = null,
+  isPipLocked: Boolean = false,
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -623,7 +623,7 @@ private fun SpatialHeroCardOverlay(
         contentAlignment = Alignment.Center,
       ) {
         FloatOverAppsActionPill(
-          freeFloatsRemaining = freePipFloatsRemaining,
+          isProLocked = isPipLocked,
           onClick = onFloatPip,
         )
       }
