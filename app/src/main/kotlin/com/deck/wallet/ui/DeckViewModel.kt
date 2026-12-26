@@ -37,6 +37,7 @@ data class DeckUiState(
   val lockError: String? = null,
   val isLoaded: Boolean = false,
   val sampleGuideDismissed: Boolean = false,
+  val firstRealCardNameAdded: String? = null,
   val isProUnlocked: Boolean = false,
   val proPlanType: WalletDeckProPlan? = null,
 ) {
@@ -371,6 +372,8 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
   fun saveCard(card: CardItem) {
     if (DemoSampleDeck.isSampleCard(card)) return
     val current = _uiState.value.cards
+    val previousUserCount = current.count { !DemoSampleDeck.isSampleCard(it) }
+    val hasSamplesPresent = current.any { DemoSampleDeck.isSampleCard(it) }
     val exists = current.any { it.id == card.id }
     val rawUpdated =
       if (exists) current.map { if (it.id == card.id) card else it }
@@ -386,6 +389,14 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
       }
     val updatedSettings = _uiState.value.settings.copy(hasCompletedOnboarding = true)
     settingsStore.save(updatedSettings)
+    val shouldPromptClearDemo =
+      !exists &&
+        previousUserCount == 0 &&
+        hasSamplesPresent &&
+        !demoPrefs.getBoolean("first_real_card_demo_prompt_shown", false)
+    if (shouldPromptClearDemo) {
+      demoPrefs.edit().putBoolean("first_real_card_demo_prompt_shown", true).apply()
+    }
     _uiState.update {
       it.copy(
         cards = updatedCards,
@@ -393,6 +404,9 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
         activeCardId = card.id,
         isFlipped = if (exists) it.isFlipped else false,
         settings = updatedSettings,
+        firstRealCardNameAdded =
+          if (shouldPromptClearDemo) card.nickname.ifBlank { card.issuer }.ifBlank { "card" }
+          else it.firstRealCardNameAdded,
       )
     }
     syncSystemIntegrations(updatedCards)
@@ -469,6 +483,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
         activeCardId = remaining.firstOrNull()?.id,
         isFlipped = false,
         sampleGuideDismissed = true,
+        firstRealCardNameAdded = null,
       )
     }
     syncSystemIntegrations(remaining)
@@ -480,6 +495,11 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
         remaining.mapNotNull { it.customFrontImageId }.toSet(),
       )
     }
+  }
+
+  fun dismissFirstRealCardPrompt() {
+    demoPrefs.edit().putBoolean("first_real_card_demo_prompt_shown", true).apply()
+    _uiState.update { it.copy(firstRealCardNameAdded = null) }
   }
 
   fun dismissSampleGuide() {

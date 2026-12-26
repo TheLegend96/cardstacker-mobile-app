@@ -38,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -415,6 +416,8 @@ class MainActivity : FragmentActivity() {
             onDismissSampleGuide = viewModel::dismissSampleGuide,
             showSampleGuide = state.showSampleGuide,
             sampleCardsCount = state.sampleCardsCount,
+            firstRealCardPromptName = state.firstRealCardNameAdded,
+            onDismissFirstRealCardPrompt = viewModel::dismissFirstRealCardPrompt,
             onImportBackupCards = viewModel::importCards,
             biometricAvailable = BiometricHelper.isDeviceAuthAvailable(this@MainActivity),
             onEnableBiometricLock = { enabled ->
@@ -607,11 +610,22 @@ class MainActivity : FragmentActivity() {
                   .background(launchColors.background),
               contentAlignment = Alignment.Center,
             ) {
+              // Subtle large background icon watermark for strong brand presence on launch
+              androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(id = R.drawable.walletdeck_emblem),
+                contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                modifier =
+                  Modifier
+                    .size(360.dp)
+                    .alpha(if (launchColors.isDark) 0.065f else 0.085f),
+              )
+
               Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
               ) {
-                WalletBrandMedallion(sizeDp = 96.dp)
+                WalletBrandMedallion(sizeDp = 112.dp)
                 Column(
                   horizontalAlignment = Alignment.CenterHorizontally,
                   verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -619,7 +633,7 @@ class MainActivity : FragmentActivity() {
                   Text(
                     text = "WalletDeck",
                     fontFamily = FontFamily.SansSerif,
-                    fontSize = 26.sp,
+                    fontSize = 27.sp,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.4.sp,
                     color = launchColors.textPrimary,

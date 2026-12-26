@@ -24,7 +24,7 @@ android {
     applicationId = "com.deck.wallet"
     minSdk = 28
     targetSdk = 36
-    versionCode = 57
+    versionCode = 58
     versionName = "1.0.0"
   }
 
@@ -37,7 +37,7 @@ android {
     create("demo") {
       dimension = "distribution"
       applicationId = "com.deck.wallet.demo"
-      versionName = "0.2.23-demo.27"
+      versionName = "0.2.23-demo.28"
     }
   }
 

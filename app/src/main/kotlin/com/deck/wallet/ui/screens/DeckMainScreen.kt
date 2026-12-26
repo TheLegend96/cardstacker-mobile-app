@@ -123,6 +123,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -200,6 +201,8 @@ fun DeckMainScreen(
   onDismissSampleGuide: () -> Unit = {},
   showSampleGuide: Boolean = false,
   sampleCardsCount: Int = 0,
+  firstRealCardPromptName: String? = null,
+  onDismissFirstRealCardPrompt: () -> Unit = {},
   onImportBackupCards: (List<CardItem>) -> Unit = {},
   biometricAvailable: Boolean = false,
   onEnableBiometricLock: (Boolean) -> Unit = {},
@@ -509,6 +512,93 @@ fun DeckMainScreen(
           initialStep = initialWalkthroughStep,
           modifier = Modifier.fillMaxSize(),
         )
+      }
+    }
+
+    val promptCardName = firstRealCardPromptName
+    AnimatedVisibility(
+      visible =
+        promptCardName != null &&
+          sampleCardsCount > 0 &&
+          !coachmarkVisible &&
+          !isSearchOpen &&
+          !isFlipped,
+      enter = fadeIn(tween(220)),
+      exit = fadeOut(tween(160)),
+      modifier =
+        Modifier
+          .align(Alignment.TopCenter)
+          .statusBarsPadding()
+          .padding(top = 66.dp, start = 20.dp, end = 20.dp)
+          .zIndex(1500f),
+    ) {
+      if (promptCardName != null) {
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .shadow(10.dp, RoundedCornerShape(18.dp), ambientColor = Color(0x1C000000))
+              .clip(RoundedCornerShape(18.dp))
+              .background(colors.surface)
+              .border(0.8.dp, colors.hairline, RoundedCornerShape(18.dp))
+              .padding(horizontal = 14.dp, vertical = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+          ) {
+            Text(
+              text = "Added $promptCardName",
+              fontSize = 14.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = colors.textPrimary,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = "Clear the $sampleCardsCount demo cards now?",
+              fontSize = 12.sp,
+              color = colors.textSecondary,
+            )
+          }
+          Box(
+            modifier =
+              Modifier
+                .clip(CircleShape)
+                .background(colors.chipSurface)
+                .clickable {
+                  onDismissFirstRealCardPrompt()
+                }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+          ) {
+            Text(
+              text = "Keep",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Medium,
+              color = colors.textSecondary,
+            )
+          }
+          Box(
+            modifier =
+              Modifier
+                .clip(CircleShape)
+                .background(colors.negativeSurface)
+                .clickable {
+                  onDismissFirstRealCardPrompt()
+                  onClearSampleCards()
+                }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+          ) {
+            Text(
+              text = "Clear demo",
+              fontSize = 12.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = colors.negative,
+            )
+          }
+        }
       }
     }
   }
@@ -1656,7 +1746,7 @@ internal fun WalletBrandMedallion(
       )
     } else {
       Brush.linearGradient(
-        listOf(Color(0xFFFFFFFF), Color(0xFFF7F9FC), Color(0xFFE5EBF3)),
+        listOf(Color(0xFFF2F5FA), Color(0xFFE5ECF5), Color(0xFFD5DFEC)),
       )
     }
   val ringColor = if (colors.isDark) Color(0x22FFFFFF) else colors.hairline
