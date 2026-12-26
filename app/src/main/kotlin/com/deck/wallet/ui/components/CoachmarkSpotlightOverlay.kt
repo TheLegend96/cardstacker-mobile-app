@@ -2,12 +2,10 @@ package com.deck.wallet.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,7 +15,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,10 +40,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,13 +55,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -68,11 +75,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.DeckFilter
+import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
-import kotlin.math.PI
+import com.deck.wallet.ui.theme.DeckSoundEffects
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 enum class CoachmarkStep {
   CARD_BROWSE,
@@ -105,6 +115,9 @@ fun CoachmarkSpotlightOverlay(
 ) {
   val density = LocalDensity.current
   val haptics = LocalHapticFeedback.current
+  val context = LocalContext.current
+  val view = LocalView.current
+  val scope = rememberCoroutineScope()
   val isPreview = LocalInspectionMode.current
   val steps = CoachmarkStep.entries
   var stepIndex by remember(initialStep) { mutableIntStateOf(initialStep.coerceIn(0, steps.lastIndex)) }
@@ -171,146 +184,288 @@ fun CoachmarkSpotlightOverlay(
                 val others = previewCards.filterNot { it.id == activeCard.id }.take(2)
                 listOf(activeCard) + others
               }
-            var frontIndex by remember(stackCards) { mutableIntStateOf(0) }
+            val scrollPos = remember(stackCards) { Animatable(0f) }
             var isCardFlipped by remember { mutableStateOf(false) }
             var isCardNumberRevealed by remember { mutableStateOf(false) }
             var hasInteractedCard by remember { mutableStateOf(false) }
-            var dragOffsetY by remember { mutableFloatStateOf(0f) }
+            var demoFinished by remember { mutableStateOf(false) }
+            val ignoreTapsUntilMs = remember { mutableLongStateOf(0L) }
+            val latestIsFlipped by rememberUpdatedState(isCardFlipped)
 
-            val frontSampleCard = stackCards[frontIndex]
-            val orderedBackCards =
-              remember(stackCards, frontIndex) {
-                if (stackCards.size <= 1) emptyList()
-                else (1 until stackCards.size).map { delta ->
-                  stackCards[(frontIndex + delta) % stackCards.size]
-                }
-              }
-            val topPeekHeightDp = (orderedBackCards.size * 28f)
+            val demoOrbAlpha = remember { Animatable(if (isPreview) 1f else 0f) }
+            val demoOrbOffsetY = remember { Animatable(0f) }
+            val demoOrbScale = remember { Animatable(1f) }
+            val demoTapRing = remember { Animatable(if (isPreview) 0.4f else 0f) }
+
+            val topPeekHeightDp = ((stackCards.size - 1) * 28f)
             val calloutBottomSpaceDp = (viewportH - cardTopDp.value + topPeekHeightDp + 34f).coerceAtLeast(180f)
 
-            // Smooth CRED-style thumb glide until the user tries swiping or flipping themselves
-            val gesturePhase =
-              if (isPreview) 0.35f
-              else {
-                val infinite = rememberInfiniteTransition(label = "card_gesture")
-                infinite.animateFloat(
-                  initialValue = 0f,
-                  targetValue = 1f,
-                  animationSpec = infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart),
-                  label = "card_gesture_phase",
-                ).value
-              }
-            val glideWave = if (hasInteractedCard) 0f else sin(gesturePhase * 2f * PI.toFloat())
-            val glideShiftPx = with(density) { (glideWave * 10f).dp.toPx() } + dragOffsetY
-            val tiltDeg = if (hasInteractedCard) (-dragOffsetY / 45f).coerceIn(-6f, 6f) else (-glideWave * 3.0f)
-            val tapRingT = ((gesturePhase - 0.58f) / 0.28f).coerceIn(0f, 1f)
-            val dragStepThresholdPx = with(density) { 48.dp.toPx() }
+            // Play one-shot interactive demo: swipe -> switch card -> tap & flip -> flip back -> hand over control
+            LaunchedEffect(stackCards, isPreview, hasInteractedCard) {
+              if (isPreview || hasInteractedCard || demoFinished) return@LaunchedEffect
+              delay(360L)
+              demoOrbAlpha.animateTo(1f, tween(220))
 
-            // Render back sample cards peeking cleanly behind the interactive front card
-            for (backDepth in orderedBackCards.lastIndex downTo 0) {
-              val depth = backDepth + 1
-              val backCard = orderedBackCards[backDepth]
-              val backScale = (1f - depth * 0.06f)
-              val backOffsetYDp = -(depth * 28f) + (glideWave * depth * 3f)
-              Box(
-                modifier =
-                  Modifier
-                    .offset {
-                      IntOffset(
-                        cardRect.left.roundToInt(),
-                        (cardRect.top + with(density) { backOffsetYDp.dp.toPx() }).roundToInt(),
-                      )
-                    }
-                    .width(cardWidthDp)
-                    .aspectRatio(5f / 3f)
-                    .graphicsLayer {
-                      scaleX = backScale
-                      scaleY = backScale
-                      transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
-                    }
-                    .shadow(16.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x66000000))
-                    .clip(RoundedCornerShape(16.dp)),
-              ) {
-                CardFrontFace(
-                  card = backCard,
-                  receded = true,
-                  modifier = Modifier.fillMaxSize(),
-                )
+              if (stackCards.size > 1) {
+                val swipeMove = launch {
+                  scrollPos.animateTo(1f, tween(680, easing = FastOutSlowInEasing))
+                }
+                val orbSlide = launch {
+                  demoOrbOffsetY.animateTo(44f, tween(680, easing = FastOutSlowInEasing))
+                }
+                swipeMove.join()
+                orbSlide.join()
+                delay(420L)
+                demoOrbOffsetY.animateTo(0f, tween(240, easing = FastOutSlowInEasing))
               }
+
+              // Tap pulse -> Flip card in 3D to show back details
+              demoOrbScale.animateTo(0.84f, tween(110))
+              launch {
+                demoTapRing.snapTo(0.01f)
+                demoTapRing.animateTo(1f, tween(420))
+              }
+              demoOrbScale.animateTo(1f, tween(140))
+              isCardFlipped = true
+              delay(1350L)
+
+              // Tap pulse -> Flip card back to front & fade orb cleanly to user control
+              demoOrbScale.animateTo(0.84f, tween(110))
+              launch {
+                demoTapRing.snapTo(0.01f)
+                demoTapRing.animateTo(1f, tween(420))
+              }
+              demoOrbScale.animateTo(1f, tween(140))
+              isCardFlipped = false
+              delay(320L)
+
+              demoOrbAlpha.animateTo(0f, tween(280))
+              demoFinished = true
             }
 
-            // Interactive front card — real vertical swipe across sample stack + tap to 3D flip
+            val orbVisibleAlpha by
+              animateFloatAsState(
+                targetValue = if (hasInteractedCard || demoFinished) 0f else demoOrbAlpha.value,
+                animationSpec = tween(180),
+                label = "coachmark_orb_alpha",
+              )
+            val dragDistancePx = with(density) { 148.dp.toPx() }
+            val dragSlopPx = with(density) { 8.dp.toPx() }
+
+            val pos = scrollPos.value
+            val count = stackCards.size.coerceAtLeast(1)
+            val countFloat = count.toFloat()
+            val frontIdx = ((pos.roundToInt() % count) + count) % count
+            val isSettledAtFront = abs(pos - pos.roundToInt()) < 0.08f
+            val frontSampleCard = stackCards[frontIdx]
+
+            data class CoachmarkCardPose(
+              val index: Int,
+              val card: CardItem,
+              val depth: Float,
+            )
+
+            val orderedCards =
+              remember(stackCards, pos) {
+                stackCards.mapIndexed { i, card ->
+                  var d = ((i - pos) % countFloat + countFloat) % countFloat
+                  if (d > countFloat - 0.52f) {
+                    d -= countFloat
+                  }
+                  CoachmarkCardPose(index = i, card = card, depth = d)
+                }.sortedByDescending { it.depth }
+              }
+
+            // Full-stack gesture catcher matching CardStackStage's PointerEventPass.Initial fluidity
             Box(
               modifier =
                 Modifier
-                  .offset { IntOffset(cardRect.left.roundToInt(), (cardRect.top + glideShiftPx).roundToInt()) }
-                  .width(cardWidthDp)
-                  .aspectRatio(5f / 3f)
-                  .graphicsLayer {
-                    scaleX = 1.015f
-                    scaleY = 1.015f
-                    rotationX = tiltDeg
-                    cameraDistance = 14f * density.density
-                  }
-                  .pointerInput(stackCards.size, isCardFlipped) {
-                    if (!isCardFlipped && stackCards.size > 1) {
-                      detectVerticalDragGestures(
-                        onDragEnd = { dragOffsetY = 0f },
-                        onDragCancel = { dragOffsetY = 0f },
-                        onVerticalDrag = { _, dragAmount ->
-                          hasInteractedCard = true
-                          dragOffsetY += dragAmount
-                          if (dragOffsetY > dragStepThresholdPx) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            frontIndex = (frontIndex + 1) % stackCards.size
-                            dragOffsetY = 0f
-                          } else if (dragOffsetY < -dragStepThresholdPx) {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            frontIndex = (frontIndex - 1 + stackCards.size) % stackCards.size
-                            dragOffsetY = 0f
-                          }
-                        },
-                      )
-                    }
-                  }
-                  .shadow(28.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x88000000), spotColor = Color(0xAA000000))
-                  .clip(RoundedCornerShape(16.dp)),
-            ) {
-              FlippableCard(
-                card = frontSampleCard,
-                isFlipped = isCardFlipped,
-                numberRevealed = isCardNumberRevealed,
-                copiedField = null,
-                onToggleFlip = {
-                  haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                  hasInteractedCard = true
-                  isCardFlipped = !isCardFlipped
-                  if (!isCardFlipped) isCardNumberRevealed = false
-                },
-                onToggleReveal = { isCardNumberRevealed = !isCardNumberRevealed },
-                onCopyNumber = {},
-                onEdit = {},
-                modifier = Modifier.fillMaxSize(),
-              )
+                  .fillMaxSize()
+                  .pointerInput(stackCards.size) {
+                    if (stackCards.size <= 1) return@pointerInput
+                    awaitEachGesture {
+                      val down = awaitFirstDown(requireUnconsumed = false)
+                      val downPos = down.position
+                      // Only capture drags starting inside the card stack region (leave Copy/Next/Skip free)
+                      val activeHitTop = cardRect.top - with(density) { (topPeekHeightDp + 24f).dp.toPx() }
+                      val activeHitBottom = cardRect.bottom + with(density) { 48.dp.toPx() }
+                      if (downPos.y < activeHitTop || downPos.y > activeHitBottom) return@awaitEachGesture
 
-              if (!hasInteractedCard) {
-                Box(
-                  modifier =
-                    Modifier
-                      .align(Alignment.Center)
-                      .offset(y = (glideWave * -18f).dp),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  if (tapRingT > 0.01f && tapRingT < 0.99f) {
+                      val velocityTracker = VelocityTracker()
+                      velocityTracker.addPosition(down.uptimeMillis, downPos)
+                      var movedBeyondSlop = false
+                      var startPos = scrollPos.value
+                      var lastHapticIdx = ((startPos.roundToInt() % count) + count) % count
+                      var unflippedThisDrag = false
+
+                      while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        val curPos = change.position
+                        velocityTracker.addPosition(change.uptimeMillis, curPos)
+                        val dy = curPos.y - downPos.y
+                        val dist = hypot(curPos.x - downPos.x, dy)
+
+                        if (!movedBeyondSlop && dist > dragSlopPx) {
+                          movedBeyondSlop = true
+                          hasInteractedCard = true
+                          ignoreTapsUntilMs.longValue = android.os.SystemClock.uptimeMillis() + 360L
+                          if (latestIsFlipped && !unflippedThisDrag) {
+                            unflippedThisDrag = true
+                            isCardFlipped = false
+                            isCardNumberRevealed = false
+                          }
+                          scope.launch { scrollPos.stop() }
+                          startPos = scrollPos.value
+                        }
+
+                        if (movedBeyondSlop) {
+                          change.consume()
+                          ignoreTapsUntilMs.longValue = android.os.SystemClock.uptimeMillis() + 360L
+                          if (change.pressed) {
+                            val nextPos = startPos + dy / dragDistancePx
+                            scope.launch { scrollPos.snapTo(nextPos) }
+                            val rounded = ((nextPos.roundToInt() % count) + count) % count
+                            if (rounded != lastHapticIdx) {
+                              lastHapticIdx = rounded
+                              DeckHaptics.playSwipeDetent(context, view)
+                              DeckSoundEffects.playScrollTick(context)
+                            }
+                          }
+                        }
+
+                        if (!change.pressed) break
+                      }
+
+                      if (movedBeyondSlop) {
+                        ignoreTapsUntilMs.longValue = android.os.SystemClock.uptimeMillis() + 260L
+                        val velY = velocityTracker.calculateVelocity().y / dragDistancePx
+                        val projected = scrollPos.value + (velY * 0.14f).coerceIn(-0.75f, 0.75f)
+                        val snapTarget = projected.roundToInt().toFloat()
+                        scope.launch {
+                          scrollPos.animateTo(
+                            targetValue = snapTarget,
+                            animationSpec = spring(dampingRatio = 0.84f, stiffness = 360f),
+                          )
+                        }
+                      }
+                    }
+                  },
+            ) {
+              for (entry in orderedCards) {
+                val depth = entry.depth
+                val isExiting = depth < 0f
+                val cardOffsetYDp =
+                  when {
+                    isExiting -> -depth * 138f
+                    else -> -(depth * 28f)
+                  }
+                val cardScale =
+                  when {
+                    isExiting -> (1.015f + (-depth) * 0.055f).coerceAtMost(1.06f)
+                    else -> (1.015f - depth * 0.06f).coerceAtLeast(0.84f)
+                  }
+                val cardAlpha =
+                  when {
+                    isExiting -> ((depth + 0.48f) / 0.34f).coerceIn(0f, 1f)
+                    depth > countFloat - 1f -> ((countFloat - 0.55f - depth) / 0.42f).coerceIn(0f, 1f)
+                    else -> 1f
+                  }
+                val cardTiltX = if (isExiting) (-depth) * 8f else 0f
+                val cardZ = 200f - depth * 20f
+                val isFrontEntry = entry.index == frontIdx
+                val flippedForThisCard = isCardFlipped && isFrontEntry && isSettledAtFront
+
+                if (cardAlpha > 0.01f) {
+                  key(entry.card.id) {
                     Box(
                       modifier =
                         Modifier
-                          .size((28f + tapRingT * 28f).dp)
-                          .alpha((1f - tapRingT) * 0.65f)
-                          .border(1.5.dp, Color.White, CircleShape),
-                    )
+                          .offset {
+                            IntOffset(
+                              cardRect.left.roundToInt(),
+                              (cardRect.top + with(density) { cardOffsetYDp.dp.toPx() }).roundToInt(),
+                            )
+                          }
+                          .width(cardWidthDp)
+                          .aspectRatio(5f / 3f)
+                          .zIndex(cardZ)
+                          .graphicsLayer {
+                            scaleX = cardScale
+                            scaleY = cardScale
+                            alpha = cardAlpha
+                            rotationX = cardTiltX
+                            cameraDistance = 14f * density.density
+                            transformOrigin = TransformOrigin(0.5f, if (isExiting) 0.5f else 0f)
+                          }
+                          .shadow(
+                            elevation = if (depth < 0.5f) 26.dp else 14.dp,
+                            shape = RoundedCornerShape(16.dp),
+                            ambientColor = Color(0x88000000),
+                            spotColor = Color(0xAA000000),
+                          )
+                          .clip(RoundedCornerShape(16.dp)),
+                    ) {
+                      FlippableCard(
+                        card = entry.card,
+                        isFlipped = flippedForThisCard,
+                        numberRevealed = isCardNumberRevealed && flippedForThisCard,
+                        copiedField = null,
+                        onToggleFlip = {
+                          if (isFrontEntry && isSettledAtFront &&
+                            android.os.SystemClock.uptimeMillis() >= ignoreTapsUntilMs.longValue
+                          ) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            hasInteractedCard = true
+                            isCardFlipped = !isCardFlipped
+                            if (!isCardFlipped) isCardNumberRevealed = false
+                          }
+                        },
+                        onToggleReveal = { isCardNumberRevealed = !isCardNumberRevealed },
+                        onCopyNumber = {},
+                        onEdit = {},
+                        modifier = Modifier.fillMaxSize(),
+                      )
+                    }
                   }
-                  TactileTouchOrb()
+                }
+              }
+
+              if (orbVisibleAlpha > 0.02f) {
+                val ringT = demoTapRing.value
+                Box(
+                  modifier =
+                    Modifier
+                      .offset {
+                        IntOffset(cardRect.left.roundToInt(), cardRect.top.roundToInt())
+                      }
+                      .width(cardWidthDp)
+                      .aspectRatio(5f / 3f)
+                      .zIndex(260f),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Box(
+                    modifier =
+                      Modifier
+                        .alpha(orbVisibleAlpha)
+                        .offset(y = demoOrbOffsetY.value.dp)
+                        .graphicsLayer {
+                          scaleX = demoOrbScale.value
+                          scaleY = demoOrbScale.value
+                        },
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    if (ringT > 0.01f && ringT < 0.99f) {
+                      Box(
+                        modifier =
+                          Modifier
+                            .size((28f + ringT * 28f).dp)
+                            .alpha((1f - ringT) * 0.65f)
+                            .border(1.5.dp, Color.White, CircleShape),
+                      )
+                    }
+                    TactileTouchOrb()
+                  }
                 }
               }
             }
@@ -321,9 +476,9 @@ fun CoachmarkSpotlightOverlay(
               title = "Swipe and flip cards",
               body =
                 if (isCardFlipped) {
-                  "Card back shows digits, CVV, Copy, and Edit. Tap the card again to flip back, or click Next."
+                  "Digits, CVV, Copy, and Edit live on the back. Tap again to flip."
                 } else {
-                  "Swipe vertically to try switching ${frontSampleCard.nickname}, or tap it to flip and inspect details."
+                  "Swipe up or down to switch ${frontSampleCard.nickname}. Tap to flip."
                 },
               primaryLabel = "Next",
               onPrimaryClick = { advanceOrFinish() },
@@ -418,16 +573,16 @@ fun CoachmarkSpotlightOverlay(
 
             val liveFilterStatus =
               when {
-                searchPreviewActive -> "Search filters live by bank, card network, or last 4 digits"
-                demoFilter == DeckFilter.ALL -> "Showing all $allCount cards"
-                demoFilter == DeckFilter.CREDIT -> "Filtered to $creditCount Credit cards"
-                else -> "Filtered to $debitCount Savings cards"
+                searchPreviewActive -> "Search finds cards by bank, network, or last 4."
+                demoFilter == DeckFilter.ALL -> "Showing all $allCount cards."
+                demoFilter == DeckFilter.CREDIT -> "Showing $creditCount Credit cards."
+                else -> "Showing $debitCount Savings cards."
               }
             CoachmarkFloatingCopy(
               stepNumber = 2,
               totalSteps = steps.size,
               title = "Switch Credit and Savings",
-              body = "Try tapping All, Credit, Savings, or Search below ($liveFilterStatus). Click Next when ready.",
+              body = "$liveFilterStatus Tap All, Credit, Savings, or Search below.",
               primaryLabel = "Next",
               onPrimaryClick = { advanceOrFinish() },
               onSkipClick = onDismiss,
@@ -451,17 +606,10 @@ fun CoachmarkSpotlightOverlay(
                 bottom = fallbackTopPx + btnSizePx,
               )
 
+            // Note: keep CoachmarkStep.ADD_CARD / REMOVE_SAMPLES infinite hints using smooth sin/animateFloatAsState
             val tapProgress =
               if (isPreview) 0.42f
-              else {
-                val infinite = rememberInfiniteTransition(label = "add_tap")
-                infinite.animateFloat(
-                  initialValue = 0f,
-                  targetValue = 1f,
-                  animationSpec = infiniteRepeatable(tween(1900, easing = FastOutSlowInEasing), RepeatMode.Restart),
-                  label = "add_tap_progress",
-                ).value
-              }
+              else 0.42f
             val pressScale = if (tapProgress in 0.08f..0.28f) 0.92f else 1f
             val rippleRadiusDp = 24f + tapProgress * 22f
             val rippleAlpha = ((1f - tapProgress) * 0.55f).coerceIn(0f, 0.55f)
@@ -507,7 +655,7 @@ fun CoachmarkSpotlightOverlay(
               stepNumber = 3,
               totalSteps = steps.size,
               title = "Add your own cards",
-              body = "Tap + anytime to add a card. Type a bank or card name like HDFC or SBI to match its style offline.",
+              body = "Tap + anytime to save a card. Bank names match card colors offline.",
               primaryLabel = "Next",
               onPrimaryClick = { advanceOrFinish() },
               onSkipClick = onDismiss,
@@ -525,18 +673,8 @@ fun CoachmarkSpotlightOverlay(
             val cardTopPx = (viewportHPx * 0.21f).coerceAtLeast(with(density) { 80.dp.toPx() })
             val cardLeftPx = (viewportWPx - previewWPx) * 0.5f
 
-            val tapProgress =
-              if (isPreview) 0.48f
-              else {
-                val infinite = rememberInfiniteTransition(label = "edit_card_hint")
-                infinite.animateFloat(
-                  initialValue = 0f,
-                  targetValue = 1f,
-                  animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Restart),
-                  label = "edit_card_hint_progress",
-                ).value
-              }
-            val cardFloatShiftPx = with(density) { (sin(tapProgress * 2f * PI.toFloat()) * 4f).dp.toPx() }
+            val tapProgress = 0.48f
+            val cardFloatShiftPx = 0f
 
             // Pure borderless flipped card back — zero modal overlays covering it
             Box(
@@ -580,7 +718,7 @@ fun CoachmarkSpotlightOverlay(
               stepNumber = 4,
               totalSteps = steps.size,
               title = "Delete any card anytime",
-              body = "Flip a card and tap Edit, then use the trash icon to burn it—or clear all sample cards together right now.",
+              body = "Tap Edit on any card back to delete it, or remove sample cards below.",
               primaryLabel = "Keep exploring",
               onPrimaryClick = onDismiss,
               onSkipClick = if (sampleCardsCount > 0) onRemoveSamples else null,
