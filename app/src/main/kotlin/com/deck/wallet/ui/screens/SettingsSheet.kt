@@ -844,57 +844,143 @@ private fun AppearancePickerRow(
 ) {
   val colors = DeckPalette.colors
   Row(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .clip(RoundedCornerShape(16.dp))
-        .background(colors.raised)
-        .padding(horizontal = 16.dp, vertical = 12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.SpaceBetween,
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Text(
-      text = "Appearance",
-      fontSize = 15.sp,
-      fontWeight = FontWeight.Medium,
-      color = colors.textPrimary,
-    )
-    Row(
-      modifier =
-        Modifier
-          .clip(CircleShape)
-          .background(colors.chipSurface)
-          .padding(3.dp),
-      horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-      ThemePreference.entries.forEach { option ->
-        val isSelected = option == selected
-        val label =
-          when (option) {
-            ThemePreference.SYSTEM -> "System"
-            ThemePreference.LIGHT -> "Light"
-            ThemePreference.DARK -> "Dark"
-          }
-        Box(
-          modifier =
-            Modifier
-              .height(28.dp)
-              .clip(CircleShape)
-              .background(if (isSelected) colors.surface else Color.Transparent)
-              .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-              ) { onSelect(option) }
-              .padding(horizontal = 12.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = label,
-            fontSize = 12.sp,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (isSelected) colors.textPrimary else colors.textSecondary,
+    ThemePreference.entries.forEach { option ->
+      val isSelected = option == selected
+      val label =
+        when (option) {
+          ThemePreference.SYSTEM -> "System"
+          ThemePreference.LIGHT -> "Light"
+          ThemePreference.DARK -> "Dark"
+        }
+      val bg by
+        animateColorAsState(
+          targetValue = if (isSelected) colors.coralTint else colors.raised,
+          label = "appearance_tile_bg",
+        )
+      val borderColor by
+        animateColorAsState(
+          targetValue = if (isSelected) colors.coral else colors.borderSubtle,
+          label = "appearance_tile_border",
+        )
+      val glyphInk = if (isSelected) colors.coral else colors.textMuted
+
+      Row(
+        modifier =
+          Modifier
+            .weight(1f)
+            .height(44.dp)
+            .then(
+              if (isSelected) {
+                Modifier.shadow(
+                  elevation = 6.dp,
+                  shape = RoundedCornerShape(14.dp),
+                  ambientColor = Color(0x30F44D27),
+                  spotColor = Color(0x3AF44D27),
+                )
+              } else {
+                Modifier
+              },
+            )
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .border(if (isSelected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(14.dp))
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+            ) { onSelect(option) }
+            .padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+      ) {
+        AppearanceToneGlyph(
+          option = option,
+          tint = glyphInk,
+          modifier = Modifier.size(16.dp),
+        )
+        Text(
+          text = label,
+          fontSize = 13.sp,
+          fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+          color = if (isSelected) colors.textPrimary else colors.textSecondary,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun AppearanceToneGlyph(
+  option: ThemePreference,
+  tint: Color,
+  modifier: Modifier = Modifier,
+) {
+  Canvas(modifier = modifier) {
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
+    val strokeW = 1.6.dp.toPx()
+    when (option) {
+      ThemePreference.SYSTEM -> {
+        val r = size.minDimension * 0.40f
+        drawCircle(
+          color = tint,
+          radius = r,
+          center = Offset(cx, cy),
+          style = androidx.compose.ui.graphics.drawscope.Stroke(width = strokeW),
+        )
+        drawArc(
+          color = tint,
+          startAngle = -90f,
+          sweepAngle = 180f,
+          useCenter = true,
+          topLeft = Offset(cx - r, cy - r),
+          size = Size(r * 2f, r * 2f),
+        )
+      }
+      ThemePreference.LIGHT -> {
+        val r = size.minDimension * 0.22f
+        drawCircle(
+          color = tint,
+          radius = r,
+          center = Offset(cx, cy),
+        )
+        val rayInner = size.minDimension * 0.34f
+        val rayOuter = size.minDimension * 0.46f
+        for (i in 0 until 8) {
+          val rad = i * (Math.PI / 4.0)
+          val cosA = kotlin.math.cos(rad).toFloat()
+          val sinA = kotlin.math.sin(rad).toFloat()
+          drawLine(
+            color = tint,
+            start = Offset(cx + cosA * rayInner, cy + sinA * rayInner),
+            end = Offset(cx + cosA * rayOuter, cy + sinA * rayOuter),
+            strokeWidth = 1.4.dp.toPx(),
+            cap = StrokeCap.Round,
           )
         }
+      }
+      ThemePreference.DARK -> {
+        val r = size.minDimension * 0.38f
+        val moon =
+          androidx.compose.ui.graphics.Path().apply {
+            addOval(androidx.compose.ui.geometry.Rect(cx - r, cy - r, cx + r, cy + r))
+          }
+        val cutout =
+          androidx.compose.ui.graphics.Path().apply {
+            val cutR = r * 0.82f
+            val cutX = cx + r * 0.45f
+            val cutY = cy - r * 0.35f
+            addOval(androidx.compose.ui.geometry.Rect(cutX - cutR, cutY - cutR, cutX + cutR, cutY + cutR))
+          }
+        val crescent =
+          androidx.compose.ui.graphics.Path.combine(
+            androidx.compose.ui.graphics.PathOperation.Difference,
+            moon,
+            cutout,
+          )
+        drawPath(path = crescent, color = tint)
       }
     }
   }

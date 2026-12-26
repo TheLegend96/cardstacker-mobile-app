@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -63,6 +64,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -90,6 +93,7 @@ import com.deck.wallet.ui.theme.DeckPalette
 internal fun WalletDeckTopHeader(
   onAddCard: () -> Unit,
   onOpenSettings: () -> Unit,
+  onAddBoundsChanged: ((Rect) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val haptics = LocalHapticFeedback.current
@@ -125,6 +129,12 @@ internal fun WalletDeckTopHeader(
         },
         sizeDp = 38.dp,
         iconSizeDp = 17.dp,
+        modifier =
+          if (onAddBoundsChanged != null) {
+            Modifier.onGloballyPositioned { onAddBoundsChanged(it.boundsInRoot()) }
+          } else {
+            Modifier
+          },
       )
 
       CalmChromeCircleButton(
@@ -728,170 +738,6 @@ private fun SearchFilterChip(
       fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
       color = if (selected) colors.onPrimaryAction else colors.textSecondary,
       maxLines = 1,
-    )
-  }
-}
-
-/**
- * Compact 3-step interactive starter walkthrough card shown when sample cards are in the wallet,
- * guiding new users to explore cards, add their own (+), and remove samples anytime.
- */
-@Composable
-internal fun StarterSampleGuideBanner(
-  sampleCount: Int,
-  onRemoveSamples: () -> Unit,
-  onDismiss: () -> Unit,
-  modifier: Modifier = Modifier,
-) {
-  val colors = DeckPalette.colors
-  val haptics = LocalHapticFeedback.current
-  Column(
-    modifier =
-      modifier
-        .fillMaxWidth()
-        .shadow(
-          elevation = if (colors.isDark) 0.dp else 4.dp,
-          shape = RoundedCornerShape(16.dp),
-          ambientColor = Color(0x14000000),
-        )
-        .clip(RoundedCornerShape(16.dp))
-        .background(colors.surface.copy(alpha = if (colors.isDark) 0.94f else 0.96f))
-        .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
-        .padding(horizontal = 14.dp, vertical = 12.dp),
-    verticalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Box(
-          modifier =
-            Modifier
-              .size(8.dp)
-              .clip(CircleShape)
-              .background(colors.coral),
-        )
-        Text(
-          text = if (sampleCount == 1) "1 sample card" else "$sampleCount sample cards",
-          fontSize = 13.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = colors.textPrimary,
-        )
-      }
-
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-      ) {
-        Box(
-          modifier =
-            Modifier
-              .height(26.dp)
-              .clip(CircleShape)
-              .background(colors.coralTint)
-              .border(1.dp, colors.coral.copy(alpha = 0.28f), CircleShape)
-              .clickable {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onRemoveSamples()
-              }
-              .padding(horizontal = 10.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = "Remove samples",
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.coral,
-          )
-        }
-        Box(
-          modifier =
-            Modifier
-              .size(26.dp)
-              .clip(CircleShape)
-              .background(colors.chipSurface)
-              .clickable {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onDismiss()
-              },
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = DeckIcons.Close,
-            contentDescription = "Dismiss guide",
-            tint = colors.textSecondary,
-            modifier = Modifier.size(12.dp),
-          )
-        }
-      }
-    }
-
-    Column(
-      modifier = Modifier.fillMaxWidth(),
-      verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-      StarterStepChip(
-        step = "1",
-        text = "Swipe & tap any card to flip or float",
-        modifier = Modifier.fillMaxWidth(),
-      )
-      StarterStepChip(
-        step = "2",
-        text = "Tap + above to add your own cards",
-        modifier = Modifier.fillMaxWidth(),
-      )
-      StarterStepChip(
-        step = "3",
-        text = "Flip → Edit → Trash deletes one card",
-        modifier = Modifier.fillMaxWidth(),
-      )
-    }
-  }
-}
-
-@Composable
-private fun StarterStepChip(
-  step: String,
-  text: String,
-  modifier: Modifier = Modifier,
-) {
-  val colors = DeckPalette.colors
-  Row(
-    modifier =
-      modifier
-        .clip(RoundedCornerShape(10.dp))
-        .background(colors.raised)
-        .padding(horizontal = 10.dp, vertical = 6.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Box(
-      modifier =
-        Modifier
-          .size(16.dp)
-          .clip(CircleShape)
-          .background(colors.chipSurface),
-      contentAlignment = Alignment.Center,
-    ) {
-      Text(
-        text = step,
-        fontSize = 10.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = colors.textPrimary,
-      )
-    }
-    Text(
-      text = text,
-      fontSize = 12.sp,
-      fontWeight = FontWeight.Medium,
-      color = colors.textSecondary,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
     )
   }
 }

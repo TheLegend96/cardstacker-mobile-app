@@ -124,7 +124,7 @@ fun CardCatalogStage(
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   bottomDockContent: @Composable BoxScope.() -> Unit,
   hiddenCardId: String? = null,
-  showSampleGuide: Boolean = false,
+  onAddBoundsChanged: ((Rect) -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val haptics = LocalHapticFeedback.current
@@ -187,9 +187,10 @@ fun CardCatalogStage(
       WalletDeckTopHeader(
         onAddCard = onAddCard,
         onOpenSettings = onOpenSettings,
+        onAddBoundsChanged = onAddBoundsChanged,
       )
 
-      val gridTopPadding = if (showSampleGuide) 148.dp else 4.dp
+      val gridTopPadding = 4.dp
       AnimatedContent(
         targetState = Pair(viewMode, filter),
         transitionSpec = {

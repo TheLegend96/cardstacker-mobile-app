@@ -467,6 +467,7 @@ fun CardBurnDisintegrationOverlay(
   totalCardsCount: Int,
   onFinished: () -> Unit,
   modifier: Modifier = Modifier,
+  clubbedBackCards: List<CardItem> = emptyList(),
   onRevealUnderlyingStack: () -> Unit = {},
   previewProgress: Float? = null,
 ) {
@@ -897,8 +898,9 @@ fun CardBurnDisintegrationOverlay(
                 RenderEffect.createRuntimeShaderEffect(burnShader, "contents").asComposeRenderEffect()
             },
       ) {
-        CardFrontFace(
-          card = card,
+        ClubbedBurnCardsPack(
+          frontCard = card,
+          backCards = clubbedBackCards,
           modifier =
             Modifier
               .padding(
@@ -907,8 +909,7 @@ fun CardBurnDisintegrationOverlay(
                 top = extraTopDp.dp,
                 bottom = extraBottomDp.dp,
               )
-              .fillMaxSize()
-              .clip(RoundedCornerShape(16.dp)),
+              .fillMaxSize(),
         )
       }
     } else if (progress < 0.96f) {
@@ -990,12 +991,10 @@ fun CardBurnDisintegrationOverlay(
               }
             },
       ) {
-        CardFrontFace(
-          card = card,
-          modifier =
-            Modifier
-              .fillMaxSize()
-              .clip(RoundedCornerShape(16.dp)),
+        ClubbedBurnCardsPack(
+          frontCard = card,
+          backCards = clubbedBackCards,
+          modifier = Modifier.fillMaxSize(),
         )
       }
 
@@ -1147,5 +1146,40 @@ fun CardBurnDisintegrationOverlay(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun ClubbedBurnCardsPack(
+  frontCard: CardItem,
+  backCards: List<CardItem>,
+  modifier: Modifier = Modifier,
+) {
+  Box(modifier = modifier) {
+    backCards.take(2).asReversed().forEachIndexed { revIdx, backCard ->
+      val depth = backCards.take(2).size - revIdx
+      CardFrontFace(
+        card = backCard,
+        receded = true,
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+              translationY = -(depth * 8f) * density
+              scaleX = 1f - depth * 0.03f
+              scaleY = 1f - depth * 0.03f
+              transformOrigin = TransformOrigin(0.5f, 0f)
+            }
+            .clip(RoundedCornerShape(16.dp)),
+      )
+    }
+
+    CardFrontFace(
+      card = frontCard,
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .clip(RoundedCornerShape(16.dp)),
+    )
   }
 }

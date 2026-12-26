@@ -2480,13 +2480,51 @@ fun DarkModeSettingsPreview() {
 }
 
 @Preview(
-  name = "42. Starter Walkthrough — 3 Sample Cards + Guide (Dark)",
+  name = "42A. Coachmark Step 1 — Swipe & Flip Front Card (Blur Spotlight)",
   showBackground = true,
   widthDp = 390,
   heightDp = 844,
 )
 @Composable
-fun StarterSampleWalkthroughDarkPreview() {
+fun CoachmarkStep1CardPreview() {
+  CoachmarkStepPreviewHost(stepIndex = 0)
+}
+
+@Preview(
+  name = "42B. Coachmark Step 2 — Bottom Dock Filter & Search",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun CoachmarkStep2DockPreview() {
+  CoachmarkStepPreviewHost(stepIndex = 1)
+}
+
+@Preview(
+  name = "42C. Coachmark Step 3 — Top-Right + Add Card",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun CoachmarkStep3AddPreview() {
+  CoachmarkStepPreviewHost(stepIndex = 2)
+}
+
+@Preview(
+  name = "42D. Coachmark Step 4 — Flipped Card Edit & Remove Samples",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun CoachmarkStep4CleanupPreview() {
+  CoachmarkStepPreviewHost(stepIndex = 3)
+}
+
+@Composable
+private fun CoachmarkStepPreviewHost(stepIndex: Int) {
   DeckTheme(
     preference = ThemePreference.DARK,
     darkTone = DarkSurfaceTone.NEAR_DARK,
@@ -2517,6 +2555,7 @@ fun StarterSampleWalkthroughDarkPreview() {
       onActiveCardBoundsChanged = {},
       showSampleGuide = true,
       sampleCardsCount = 3,
+      initialWalkthroughStep = stepIndex,
     )
   }
 }

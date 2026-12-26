@@ -77,6 +77,7 @@ private sealed interface ActiveSheet {
 private data class CardAddedTransition(
   val card: CardItem,
   val startRect: Rect?,
+  val clubbedBackCards: List<CardItem> = emptyList(),
 )
 
 private sealed interface PendingShortcutAction {
@@ -106,6 +107,24 @@ class MainActivity : FragmentActivity() {
       var hiddenCardId by remember { mutableStateOf<String?>(null) }
       var stackCollapsed by remember { mutableStateOf(false) }
       var stackHidden by remember { mutableStateOf(false) }
+
+      fun burnSampleCardsTogether() {
+        val currentState = viewModel.uiState.value
+        val sampleCards = currentState.cards.filter { com.deck.wallet.model.DemoSampleDeck.isSampleCard(it) }
+        val leadCard = sampleCards.firstOrNull()
+        if (leadCard != null) {
+          burningCard =
+            CardAddedTransition(
+              card = leadCard,
+              startRect = activeCardBounds,
+              clubbedBackCards = sampleCards.drop(1).take(2),
+            )
+          stackCollapsed = true
+          stackHidden = true
+          activeSheet = null
+        }
+        viewModel.clearSampleCards()
+      }
 
       val activeCard = state.activeCard
       val autoEnterPip =
@@ -332,7 +351,7 @@ class MainActivity : FragmentActivity() {
             onOpenSettings = { activeSheet = ActiveSheet.Settings },
             onSaveFirstCard = viewModel::saveCard,
             onTrySampleCards = { viewModel.loadSampleDeck(starterOnly = true) },
-            onClearSampleCards = viewModel::clearSampleCards,
+            onClearSampleCards = { burnSampleCardsTogether() },
             onDismissSampleGuide = viewModel::dismissSampleGuide,
             showSampleGuide = state.showSampleGuide,
             sampleCardsCount = state.sampleCardsCount,
@@ -397,7 +416,7 @@ class MainActivity : FragmentActivity() {
                 onImportCards = viewModel::importCards,
                 onReplayOnboarding = viewModel::replayWelcomeGuide,
                 onLoadSampleDeck = { viewModel.loadSampleDeck(starterOnly = true) },
-                onClearSampleCards = viewModel::clearSampleCards,
+                onClearSampleCards = { burnSampleCardsTogether() },
                 onClearAllCards = viewModel::clearAllCards,
                 onDismiss = { activeSheet = null },
               )
@@ -442,7 +461,8 @@ class MainActivity : FragmentActivity() {
             CardBurnDisintegrationOverlay(
               card = transition.card,
               startRect = transition.startRect,
-              totalCardsCount = (state.visibleCards.size + 1).coerceAtLeast(1),
+              clubbedBackCards = transition.clubbedBackCards,
+              totalCardsCount = (state.visibleCards.size + 1 + transition.clubbedBackCards.size).coerceAtLeast(1),
               onRevealUnderlyingStack = {
                 stackHidden = false
                 stackCollapsed = false
