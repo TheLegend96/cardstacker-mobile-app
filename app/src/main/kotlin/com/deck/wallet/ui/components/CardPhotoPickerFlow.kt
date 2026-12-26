@@ -195,22 +195,30 @@ fun CardCustomPhotoCoordinator(
     if (hostActivity == null) {
       showCameraCapture = true
     } else {
-      val options =
-        GmsDocumentScannerOptions.Builder()
-          .setGalleryImportAllowed(true)
-          .setPageLimit(1)
-          .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-          .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE)
-          .build()
-      GmsDocumentScanning.getClient(options)
-        .getStartScanIntent(hostActivity)
-        .addOnSuccessListener { intentSender ->
-          mlKitScannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
-        }
-        .addOnFailureListener {
-          // Graceful offline/Play-Services fallback to Deck's built-in CameraX edge capture
-          showCameraCapture = true
-        }
+      runCatching {
+        val options =
+          GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setPageLimit(1)
+            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE)
+            .build()
+        GmsDocumentScanning.getClient(options)
+          .getStartScanIntent(hostActivity)
+          .addOnSuccessListener { intentSender ->
+            runCatching {
+              mlKitScannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+            }.onFailure {
+              showCameraCapture = true
+            }
+          }
+          .addOnFailureListener {
+            // Graceful offline/Play-Services fallback to Deck's built-in CameraX edge capture
+            showCameraCapture = true
+          }
+      }.onFailure {
+        showCameraCapture = true
+      }
     }
   }
 
@@ -493,7 +501,7 @@ fun CardAutoSnapCameraDialog(
       hasPermission = granted
       requestedOnce = true
       if (!granted) {
-        val activity = context as? Activity
+        val activity = context.findActivity()
         permanentlyDenied =
           activity != null &&
             !ActivityCompat.shouldShowRequestPermissionRationale(
