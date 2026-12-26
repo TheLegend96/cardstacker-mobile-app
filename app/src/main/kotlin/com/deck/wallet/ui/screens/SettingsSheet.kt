@@ -430,18 +430,27 @@ fun SettingsSheetContent(
 
             val rootSampleCount = cards.count { DemoSampleDeck.isSampleCard(it) }
             if (rootSampleCount > 0) {
-              val sampleHoldProgress = remember { Animatable(0f) }
-              HoldToBurnActionBar(
-                idleLabel = "Hold to delete sample cards ($rootSampleCount)",
-                holdingLabel = "Keep holding to burn samples...",
-                holdProgress = sampleHoldProgress,
-                triggerKey = rootSampleCount,
-                holdDurationMs = 950,
-                onTriggered = {
-                  onClearSampleCards()
-                  onDismiss()
-                },
-              )
+              Box(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(colors.negativeSurface)
+                    .clickable {
+                      DeckHaptics.playBurnIgnite(context, view)
+                      onClearSampleCards()
+                      onDismiss()
+                    },
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = "Clear samples & start fresh",
+                  color = colors.negative,
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
             }
           }
         }

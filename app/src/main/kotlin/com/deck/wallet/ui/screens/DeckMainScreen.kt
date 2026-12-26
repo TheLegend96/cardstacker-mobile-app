@@ -865,31 +865,36 @@ private fun CardStackStage(
     // Unified 56dp WalletDeck top bar safe zone above the classic card stack
     val logoSafeBottomDp = 64f
 
+    val normalAvailable = max(160f, viewportH - logoSafeBottomDp - (navBarBottomDp + 86f))
+    val baseCardWidthDp = min(440f, min(viewportW * 0.87f, normalAvailable / 1.24f))
     val available = max(148f, viewportH - logoSafeBottomDp - bottomDockReserveDp)
-    val cardWidthDp = min(440f, min(viewportW * 0.87f, available / 1.24f))
+    // Keep physical card width consistent while searching; only clamp on ultra-short viewports
+    val cardWidthDp =
+      if (isSearchOpen) min(baseCardWidthDp, max(280f, (available - 28f) / 0.60f))
+      else baseCardWidthDp
     val cardHeightDp = cardWidthDp * 3f / 5f
 
     val ratio = cardWidthDp / 440f
-    val maxSpreadDp = max(56f, available - cardHeightDp - 8f)
+    val maxSpreadDp = max(44f, available - cardHeightDp - 8f)
     val stackHeightForLayout =
       when (cards.size) {
         1 -> cardHeightDp
-        2 -> cardHeightDp + min(54f, maxSpreadDp * 0.38f)
-        3 -> cardHeightDp + min(96f, maxSpreadDp * 0.58f)
+        2 -> cardHeightDp + if (isSearchOpen) min(32f, maxSpreadDp * 0.36f) else min(54f, maxSpreadDp * 0.38f)
+        3 -> cardHeightDp + if (isSearchOpen) min(58f, maxSpreadDp * 0.56f) else min(96f, maxSpreadDp * 0.58f)
         else ->
           cardHeightDp +
             min(
               maxSpreadDp,
-              if (isSearchOpen) max(96f, cardHeightDp * 0.86f) else max(120f, cardHeightDp * 1.14f),
+              if (isSearchOpen) 108f else max(120f, cardHeightDp * 1.14f),
             )
       }
-    // Keep 1–3 cards and 4+ cards balanced in the thumb zone, lifting above open search + IME
+    // Keep search results grounded right above the search bar instead of floating near the header
     val frontTopTarget =
       if (cards.size <= 3) {
-        val ratioY = if (isSearchOpen) 0.44f else 0.68f
+        val ratioY = if (isSearchOpen) 0.74f else 0.68f
         logoSafeBottomDp + (available - cardHeightDp) * ratioY
       } else {
-        val originFactor = if (isSearchOpen) 0.42f else 0.48f
+        val originFactor = if (isSearchOpen) 0.56f else 0.48f
         val origin =
           (logoSafeBottomDp + (available - stackHeightForLayout) * originFactor)
             .coerceAtLeast(logoSafeBottomDp)
@@ -1425,6 +1430,18 @@ private fun EmptyWalletDottedStage(
       }
     }
 
+  val isPreview = LocalInspectionMode.current
+  val entranceSheen = remember { Animatable(if (isPreview) 0.38f else -0.35f) }
+  LaunchedEffect(isPreview) {
+    if (!isPreview) {
+      kotlinx.coroutines.delay(140L)
+      entranceSheen.animateTo(
+        targetValue = 1.35f,
+        animationSpec = tween(durationMillis = 880, easing = FastOutSlowInEasing),
+      )
+    }
+  }
+
   Box(modifier = modifier.fillMaxSize()) {
     WalletDeckTopHeader(
       onAddCard = onAddCard,
@@ -1440,8 +1457,9 @@ private fun EmptyWalletDottedStage(
           .padding(horizontal = 28.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      val dashedBorderColor = colors.textMuted.copy(alpha = if (colors.isDark) 0.42f else 0.48f)
-      val cardFillColor = colors.surface.copy(alpha = if (colors.isDark) 0.56f else 0.68f)
+      val dashedBorderColor = colors.textMuted.copy(alpha = if (colors.isDark) 0.34f else 0.42f)
+      val cardFillColor = colors.surface.copy(alpha = if (colors.isDark) 0.62f else 0.76f)
+      val skeletonTint = colors.textMuted.copy(alpha = if (colors.isDark) 0.20f else 0.24f)
 
       Box(
         modifier =
@@ -1458,7 +1476,26 @@ private fun EmptyWalletDottedStage(
         contentAlignment = Alignment.Center,
       ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-          val strokeWidthPx = 1.6.dp.toPx()
+          // One-shot soft specular sweep across empty card face on arrival
+          val sweep = entranceSheen.value
+          if (sweep in -0.3f..1.3f) {
+            val startX = size.width * sweep
+            drawRect(
+              brush =
+                Brush.linearGradient(
+                  colors =
+                    listOf(
+                      Color.Transparent,
+                      Color.White.copy(alpha = if (colors.isDark) 0.055f else 0.28f),
+                      Color.Transparent,
+                    ),
+                  start = Offset(startX - size.width * 0.28f, 0f),
+                  end = Offset(startX + size.width * 0.28f, size.height),
+                ),
+            )
+          }
+
+          val strokeWidthPx = 1.5.dp.toPx()
           val inset = strokeWidthPx / 2f
           val radiusPx = 22.dp.toPx()
           drawRoundRect(
@@ -1474,31 +1511,49 @@ private fun EmptyWalletDottedStage(
           )
         }
 
-        Column(
-          horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(12.dp),
+        // Subtle placeholder card anatomy so empty slot reads unmistakably as a payment card
+        Box(
+          modifier =
+            Modifier
+              .align(Alignment.TopStart)
+              .padding(top = 22.dp, start = 22.dp)
+              .size(width = 34.dp, height = 24.dp)
+              .border(1.dp, skeletonTint, RoundedCornerShape(5.dp)),
+        )
+        Text(
+          text = "••••",
+          fontSize = 13.sp,
+          fontWeight = FontWeight.Medium,
+          letterSpacing = 2.sp,
+          color = skeletonTint,
+          modifier =
+            Modifier
+              .align(Alignment.TopEnd)
+              .padding(top = 22.dp, end = 22.dp),
+        )
+
+        Row(
+          modifier =
+            Modifier
+              .height(44.dp)
+              .shadow(6.dp, CircleShape, ambientColor = Color(0x20000000), spotColor = Color(0x2C000000))
+              .clip(CircleShape)
+              .background(colors.primaryAction)
+              .padding(horizontal = 20.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Box(
-            modifier =
-              Modifier
-                .size(54.dp)
-                .shadow(8.dp, CircleShape, ambientColor = Color(0x28000000), spotColor = Color(0x36000000))
-                .clip(CircleShape)
-                .background(colors.primaryAction),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector = DeckIcons.Plus,
-              contentDescription = "Add card",
-              tint = colors.onPrimaryAction,
-              modifier = Modifier.size(24.dp),
-            )
-          }
+          Icon(
+            imageVector = DeckIcons.Plus,
+            contentDescription = "Add card",
+            tint = colors.onPrimaryAction,
+            modifier = Modifier.size(16.dp),
+          )
           Text(
             text = "Add your first card",
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
-            color = colors.textPrimary,
+            color = colors.onPrimaryAction,
           )
         }
       }
@@ -1522,7 +1577,6 @@ private fun EmptyWalletDottedStage(
               Modifier
                 .clip(CircleShape)
                 .background(colors.raised)
-                .border(1.dp, colors.borderSubtle, CircleShape)
                 .clickable {
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onTrySampleCards()
@@ -1543,7 +1597,6 @@ private fun EmptyWalletDottedStage(
             Modifier
               .clip(CircleShape)
               .background(colors.raised)
-              .border(1.dp, colors.borderSubtle, CircleShape)
               .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 restoreLauncher.launch(arrayOf("*/*"))
