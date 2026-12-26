@@ -2,6 +2,8 @@ package com.deck.wallet.ui.components
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -10,6 +12,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -112,6 +115,9 @@ import com.deck.wallet.R
 import com.deck.wallet.data.CardImageVault
 import com.deck.wallet.model.CardFinish
 import com.deck.wallet.ui.theme.DeckIcons
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import java.util.concurrent.Executors
 import kotlin.math.hypot
 import kotlin.math.max
@@ -142,12 +148,71 @@ fun CardCustomPhotoCoordinator(
   onRemoveCustomPhoto: () -> Unit,
 ) {
   val context = LocalContext.current
+  val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
 
   var showCameraCapture by remember { mutableStateOf(false) }
   var pendingBitmap by remember { mutableStateOf<Bitmap?>(null) }
   var pendingCorners by remember { mutableStateOf<List<Offset>?>(null) }
   var isDecodingUri by remember { mutableStateOf(false) }
+
+  val mlKitScannerLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+      if (result.resultCode == Activity.RESULT_OK) {
+        val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+        val scannedUri = scanResult?.pages?.firstOrNull()?.imageUri
+        if (scannedUri != null) {
+          isDecodingUri = true
+          scope.launch {
+            val savedResult =
+              withContext(Dispatchers.IO) {
+                val decoded = decodeOrientedBitmap(context, scannedUri) ?: return@withContext null
+                val framed = fitScannedCardToFrame(decoded)
+                if (framed !== decoded) {
+                  decoded.recycle()
+                }
+                val analysis = analyzeCapturedCardColor(framed)
+                val savedId = CardImageVault.saveCardFront(context, framed)
+                framed.recycle()
+                savedId to analysis
+              }
+            isDecodingUri = false
+            if (savedResult != null) {
+              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+              onCustomPhotoSaved(savedResult.first, savedResult.second)
+            } else {
+              Toast.makeText(context, "Could not read scanned card", Toast.LENGTH_SHORT).show()
+            }
+          }
+        }
+      }
+    }
+
+  val launchDocumentScanner: () -> Unit = {
+    val hostActivity = context.findActivity()
+    if (hostActivity == null) {
+      showCameraCapture = true
+    } else {
+      val options =
+        GmsDocumentScannerOptions.Builder()
+          .setGalleryImportAllowed(true)
+          .setPageLimit(1)
+          .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+          .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_BASE)
+          .build()
+      GmsDocumentScanning.getClient(options)
+        .getStartScanIntent(hostActivity)
+        .addOnSuccessListener { intentSender ->
+          mlKitScannerLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+        }
+        .addOnFailureListener {
+          // Graceful offline/Play-Services fallback to Deck's built-in CameraX edge capture
+          showCameraCapture = true
+        }
+    }
+  }
 
   val galleryLauncher =
     rememberLauncherForActivityResult(
@@ -174,7 +239,7 @@ fun CardCustomPhotoCoordinator(
       onDismiss = onDismissSourceSheet,
       onTakePhoto = {
         onDismissSourceSheet()
-        showCameraCapture = true
+        launchDocumentScanner()
       },
       onPickGallery = {
         onDismissSourceSheet()
@@ -1627,4 +1692,51 @@ private val RotateCwIcon: ImageVector by lazy {
       horizontalLineTo(16f)
     }
   }.build()
+}
+
+private tailrec fun Context.findActivity(): Activity? =
+  when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
+  }
+
+/**
+ * Center-crops and scales an already perspective-rectified ML Kit Document Scanner bitmap into
+ * Deck's standard `1000 x 600` (`5:3`) front card frame without stretching.
+ */
+private fun fitScannedCardToFrame(
+  source: Bitmap,
+  targetWidth: Int = WARPED_CARD_WIDTH,
+  targetHeight: Int = WARPED_CARD_HEIGHT,
+): Bitmap {
+  if (source.width == targetWidth && source.height == targetHeight) {
+    return source
+  }
+  val srcW = source.width.toFloat().coerceAtLeast(1f)
+  val srcH = source.height.toFloat().coerceAtLeast(1f)
+  val targetAspect = targetWidth.toFloat() / targetHeight.toFloat()
+  val srcAspect = srcW / srcH
+  val (cropW, cropH) =
+    if (srcAspect > targetAspect) {
+      (srcH * targetAspect) to srcH
+    } else {
+      srcW to (srcW / targetAspect)
+    }
+  val left = ((srcW - cropW) / 2f).roundToInt().coerceAtLeast(0)
+  val top = ((srcH - cropH) / 2f).roundToInt().coerceAtLeast(0)
+  val right = (left + cropW.roundToInt()).coerceAtMost(source.width)
+  val bottom = (top + cropH.roundToInt()).coerceAtMost(source.height)
+  val srcRect = android.graphics.Rect(left, top, right, bottom)
+  val dstRect = android.graphics.Rect(0, 0, targetWidth, targetHeight)
+  val out = Bitmap.createBitmap(targetWidth, targetHeight, Bitmap.Config.ARGB_8888)
+  val canvas = android.graphics.Canvas(out)
+  val paint =
+    android.graphics.Paint(
+      android.graphics.Paint.ANTI_ALIAS_FLAG or
+        android.graphics.Paint.FILTER_BITMAP_FLAG or
+        android.graphics.Paint.DITHER_FLAG,
+    )
+  canvas.drawBitmap(source, srcRect, dstRect, paint)
+  return out
 }

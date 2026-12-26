@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.TextStyle
@@ -217,7 +219,13 @@ fun AddEditCardContent(
     mutableStateOf(CardFormatter.cleanRoutingCode(existingCard?.ifscCode.orEmpty(), routingFormat))
   }
   var pinned by remember { mutableStateOf(existingCard?.pinned ?: false) }
-  var finishId by remember { mutableStateOf(existingCard?.finishId ?: CardFinish.NAVY_PRISM.id) }
+  val isPreview = LocalInspectionMode.current
+  val defaultFinishId =
+    remember(existingCard?.id, isPreview) {
+      existingCard?.finishId
+        ?: if (isPreview) CardFinish.NAVY_PRISM.id else CardFinish.entries.random().id
+    }
+  var finishId by remember { mutableStateOf(defaultFinishId) }
   var patternId by remember { mutableStateOf(existingCard?.patternId) }
   var customFrontImageId by remember { mutableStateOf(existingCard?.customFrontImageId) }
   var backFinishId by remember { mutableStateOf(existingCard?.backFinishId) }
@@ -537,29 +545,8 @@ fun AddEditCardContent(
               haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
               showPhotoSourceSheet = true
             },
-            backFinishId = backFinishId,
-            customBackColorArgb = customBackColorArgb,
-            matchedPhotoColorArgb = matchedPhotoColorArgb,
-            onSelectBackFinish = { id ->
-              backFinishId = id
-              if (hasNameAndNumber) cardFlipped = true
-              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            },
-            onSelectCustomBackColor = { argb ->
-              customBackColorArgb = argb
-              if (hasNameAndNumber) cardFlipped = true
-              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            },
-            onTabChanged = { tab ->
-              if (tab == CardStyleTab.BACK) {
-                if (hasNameAndNumber) {
-                  cardFlipped = true
-                } else {
-                  validationError = "Enter card name and $targetNumberLen-digit number before flipping."
-                }
-              } else {
-                cardFlipped = false
-              }
+            onTabChanged = {
+              cardFlipped = false
             },
           )
 
@@ -956,72 +943,59 @@ fun AddEditCardContent(
     }
     }
 
-    AnimatedVisibility(visible = isFormValid || (!cardFlipped && hasNameAndNumber)) {
+    if (!cardFlipped && hasNameAndNumber && !isFormValid) {
       Row(
-        modifier =
-          Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 16.dp)
-            .graphicsLayer {
-              alpha = chromeAlpha
-              translationY = (1f - chromeAlpha) * 24f
-            },
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+        horizontalArrangement = Arrangement.End,
       ) {
-        if (isFormValid) {
-          Button(
-            onClick = { attemptSave(allowAutoNickname = false) },
-            enabled = !isCommittingAdd,
-            shape = CircleShape,
-            colors =
-              ButtonDefaults.buttonColors(
-                containerColor = colors.primaryAction,
-                contentColor = colors.onPrimaryAction,
-                disabledContainerColor = colors.hairline,
-                disabledContentColor = colors.textMuted,
-              ),
-            modifier = Modifier.weight(1f).height(52.dp),
-          ) {
-            Text(
-              text = if (existingCard != null) "Save changes" else "Add to wallet",
-              fontSize = 15.sp,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
-        } else {
-          Button(
-            onClick = {
-              haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-              cardFlipped = true
-            },
-            shape = CircleShape,
-            colors =
-              ButtonDefaults.buttonColors(
-                containerColor = colors.raised,
-                contentColor = colors.textPrimary,
-              ),
-            modifier = Modifier.weight(1f).height(50.dp),
-          ) {
-            Text(
-              text = "Continue · Expiry & CVV",
-              fontSize = 14.sp,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
-        }
+        Text(
+          text = "Flip to expiry & CVV →",
+          color = colors.textPrimary,
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          modifier =
+            Modifier
+              .clip(CircleShape)
+              .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                cardFlipped = true
+              }
+              .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
       }
     }
-    if (!isFormValid && !(!cardFlipped && hasNameAndNumber)) {
-      Text(
-        text =
-          if (!hasNameAndNumber) "Enter card name and $targetNumberLen-digit number to continue"
-          else "Enter valid expiry and $requiredCvvLen-digit CVV to add",
-        color = colors.textMuted,
-        fontSize = 12.sp,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 14.dp),
-      )
+
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(top = 14.dp, bottom = 16.dp)
+          .graphicsLayer {
+            alpha = chromeAlpha
+            translationY = (1f - chromeAlpha) * 24f
+          },
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Button(
+        onClick = { attemptSave(allowAutoNickname = false) },
+        enabled = isFormValid && !isCommittingAdd,
+        shape = CircleShape,
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = colors.primaryAction,
+            contentColor = colors.onPrimaryAction,
+            disabledContainerColor = colors.hairline,
+            disabledContentColor = colors.textMuted,
+          ),
+        modifier = Modifier.weight(1f).height(52.dp),
+      ) {
+        Text(
+          text = if (existingCard != null) "Save changes" else "Add to wallet",
+          fontSize = 15.sp,
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
     }
   }
 

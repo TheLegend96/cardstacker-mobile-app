@@ -24,7 +24,7 @@ android {
     applicationId = "com.deck.wallet"
     minSdk = 28
     targetSdk = 36
-    versionCode = 53
+    versionCode = 54
     versionName = "1.0.0"
   }
 
@@ -37,7 +37,7 @@ android {
     create("demo") {
       dimension = "distribution"
       applicationId = "com.deck.wallet.demo"
-      versionName = "0.2.23-demo.23"
+      versionName = "0.2.23-demo.24"
     }
   }
 
@@ -119,6 +119,7 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
 
   implementation(libs.kotlinx.serialization.json)
+  implementation(libs.play.services.mlkit.document.scanner)
 
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)

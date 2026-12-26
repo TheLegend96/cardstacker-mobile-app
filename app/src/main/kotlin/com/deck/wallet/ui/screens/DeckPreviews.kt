@@ -305,6 +305,27 @@ fun AddCardFormPreview() {
   }
 }
 
+@Preview(name = "6. Add Card Form — Dark", showBackground = true, widthDp = 390, heightDp = 760)
+@Composable
+fun CoverTabAddCardPreview() {
+  DeckTheme(preference = ThemePreference.DARK) {
+    Box(
+      modifier =
+        Modifier
+          .background(Color(0xFF17181E))
+          .padding(top = 16.dp),
+    ) {
+      AddEditCardContent(
+        existingCard = null,
+        defaultKind = CardKind.CREDIT,
+        initialStyleTab = CardStyleTab.COLOR,
+        onDismiss = {},
+        onSave = {},
+      )
+    }
+  }
+}
+
 @Preview(name = "7. Two Card Stack", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun SmallDeckTwoCardsPreview() {
@@ -855,6 +876,38 @@ fun WalletListLayoutPreview() {
   }
 }
 
+@Preview(name = "23B. Wallet List Layout — Dark", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun WalletListDarkLayoutPreview() {
+  DeckTheme(preference = ThemePreference.DARK) {
+    DeckMainScreen(
+      cards = previewCards,
+      filter = DeckFilter.ALL,
+      activeCardId = previewCards.first().id,
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.LIST, themePreference = ThemePreference.DARK),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+    )
+  }
+}
+
 @Preview(name = "24. Grid Card Focused Inspector", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun WalletGridFocusedInspectorPreview() {
@@ -902,15 +955,14 @@ fun CustomPhotoColorRailPreview() {
         selectedFinishId = CardFinish.NAVY_PRISM.id,
         onSelectFinish = {},
         customFrontImageId = null,
-        onAddCustomPhotoClick = {},
       )
     }
   }
 }
 
-@Preview(name = "26. Back Card Color Customizer", showBackground = true, widthDp = 390)
+@Preview(name = "26. Split Cover Customizer Preview", showBackground = true, widthDp = 390)
 @Composable
-fun BackCardColorCustomizerPreview() {
+fun CoverCustomizerPreview() {
   DeckTheme(preference = ThemePreference.LIGHT) {
     Box(
       modifier =
@@ -924,11 +976,8 @@ fun BackCardColorCustomizerPreview() {
         selectedPattern = CardPattern.PRISM,
         onSelectFinish = {},
         onSelectPattern = {},
-        initialTab = CardStyleTab.BACK,
-        matchedPhotoColorArgb = 0xFF1F4D3AL,
-        customBackColorArgb = 0xFF1F4D3AL,
-        onSelectBackFinish = {},
-        onSelectCustomBackColor = {},
+        initialTab = CardStyleTab.COLOR,
+        onAddCustomPhotoClick = {},
       )
     }
   }

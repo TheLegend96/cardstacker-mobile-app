@@ -405,7 +405,6 @@ internal fun CardListRowItem(
         )
         .clip(RoundedCornerShape(16.dp))
         .background(colors.surface)
-        .border(1.dp, colors.borderSubtle, RoundedCornerShape(16.dp))
         .clickable(onClick = onClick)
         .padding(10.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -419,8 +418,7 @@ internal fun CardListRowItem(
           .aspectRatio(5f / 3f)
           .alpha(if (isHiddenDuringHero) 0f else 1f)
           .onGloballyPositioned { coords -> onBoundsChanged(coords.boundsInRoot()) }
-          .clip(RoundedCornerShape(9.dp))
-          .border(0.5.dp, colors.borderSubtle, RoundedCornerShape(9.dp)),
+          .clip(RoundedCornerShape(9.dp)),
     ) {
       ScaledCardFrontThumbnail(
         card = card,

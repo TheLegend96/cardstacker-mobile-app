@@ -490,7 +490,6 @@ fun SheetDivider() {
 enum class CardStyleTab(val label: String) {
   COLOR("Color"),
   PATTERN("Pattern"),
-  BACK("Back"),
 }
 
 @Composable
@@ -504,20 +503,11 @@ fun CardStyleCustomizer(
   patternChipIdleColor: Color = DeckPalette.colors.raised,
   customFrontImageId: String? = null,
   onAddCustomPhotoClick: (() -> Unit)? = null,
-  backFinishId: String? = null,
-  customBackColorArgb: Long? = null,
-  matchedPhotoColorArgb: Long? = null,
-  onSelectBackFinish: ((String?) -> Unit)? = null,
-  onSelectCustomBackColor: ((Long?) -> Unit)? = null,
   onTabChanged: ((CardStyleTab) -> Unit)? = null,
 ) {
   val colors = DeckPalette.colors
   var activeTab by remember { mutableStateOf(initialTab) }
-  val availableTabs =
-    remember(onSelectBackFinish) {
-      if (onSelectBackFinish != null) CardStyleTab.entries
-      else listOf(CardStyleTab.COLOR, CardStyleTab.PATTERN)
-    }
+  val hasCustomCover = !customFrontImageId.isNullOrBlank()
 
   Column(
     modifier = Modifier.fillMaxWidth(),
@@ -525,57 +515,86 @@ fun CardStyleCustomizer(
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Row(
-      modifier =
-        Modifier
-          .clip(CircleShape)
-          .background(tabContainerColor)
-          .padding(3.dp),
-      horizontalArrangement = Arrangement.spacedBy(2.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
     ) {
-      availableTabs.forEach { tab ->
-        val selected = activeTab == tab
-        Box(
+      // Preset front styling segmented pill: Color | Pattern
+      Row(
+        modifier =
+          Modifier
+            .clip(CircleShape)
+            .background(tabContainerColor)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        CardStyleTab.entries.forEach { tab ->
+          val selected = activeTab == tab
+          Box(
+            modifier =
+              Modifier
+                .height(28.dp)
+                .clip(CircleShape)
+                .then(
+                  if (selected) Modifier.shadow(1.dp, CircleShape).background(colors.surface)
+                  else Modifier,
+                )
+                .clickable(
+                  interactionSource = remember { MutableInteractionSource() },
+                  indication = null,
+                ) {
+                  activeTab = tab
+                  onTabChanged?.invoke(tab)
+                }
+                .padding(horizontal = 14.dp),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = tab.label,
+              color = if (selected) colors.textPrimary else colors.textSecondary,
+              fontSize = 12.sp,
+              fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            )
+          }
+        }
+      }
+
+      // Dedicated sibling pill: tapping opens the photo source bottom sheet directly
+      if (onAddCustomPhotoClick != null) {
+        Row(
           modifier =
             Modifier
-              .height(28.dp)
+              .height(34.dp)
               .clip(CircleShape)
+              .background(if (hasCustomCover) colors.surface else tabContainerColor)
               .then(
-                if (selected) Modifier.shadow(1.dp, CircleShape).background(colors.surface)
-                else Modifier,
+                if (hasCustomCover) {
+                  Modifier.border(0.8.dp, colors.coral.copy(alpha = 0.55f), CircleShape)
+                } else {
+                  Modifier
+                },
               )
               .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-              ) {
-                activeTab = tab
-                onTabChanged?.invoke(tab)
-              }
-              .padding(horizontal = 14.dp),
-          contentAlignment = Alignment.Center,
+              ) { onAddCustomPhotoClick() }
+              .padding(horizontal = 13.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+          Icon(
+            imageVector = DeckIcons.Camera,
+            contentDescription = if (hasCustomCover) "Edit card cover" else "Add card cover",
+            tint = if (hasCustomCover) colors.textPrimary else colors.textSecondary,
+            modifier = Modifier.size(14.dp),
+          )
           Text(
-            text = tab.label,
-            color = if (selected) colors.textPrimary else colors.textSecondary,
+            text = if (hasCustomCover) "Edit cover" else "Cover",
+            color = if (hasCustomCover) colors.textPrimary else colors.textSecondary,
             fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontWeight = if (hasCustomCover) FontWeight.SemiBold else FontWeight.Medium,
           )
         }
       }
-    }
-
-    val helperHint =
-      when {
-        activeTab == CardStyleTab.BACK -> "Choose back card background color"
-        activeTab == CardStyleTab.COLOR && !customFrontImageId.isNullOrBlank() ->
-          "Custom front photo active · Tap thumbnail to change"
-        else -> null
-      }
-    if (helperHint != null) {
-      Text(
-        text = helperHint,
-        fontSize = 11.sp,
-        color = colors.textMuted,
-      )
     }
 
     AnimatedContent(
@@ -589,7 +608,6 @@ fun CardStyleCustomizer(
             selectedFinishId = finish.id,
             onSelectFinish = onSelectFinish,
             customFrontImageId = customFrontImageId,
-            onAddCustomPhotoClick = onAddCustomPhotoClick,
           )
         }
         CardStyleTab.PATTERN -> {
@@ -598,16 +616,6 @@ fun CardStyleCustomizer(
             selectedPatternId = selectedPattern.id,
             onSelectPattern = onSelectPattern,
             chipIdleColor = patternChipIdleColor,
-          )
-        }
-        CardStyleTab.BACK -> {
-          BackColorSwatchRail(
-            frontFinish = finish,
-            backFinishId = backFinishId,
-            customBackColorArgb = customBackColorArgb,
-            matchedPhotoColorArgb = matchedPhotoColorArgb,
-            onSelectBackFinish = onSelectBackFinish ?: {},
-            onSelectCustomBackColor = onSelectCustomBackColor ?: {},
           )
         }
       }
@@ -821,7 +829,6 @@ fun FinishSwatchRail(
   selectedFinishId: String,
   onSelectFinish: (String) -> Unit,
   customFrontImageId: String? = null,
-  onAddCustomPhotoClick: (() -> Unit)? = null,
 ) {
   val colors = DeckPalette.colors
   Row(
@@ -833,58 +840,6 @@ fun FinishSwatchRail(
     horizontalArrangement = Arrangement.spacedBy(10.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    // Optional custom card front photo trigger placed FIRST at the beginning of colors
-    if (onAddCustomPhotoClick != null) {
-      val hasCustomPhoto = !customFrontImageId.isNullOrBlank()
-      val customBitmap = rememberCardFrontBitmap(customFrontImageId)
-      Box(
-        modifier =
-          Modifier
-            .size(30.dp)
-            .clip(CircleShape)
-            .then(
-              if (hasCustomPhoto) Modifier.border(2.dp, colors.textPrimary, CircleShape)
-              else Modifier,
-            )
-            .clickable(
-              interactionSource = remember { MutableInteractionSource() },
-              indication = null,
-            ) { onAddCustomPhotoClick() }
-            .padding(if (hasCustomPhoto) 3.dp else 2.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        if (hasCustomPhoto && customBitmap != null) {
-          androidx.compose.foundation.Image(
-            bitmap = customBitmap,
-            contentDescription = "Custom card photo",
-            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-            modifier =
-              Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .border(1.dp, colors.borderSubtle, CircleShape),
-          )
-        } else {
-          Box(
-            modifier =
-              Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(colors.chipSurface)
-                .border(1.dp, colors.borderSubtle, CircleShape),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector = DeckIcons.Plus,
-              contentDescription = "Add custom card photo",
-              tint = colors.textPrimary,
-              modifier = Modifier.size(13.dp),
-            )
-          }
-        }
-      }
-    }
-
     CardFinish.entries.forEach { finish ->
       val selected = customFrontImageId == null && finish.id == selectedFinishId
       Box(
@@ -904,271 +859,6 @@ fun FinishSwatchRail(
         contentAlignment = Alignment.Center,
       ) {
         FinishSwatchDot(finish = finish, sizeDp = 24)
-      }
-    }
-  }
-}
-
-@Composable
-fun BackColorSwatchRail(
-  frontFinish: CardFinish,
-  backFinishId: String?,
-  customBackColorArgb: Long?,
-  matchedPhotoColorArgb: Long?,
-  onSelectBackFinish: (String?) -> Unit,
-  onSelectCustomBackColor: (Long?) -> Unit,
-) {
-  var showCustomBackDialog by remember { mutableStateOf(false) }
-  val colors = DeckPalette.colors
-
-  Row(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .horizontalScroll(rememberScrollState())
-        .padding(horizontal = 2.dp),
-    horizontalArrangement = Arrangement.spacedBy(10.dp),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    // 1. Custom shade picker button first
-    val hasCustomManualColor = customBackColorArgb != null && customBackColorArgb != matchedPhotoColorArgb
-    Box(
-      modifier =
-        Modifier
-          .size(30.dp)
-          .clip(CircleShape)
-          .then(
-            if (hasCustomManualColor) Modifier.border(2.dp, colors.textPrimary, CircleShape)
-            else Modifier,
-          )
-          .clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-          ) { showCustomBackDialog = true }
-          .padding(if (hasCustomManualColor) 3.dp else 2.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      val fillBrush =
-        if (hasCustomManualColor && customBackColorArgb != null) {
-          Brush.linearGradient(listOf(Color(customBackColorArgb), Color(customBackColorArgb)))
-        } else {
-          Brush.sweepGradient(
-            listOf(
-              Color(0xFFE5484D),
-              Color(0xFFF5A623),
-              Color(0xFF34C759),
-              Color(0xFF2E6CE6),
-              Color(0xFF8E4EC6),
-              Color(0xFFE5484D),
-            ),
-          )
-        }
-      Box(
-        modifier =
-          Modifier
-            .size(24.dp)
-            .clip(CircleShape)
-            .background(fillBrush)
-            .border(1.dp, colors.borderSubtle, CircleShape),
-        contentAlignment = Alignment.Center,
-      ) {
-        if (!hasCustomManualColor) {
-          Box(
-            modifier =
-              Modifier
-                .size(10.dp)
-                .clip(CircleShape)
-                .background(colors.surface),
-          )
-        }
-      }
-    }
-
-    // 2. Auto-matched dominant photo color dot (when a captured photo provided one)
-    if (matchedPhotoColorArgb != null) {
-      val selected = customBackColorArgb == matchedPhotoColorArgb
-      Box(
-        modifier =
-          Modifier
-            .size(30.dp)
-            .clip(CircleShape)
-            .then(
-              if (selected) Modifier.border(2.dp, colors.textPrimary, CircleShape)
-              else Modifier,
-            )
-            .clickable { onSelectCustomBackColor(matchedPhotoColorArgb) }
-            .padding(if (selected) 3.dp else 2.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        Box(
-          modifier =
-            Modifier
-              .size(24.dp)
-              .clip(CircleShape)
-              .background(Color(matchedPhotoColorArgb))
-              .border(1.dp, colors.borderSubtle, CircleShape),
-        )
-      }
-    }
-
-    // 3. All 16 CardFinish presets as manual back color options
-    val activeBackPresetId = backFinishId ?: frontFinish.id
-    CardFinish.entries.forEach { finish ->
-      val selected = customBackColorArgb == null && finish.id == activeBackPresetId
-      Box(
-        modifier =
-          Modifier
-            .size(30.dp)
-            .clip(CircleShape)
-            .then(
-              if (selected) Modifier.border(2.dp, colors.textPrimary, CircleShape)
-              else Modifier,
-            )
-            .clickable {
-              onSelectCustomBackColor(null)
-              onSelectBackFinish(if (finish.id == frontFinish.id) null else finish.id)
-            }
-            .padding(if (selected) 3.dp else 2.dp),
-        contentAlignment = Alignment.Center,
-      ) {
-        FinishSwatchDot(finish = finish, sizeDp = 24)
-      }
-    }
-  }
-
-  if (showCustomBackDialog) {
-    CustomBackColorPickerDialog(
-      initialArgb =
-        customBackColorArgb
-          ?: matchedPhotoColorArgb
-          ?: (frontFinish.baseColor.toArgb().toLong() and 0xFFFFFFFFL),
-      onDismiss = { showCustomBackDialog = false },
-      onApply = { chosenArgb ->
-        showCustomBackDialog = false
-        onSelectCustomBackColor(chosenArgb)
-      },
-    )
-  }
-}
-
-@Composable
-private fun CustomBackColorPickerDialog(
-  initialArgb: Long,
-  onDismiss: () -> Unit,
-  onApply: (Long) -> Unit,
-) {
-  val initialHsv =
-    remember(initialArgb) {
-      FloatArray(3).also { hsv ->
-        android.graphics.Color.colorToHSV((initialArgb and 0xFFFFFFFFL).toInt(), hsv)
-      }
-    }
-  var hue by remember { mutableFloatStateOf(initialHsv[0]) }
-  var sat by remember { mutableFloatStateOf(initialHsv[1].coerceIn(0.05f, 1f)) }
-  var value by remember { mutableFloatStateOf(initialHsv[2].coerceIn(0.08f, 0.96f)) }
-
-  val currentColorInt =
-    remember(hue, sat, value) {
-      android.graphics.Color.HSVToColor(floatArrayOf(hue, sat, value))
-    }
-  val currentColorArgb = 0xFF000000L or (currentColorInt.toLong() and 0x00FFFFFFL)
-
-  val colors = DeckPalette.colors
-  androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
-    Column(
-      modifier =
-        Modifier
-          .fillMaxWidth()
-          .clip(RoundedCornerShape(22.dp))
-          .background(colors.surface)
-          .padding(20.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Text(
-          text = "Back color",
-          fontSize = 17.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = colors.textPrimary,
-        )
-        Box(
-          modifier =
-            Modifier
-              .size(28.dp)
-              .clip(CircleShape)
-              .background(Color(currentColorArgb))
-              .border(1.dp, colors.borderSubtle, CircleShape),
-        )
-      }
-
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(text = "Hue", fontSize = 12.sp, color = colors.textSecondary)
-        androidx.compose.material3.Slider(
-          value = hue,
-          onValueChange = { hue = it },
-          valueRange = 0f..360f,
-          colors =
-            androidx.compose.material3.SliderDefaults.colors(
-              thumbColor = colors.primaryAction,
-              activeTrackColor = colors.primaryAction,
-            ),
-        )
-        Text(text = "Richness", fontSize = 12.sp, color = colors.textSecondary)
-        androidx.compose.material3.Slider(
-          value = sat,
-          onValueChange = { sat = it },
-          valueRange = 0f..1f,
-          colors =
-            androidx.compose.material3.SliderDefaults.colors(
-              thumbColor = colors.primaryAction,
-              activeTrackColor = colors.primaryAction,
-            ),
-        )
-        Text(text = "Brightness", fontSize = 12.sp, color = colors.textSecondary)
-        androidx.compose.material3.Slider(
-          value = value,
-          onValueChange = { value = it },
-          valueRange = 0.06f..0.96f,
-          colors =
-            androidx.compose.material3.SliderDefaults.colors(
-              thumbColor = colors.primaryAction,
-              activeTrackColor = colors.primaryAction,
-            ),
-        )
-      }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        androidx.compose.material3.Button(
-          onClick = onDismiss,
-          shape = CircleShape,
-          colors =
-            androidx.compose.material3.ButtonDefaults.buttonColors(
-              containerColor = colors.chipSurface,
-              contentColor = colors.textPrimary,
-            ),
-          modifier = Modifier.weight(1f).height(44.dp),
-        ) {
-          Text(text = "Cancel", fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        }
-        androidx.compose.material3.Button(
-          onClick = { onApply(currentColorArgb) },
-          shape = CircleShape,
-          colors =
-            androidx.compose.material3.ButtonDefaults.buttonColors(
-              containerColor = colors.primaryAction,
-              contentColor = colors.onPrimaryAction,
-            ),
-          modifier = Modifier.weight(1.3f).height(44.dp),
-        ) {
-          Text(text = "Apply", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        }
       }
     }
   }
