@@ -161,23 +161,30 @@ fun CardCustomPhotoCoordinator(
       contract = ActivityResultContracts.StartIntentSenderForResult(),
     ) { result ->
       if (result.resultCode == Activity.RESULT_OK) {
-        val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-        val scannedUri = scanResult?.pages?.firstOrNull()?.imageUri
+        val scannedUri =
+          runCatching {
+            GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+              ?.pages
+              ?.firstOrNull()
+              ?.imageUri
+          }.getOrNull()
         if (scannedUri != null) {
           isDecodingUri = true
           scope.launch {
             val savedResult =
-              withContext(Dispatchers.IO) {
-                val decoded = decodeOrientedBitmap(context, scannedUri) ?: return@withContext null
-                val framed = fitScannedCardToFrame(decoded)
-                if (framed !== decoded) {
-                  decoded.recycle()
+              runCatching {
+                withContext(Dispatchers.IO) {
+                  val decoded = decodeOrientedBitmap(context, scannedUri) ?: return@withContext null
+                  val framed = fitScannedCardToFrame(decoded)
+                  if (framed !== decoded) {
+                    decoded.recycle()
+                  }
+                  val analysis = analyzeCapturedCardColor(framed)
+                  // Keep framed unrecycled: CardImageVault caches framed.asImageBitmap() in memoryCache.
+                  val savedId = CardImageVault.saveCardFront(context, framed)
+                  savedId to analysis
                 }
-                val analysis = analyzeCapturedCardColor(framed)
-                val savedId = CardImageVault.saveCardFront(context, framed)
-                framed.recycle()
-                savedId to analysis
-              }
+              }.getOrNull()
             isDecodingUri = false
             if (savedResult != null) {
               haptics.performHapticFeedback(HapticFeedbackType.LongPress)
