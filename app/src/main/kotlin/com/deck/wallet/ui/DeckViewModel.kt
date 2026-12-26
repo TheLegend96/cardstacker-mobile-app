@@ -43,7 +43,7 @@ data class DeckUiState(
 ) {
   companion object {
     const val FREE_PIP_FLOAT_ALLOWANCE = 5
-    const val FREE_CREDIT_CARD_LIMIT = 5
+    const val FREE_CREDIT_CARD_LIMIT = 4
     const val FREE_SAVINGS_CARD_LIMIT = 2
   }
 

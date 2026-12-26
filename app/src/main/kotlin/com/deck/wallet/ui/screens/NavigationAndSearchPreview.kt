@@ -3381,7 +3381,7 @@ fun GlobalUsUkWalletStackPreview() {
 )
 @Composable
 fun AppIconLightAndDarkShowcasePreview() {
-  val lightGrad = Brush.linearGradient(listOf(Color(0xFFFEFEFE), Color(0xFFEDF0F5), Color(0xFFD9DFE7)))
+  val lightGrad = Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF7F9FC), Color(0xFFE5EBF3)))
   val darkGrad =
     Brush.radialGradient(
       colors = listOf(Color(0xFF242936), Color(0xFF161922), Color(0xFF0D0E13)),
@@ -3428,7 +3428,7 @@ fun AppIconLightAndDarkShowcasePreview() {
             modifier = Modifier.size(134.dp),
           )
         }
-        Text("Light Squircle", fontSize = 12.sp, color = Color(0xFF9EA2AF))
+        Text("White Pearl Launcher", fontSize = 12.sp, color = Color(0xFF9EA2AF))
       }
 
       Column(
@@ -3436,24 +3436,10 @@ fun AppIconLightAndDarkShowcasePreview() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Box(
-          modifier =
-            Modifier
-              .size(120.dp)
-              .shadow(10.dp, RoundedCornerShape(28.dp))
-              .clip(RoundedCornerShape(28.dp))
-              .background(darkGrad)
-              .border(1.dp, Color(0x18FFFFFF), RoundedCornerShape(28.dp)),
-          contentAlignment = Alignment.Center,
-        ) {
-          Image(
-            painter = painterResource(id = R.drawable.ic_launcher_foreground_img),
-            contentDescription = "Dark icon",
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.size(134.dp),
-          )
+        DeckTheme(preference = ThemePreference.DARK, darkTone = DarkSurfaceTone.NEAR_DARK) {
+          WalletBrandMedallion(sizeDp = 120.dp)
         }
-        Text("Dark Squircle", fontSize = 12.sp, color = Color(0xFF9EA2AF))
+        Text("Dark Splash / Lock", fontSize = 12.sp, color = Color(0xFF9EA2AF))
       }
     }
 

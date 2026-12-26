@@ -1644,6 +1644,48 @@ private fun EmptyWalletDottedStage(
 }
 
 @Composable
+internal fun WalletBrandMedallion(
+  sizeDp: androidx.compose.ui.unit.Dp = 96.dp,
+  modifier: Modifier = Modifier,
+) {
+  val colors = DeckPalette.colors
+  val medallionBrush =
+    if (colors.isDark) {
+      Brush.radialGradient(
+        listOf(Color(0xFF242936), Color(0xFF161922), Color(0xFF0D0E13)),
+      )
+    } else {
+      Brush.linearGradient(
+        listOf(Color(0xFFFFFFFF), Color(0xFFF7F9FC), Color(0xFFE5EBF3)),
+      )
+    }
+  val ringColor = if (colors.isDark) Color(0x22FFFFFF) else colors.hairline
+
+  Box(
+    modifier =
+      modifier
+        .size(sizeDp)
+        .shadow(
+          elevation = if (colors.isDark) 14.dp else 8.dp,
+          shape = CircleShape,
+          ambientColor = Color(0x22000000),
+          spotColor = Color(0x30000000),
+        )
+        .clip(CircleShape)
+        .background(medallionBrush)
+        .border(0.8.dp, ringColor, CircleShape),
+    contentAlignment = Alignment.Center,
+  ) {
+    Image(
+      painter = painterResource(id = R.drawable.walletdeck_emblem),
+      contentDescription = "WalletDeck",
+      contentScale = ContentScale.Fit,
+      modifier = Modifier.size(sizeDp * 0.68f),
+    )
+  }
+}
+
+@Composable
 private fun LockScreen(
   error: String?,
   onUnlock: () -> Unit,
@@ -1664,12 +1706,7 @@ private fun LockScreen(
       modifier = Modifier.size(116.dp),
       contentAlignment = Alignment.Center,
     ) {
-      Image(
-        painter = painterResource(id = R.drawable.walletdeck_emblem),
-        contentDescription = "WalletDeck locked",
-        contentScale = ContentScale.Fit,
-        modifier = Modifier.size(96.dp),
-      )
+      WalletBrandMedallion(sizeDp = 100.dp)
       CalmChromeCircleButton(
         icon = DeckIcons.Lock,
         contentDescription = "Locked",

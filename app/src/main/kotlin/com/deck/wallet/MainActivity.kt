@@ -7,7 +7,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
 import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.PersistableBundle
@@ -44,12 +46,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.deck.wallet.data.SettingsStore
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.DeckFilter
+import com.deck.wallet.model.ThemePreference
 import com.deck.wallet.pip.PipController
 import com.deck.wallet.security.BiometricHelper
 import com.deck.wallet.shortcuts.DeckIntents
@@ -63,6 +68,7 @@ import com.deck.wallet.ui.screens.PaywallPricingDisplay
 import com.deck.wallet.ui.screens.PipReadingOverlay
 import com.deck.wallet.ui.screens.ProPaywallTrigger
 import com.deck.wallet.ui.screens.SettingsSheet
+import com.deck.wallet.ui.screens.WalletBrandMedallion
 import com.deck.wallet.ui.screens.WalletDeckProPlan
 import com.deck.wallet.ui.screens.WalletDeckProSheet
 import com.deck.wallet.ui.theme.DeckHaptics
@@ -102,7 +108,24 @@ class MainActivity : FragmentActivity() {
     super.onCreate(savedInstanceState)
     isInPipMode = isInPictureInPictureMode
     pendingShortcut = parseShortcutIntent(intent)
+
+    val bootSettings = SettingsStore(this).load()
+    val systemDark =
+      (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val bootDark =
+      when (bootSettings.themePreference) {
+        ThemePreference.DARK -> true
+        ThemePreference.LIGHT -> false
+        ThemePreference.SYSTEM -> systemDark
+      }
+    window.setBackgroundDrawable(
+      ColorDrawable(if (bootDark) AndroidColor.parseColor("#0E0F13") else AndroidColor.parseColor("#E6E6E9")),
+    )
     enableEdgeToEdge()
+    WindowCompat.getInsetsController(window, window.decorView).apply {
+      isAppearanceLightStatusBars = !bootDark
+      isAppearanceLightNavigationBars = !bootDark
+    }
 
     setContent {
       val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -577,14 +600,9 @@ class MainActivity : FragmentActivity() {
             ) {
               Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
               ) {
-                Image(
-                  painter = painterResource(id = R.drawable.walletdeck_emblem),
-                  contentDescription = "WalletDeck",
-                  contentScale = ContentScale.Fit,
-                  modifier = Modifier.size(86.dp),
-                )
+                WalletBrandMedallion(sizeDp = 96.dp)
                 Column(
                   horizontalAlignment = Alignment.CenterHorizontally,
                   verticalArrangement = Arrangement.spacedBy(4.dp),

@@ -163,7 +163,7 @@ fun WalletDeckProSheetContent(
 
   val statusText =
     when (trigger) {
-      ProPaywallTrigger.CREDIT_LIMIT -> "5 of 5 free credit slots used"
+      ProPaywallTrigger.CREDIT_LIMIT -> "4 of 4 free credit slots used"
       ProPaywallTrigger.SAVINGS_LIMIT -> "2 of 2 free savings slots used"
       ProPaywallTrigger.PIP_LIMIT -> "0 of $freeFloatsTotal free floats left"
       ProPaywallTrigger.GENERAL ->
