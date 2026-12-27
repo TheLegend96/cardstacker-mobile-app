@@ -104,6 +104,14 @@ import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.deck.wallet.BuildConfig
 import com.deck.wallet.R
 import com.deck.wallet.ui.theme.DeckPalette
 import kotlinx.coroutines.Dispatchers
@@ -117,6 +125,7 @@ enum class SettingsPage(val title: String) {
   PRIVACY("Privacy & lock"),
   FEEDBACK("Haptics & audio"),
   BACKUP("Backup & data"),
+  ABOUT("About & legal"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -500,6 +509,16 @@ fun SettingsSheetContent(
                   currentPage = SettingsPage.BACKUP
                 },
               )
+              HairlineDivider()
+
+              SettingsDrillRow(
+                title = "About & legal",
+                value = "v${BuildConfig.VERSION_NAME}",
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  currentPage = SettingsPage.ABOUT
+                },
+              )
             }
 
             val rootSampleCount = cards.count { DemoSampleDeck.isSampleCard(it) }
@@ -530,7 +549,7 @@ fun SettingsSheetContent(
               }
             }
 
-            if (isProUnlocked) {
+            if (isProUnlocked && BuildConfig.IS_DEMO_BUILD) {
               Box(
                 modifier =
                   Modifier
@@ -803,6 +822,119 @@ fun SettingsSheetContent(
                 onTriggered = { confirmClear = true },
               )
             }
+          }
+        }
+
+        SettingsPage.ABOUT -> {
+          var activeLegalDoc by remember { mutableStateOf<String?>(null) }
+
+          Column(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            SettingsCardContainer {
+              SettingsActionRow(
+                title = "WalletDeck v${BuildConfig.VERSION_NAME}",
+                subtitle = "Encrypted offline vault · Zero network permissions",
+                enabled = false,
+                onClick = {},
+              )
+              HairlineDivider()
+              SettingsActionRow(
+                title = "Privacy policy",
+                subtitle = "Read offline privacy summary or open online",
+                enabled = true,
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  activeLegalDoc = "privacy"
+                },
+              )
+              HairlineDivider()
+              SettingsActionRow(
+                title = "Terms of service",
+                subtitle = "Offline storage & Google Play purchase terms",
+                enabled = true,
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  activeLegalDoc = "terms"
+                },
+              )
+              HairlineDivider()
+              SettingsActionRow(
+                title = "Contact support",
+                subtitle = BuildConfig.SUPPORT_EMAIL,
+                enabled = true,
+                onClick = {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                  clipboard.setPrimaryClip(ClipData.newPlainText("Support email", BuildConfig.SUPPORT_EMAIL))
+                  val opened =
+                    runCatching {
+                      context.startActivity(
+                        Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${BuildConfig.SUPPORT_EMAIL}")),
+                      )
+                      true
+                    }.getOrDefault(false)
+                  if (!opened) {
+                    Toast.makeText(
+                      context,
+                      "Copied ${BuildConfig.SUPPORT_EMAIL}",
+                      Toast.LENGTH_SHORT,
+                    ).show()
+                  }
+                },
+              )
+            }
+          }
+
+          activeLegalDoc?.let { doc ->
+            val isPrivacy = doc == "privacy"
+            val docUrl = if (isPrivacy) BuildConfig.PRIVACY_POLICY_URL else BuildConfig.TERMS_URL
+            AlertDialog(
+              onDismissRequest = { activeLegalDoc = null },
+              containerColor = colors.surface,
+              titleContentColor = colors.textPrimary,
+              textContentColor = colors.textSecondary,
+              title = {
+                Text(
+                  text = if (isPrivacy) "Privacy Policy" else "Terms of Service",
+                  fontSize = 18.sp,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              },
+              text = {
+                Text(
+                  text =
+                    if (isPrivacy) {
+                      "WalletDeck strips all network permissions at build time and collects zero analytics, card data, or personal identifiers. Card details and scanned cover images are encrypted on-device with the Android Keystore, and Pro purchases are processed natively by Google Play."
+                    } else {
+                      "WalletDeck is an offline card organizer for storing reference card details locally on your phone. Uninstalling clears local storage unless you export an encrypted .deck backup. WalletDeck Pro is a one-time Google Play purchase managed under Google Play Terms."
+                    },
+                  fontSize = 13.5.sp,
+                  lineHeight = 20.sp,
+                )
+              },
+              dismissButton = {
+                TextButton(
+                  onClick = {
+                    runCatching {
+                      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(docUrl)))
+                    }
+                    activeLegalDoc = null
+                  },
+                ) {
+                  Text("Open in browser", color = colors.textSecondary)
+                }
+              },
+              confirmButton = {
+                TextButton(onClick = { activeLegalDoc = null }) {
+                  Text("Done", color = colors.coral)
+                }
+              },
+            )
           }
         }
       }

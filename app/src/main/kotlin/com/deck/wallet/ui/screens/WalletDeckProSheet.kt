@@ -122,6 +122,8 @@ fun WalletDeckProSheet(
   trigger: ProPaywallTrigger = ProPaywallTrigger.GENERAL,
   initialPlan: WalletDeckProPlan = WalletDeckProPlan.LIFETIME,
   pricing: PaywallPricingDisplay = PaywallPricingDisplay(),
+  isPurchasing: Boolean = false,
+  statusNote: String? = null,
   onContinue: (WalletDeckProPlan) -> Unit,
   onRestorePurchase: () -> Unit,
   onDismiss: () -> Unit,
@@ -146,6 +148,8 @@ fun WalletDeckProSheet(
       onSelectPlan = { selectedPlan = it },
       lifetimePriceLabel = pricing.lifetimeFormatted,
       footerProviderText = pricing.currencyHint,
+      isPurchasing = isPurchasing,
+      statusNote = statusNote,
       onContinue = { onContinue(selectedPlan) },
       onRestorePurchase = onRestorePurchase,
       onDismiss = onDismiss,
@@ -177,6 +181,8 @@ fun WalletDeckProSheetContent(
   onSelectPlan: (WalletDeckProPlan) -> Unit = {},
   lifetimePriceLabel: String = "$9.99",
   footerProviderText: String = "Billed via Google Play",
+  isPurchasing: Boolean = false,
+  statusNote: String? = null,
   onContinue: () -> Unit = {},
   onRestorePurchase: () -> Unit = {},
   onTermsClick: (() -> Unit)? = null,
@@ -515,19 +521,30 @@ fun WalletDeckProSheetContent(
           .fillMaxWidth()
           .height(50.dp)
           .clip(CircleShape)
-          .background(colors.primaryAction)
-          .clickable {
+          .background(colors.primaryAction.copy(alpha = if (isPurchasing) 0.72f else 1f))
+          .clickable(enabled = !isPurchasing) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             onContinue()
           },
       contentAlignment = Alignment.Center,
     ) {
       Text(
-        text = "Unlock Lifetime · $lifetimePriceLabel",
+        text = if (isPurchasing) "Opening Google Play..." else "Unlock Lifetime · $lifetimePriceLabel",
         style = TextStyle(fontFeatureSettings = "tnum"),
         fontSize = 15.5.sp,
         fontWeight = FontWeight.Bold,
         color = colors.onPrimaryAction,
+      )
+    }
+
+    if (!statusNote.isNullOrBlank()) {
+      Spacer(Modifier.height(10.dp))
+      Text(
+        text = statusNote,
+        fontSize = 12.sp,
+        color = colors.coral,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 8.dp),
       )
     }
 

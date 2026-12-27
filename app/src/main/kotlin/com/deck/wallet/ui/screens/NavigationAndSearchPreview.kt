@@ -4500,7 +4500,7 @@ fun SettingsAboutLegalSubpagePreview() {
         GuidePreviewEntry(
           icon = DeckIcons.Edit,
           title = "Contact & support",
-          body = "support@walletdeck.app",
+          body = "pruthvirajmane96@gmail.com",
         ),
         GuidePreviewEntry(
           icon = DeckIcons.SettingsCog,

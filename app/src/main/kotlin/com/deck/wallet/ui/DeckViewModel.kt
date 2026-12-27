@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.deck.wallet.BuildConfig
 import com.deck.wallet.data.CardImageVault
 import com.deck.wallet.data.EncryptedCardVault
 import com.deck.wallet.data.SettingsStore
@@ -126,7 +127,9 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch {
       val storedCards = vault.loadCards().sortedWith(compareByDescending { it.pinned })
       val savedCards =
-        if (storedCards.isEmpty() && !demoPrefs.getBoolean("demo_seeded", false)) {
+        if (!BuildConfig.IS_DEMO_BUILD) {
+          storedCards
+        } else if (storedCards.isEmpty() && !demoPrefs.getBoolean("demo_seeded", false)) {
           val sample = DemoSampleDeck.cards(initialSettings.region)
           demoPrefs.edit()
             .putBoolean("demo_seeded", true)
@@ -146,7 +149,12 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
           demoPrefs.edit().putBoolean("demo_v14_pack_seeded", true).apply()
           storedCards
         }
-      val isPro = demoPrefs.getBoolean("pro_unlocked", false)
+      val isPro =
+        if (BuildConfig.IS_DEMO_BUILD) {
+          demoPrefs.getBoolean("pro_unlocked", false)
+        } else {
+          demoPrefs.getBoolean("play_pro_verified", false)
+        }
       val baseSettings =
         if (!isPro && initialSettings.viewMode != DeckViewMode.STACK) {
           initialSettings.copy(viewMode = DeckViewMode.STACK).also { settingsStore.save(it) }
@@ -161,8 +169,16 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
         }
       _uiState.update { state ->
         val savedPlan =
-          demoPrefs.getString("pro_plan", null)?.let { name ->
-            runCatching { WalletDeckProPlan.valueOf(name) }.getOrNull()
+          if (isPro) {
+            if (BuildConfig.IS_DEMO_BUILD) {
+              demoPrefs.getString("pro_plan", null)?.let { name ->
+                runCatching { WalletDeckProPlan.valueOf(name) }.getOrNull()
+              } ?: WalletDeckProPlan.LIFETIME
+            } else {
+              WalletDeckProPlan.LIFETIME
+            }
+          } else {
+            null
           }
         state.copy(
           cards = savedCards,
@@ -505,6 +521,26 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
   fun dismissSampleGuide() {
     demoPrefs.edit().putBoolean("sample_guide_dismissed", true).apply()
     _uiState.update { it.copy(sampleGuideDismissed = true) }
+  }
+
+  fun syncPlayProEntitlement(owned: Boolean) {
+    demoPrefs.edit()
+      .putBoolean("play_pro_verified", owned)
+      .apply()
+    val currentSettings = _uiState.value.settings
+    val safeSettings =
+      if (!owned && currentSettings.viewMode != DeckViewMode.STACK) {
+        currentSettings.copy(viewMode = DeckViewMode.STACK).also { settingsStore.save(it) }
+      } else {
+        currentSettings
+      }
+    _uiState.update {
+      it.copy(
+        isProUnlocked = owned,
+        proPlanType = if (owned) WalletDeckProPlan.LIFETIME else null,
+        settings = safeSettings,
+      )
+    }
   }
 
   fun unlockProDemo(plan: WalletDeckProPlan) {

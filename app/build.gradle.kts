@@ -33,11 +33,37 @@ android {
     create("prod") {
       dimension = "distribution"
       applicationId = "com.deck.wallet"
+      buildConfigField("boolean", "IS_DEMO_BUILD", "false")
+      buildConfigField("boolean", "ENABLE_PLAY_BILLING", "true")
+      buildConfigField(
+        "String",
+        "PRIVACY_POLICY_URL",
+        "\"https://thelegend96.github.io/cardstacker-mobile-app/privacy-policy.html\"",
+      )
+      buildConfigField(
+        "String",
+        "TERMS_URL",
+        "\"https://thelegend96.github.io/cardstacker-mobile-app/terms.html\"",
+      )
+      buildConfigField("String", "SUPPORT_EMAIL", "\"pruthvirajmane96@gmail.com\"")
     }
     create("demo") {
       dimension = "distribution"
       applicationId = "com.deck.wallet.demo"
       versionName = "0.2.23-demo.32"
+      buildConfigField("boolean", "IS_DEMO_BUILD", "true")
+      buildConfigField("boolean", "ENABLE_PLAY_BILLING", "false")
+      buildConfigField(
+        "String",
+        "PRIVACY_POLICY_URL",
+        "\"https://thelegend96.github.io/cardstacker-mobile-app/privacy-policy.html\"",
+      )
+      buildConfigField(
+        "String",
+        "TERMS_URL",
+        "\"https://thelegend96.github.io/cardstacker-mobile-app/terms.html\"",
+      )
+      buildConfigField("String", "SUPPORT_EMAIL", "\"pruthvirajmane96@gmail.com\"")
     }
   }
 
@@ -74,7 +100,7 @@ android {
   buildFeatures {
     compose = true
     aidl = false
-    buildConfig = false
+    buildConfig = true
     shaders = false
   }
 
@@ -120,6 +146,7 @@ dependencies {
 
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.play.services.mlkit.document.scanner)
+  implementation(libs.play.billing.ktx)
 
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)

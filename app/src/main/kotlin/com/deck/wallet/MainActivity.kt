@@ -52,6 +52,8 @@ import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.deck.wallet.BuildConfig
+import com.deck.wallet.billing.DeckBillingManager
 import com.deck.wallet.data.SettingsStore
 import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
@@ -104,11 +106,21 @@ class MainActivity : FragmentActivity() {
   private var activeCardBounds: Rect? = null
   private var pendingShortcut by mutableStateOf<PendingShortcutAction?>(null)
   private var clipboardWipeJob: Job? = null
+  private lateinit var billingManager: DeckBillingManager
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     isInPipMode = isInPictureInPictureMode
     pendingShortcut = parseShortcutIntent(intent)
+    billingManager =
+      DeckBillingManager(
+        context = this,
+        enabled = BuildConfig.ENABLE_PLAY_BILLING,
+        onEntitlementChanged = { owned ->
+          viewModel.syncPlayProEntitlement(owned)
+        },
+      )
+    billingManager.start()
 
     val bootSettings = SettingsStore(this).load()
     val systemDark =
@@ -130,6 +142,7 @@ class MainActivity : FragmentActivity() {
 
     setContent {
       val state by viewModel.uiState.collectAsStateWithLifecycle()
+      val billingState by billingManager.uiState.collectAsStateWithLifecycle()
       var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
       var proPaywallTrigger by remember { mutableStateOf<ProPaywallTrigger?>(null) }
       var celebratingCard by remember { mutableStateOf<CardAddedTransition?>(null) }
@@ -526,32 +539,59 @@ class MainActivity : FragmentActivity() {
             null -> Unit
           }
 
+          LaunchedEffect(state.isProUnlocked, proPaywallTrigger) {
+            if (state.isProUnlocked && proPaywallTrigger != null) {
+              proPaywallTrigger = null
+            }
+          }
+
           proPaywallTrigger?.let { trigger ->
+            val basePricing = PaywallPricingDisplay.forRegion(state.settings.region)
+            val resolvedPricing =
+              billingState.formattedPrice?.let { livePrice ->
+                basePricing.copy(
+                  lifetimeFormatted = livePrice,
+                  currencyHint = "Billed via Google Play",
+                )
+              } ?: basePricing
             WalletDeckProSheet(
               userCardsCount = state.userCardsCount,
               freeCardLimit = com.deck.wallet.ui.DeckUiState.FREE_TOTAL_CARD_LIMIT,
               trigger = trigger,
               initialPlan = state.proPlanType ?: WalletDeckProPlan.LIFETIME,
-              pricing = PaywallPricingDisplay.forRegion(state.settings.region),
+              pricing = resolvedPricing,
+              isPurchasing = billingState.isPurchasing,
+              statusNote = billingState.statusMessage,
               onContinue = { plan ->
-                viewModel.unlockProDemo(plan)
-                proPaywallTrigger = null
-                Toast.makeText(
-                  this@MainActivity,
-                  "WalletDeck Pro (${plan.name.lowercase()}) unlocked in demo mode",
-                  Toast.LENGTH_SHORT,
-                ).show()
+                if (BuildConfig.ENABLE_PLAY_BILLING) {
+                  billingManager.launchLifetimePurchase(this@MainActivity)
+                } else {
+                  viewModel.unlockProDemo(plan)
+                  proPaywallTrigger = null
+                  Toast.makeText(
+                    this@MainActivity,
+                    "WalletDeck Pro (${plan.name.lowercase()}) unlocked in demo mode",
+                    Toast.LENGTH_SHORT,
+                  ).show()
+                }
               },
               onRestorePurchase = {
-                viewModel.unlockProDemo(WalletDeckProPlan.LIFETIME)
-                proPaywallTrigger = null
-                Toast.makeText(
-                  this@MainActivity,
-                  "Pro access restored in demo mode",
-                  Toast.LENGTH_SHORT,
-                ).show()
+                if (BuildConfig.ENABLE_PLAY_BILLING) {
+                  billingManager.restorePurchases()
+                } else {
+                  viewModel.unlockProDemo(WalletDeckProPlan.LIFETIME)
+                  proPaywallTrigger = null
+                  Toast.makeText(
+                    this@MainActivity,
+                    "Pro access restored in demo mode",
+                    Toast.LENGTH_SHORT,
+                  ).show()
+                }
               },
-              onDismiss = { proPaywallTrigger = null },
+              onDismiss = {
+                billingManager.clearStatusMessage()
+                proPaywallTrigger = null
+              },
             )
           }
 
@@ -682,6 +722,16 @@ class MainActivity : FragmentActivity() {
       DeckIntents.ACTION_OPEN_ADD -> PendingShortcutAction.OpenAdd
       else -> null
     }
+
+  override fun onResume() {
+    super.onResume()
+    billingManager.refreshPurchases()
+  }
+
+  override fun onDestroy() {
+    billingManager.destroy()
+    super.onDestroy()
+  }
 
   override fun onStop() {
     super.onStop()
