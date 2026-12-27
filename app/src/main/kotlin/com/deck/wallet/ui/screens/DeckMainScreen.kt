@@ -16,9 +16,13 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
@@ -144,6 +148,7 @@ import com.deck.wallet.ui.components.CoachmarkSpotlightOverlay
 import com.deck.wallet.ui.components.DeckMotion
 import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.FlippableCard
+import com.deck.wallet.ui.components.NetworkWordmark
 import com.deck.wallet.ui.components.WalletBottomDockHost
 import com.deck.wallet.ui.components.WalletDeckTopHeader
 import com.deck.wallet.ui.components.WalletHardwareMetrics
@@ -291,8 +296,23 @@ fun DeckMainScreen(
   var dockBoundsRoot by remember { mutableStateOf<Rect?>(null) }
   var frontCardBoundsRoot by remember { mutableStateOf<Rect?>(null) }
 
+  val isPreviewMode = LocalInspectionMode.current
+  var coachmarkRevealReady by remember(entranceEpoch, showSampleGuide) { mutableStateOf(isPreviewMode) }
+  LaunchedEffect(showSampleGuide, holdCollapsedForReveal, entranceEpoch, isPreviewMode) {
+    if (isPreviewMode) {
+      coachmarkRevealReady = true
+    } else if (showSampleGuide && !holdCollapsedForReveal) {
+      coachmarkRevealReady = false
+      kotlinx.coroutines.delay(460L)
+      coachmarkRevealReady = true
+    } else {
+      coachmarkRevealReady = false
+    }
+  }
+
   val coachmarkVisible =
     showSampleGuide &&
+      coachmarkRevealReady &&
       sampleCardsCount > 0 &&
       stageActiveCard != null &&
       !isFlipped &&
@@ -508,7 +528,7 @@ fun DeckMainScreen(
 
     AnimatedVisibility(
       visible = coachmarkVisible,
-      enter = fadeIn(tween(240)),
+      enter = fadeIn(tween(380, easing = FastOutSlowInEasing)),
       exit = fadeOut(tween(180)),
       modifier = Modifier.fillMaxSize().zIndex(2000f),
     ) {
@@ -1576,16 +1596,58 @@ private fun EmptyWalletDottedStage(
     }
 
   val isPreview = LocalInspectionMode.current
-  val entranceSheen = remember { Animatable(if (isPreview) 0.38f else -0.35f) }
+  val centerDropProgress = remember { Animatable(if (isPreview) 1f else 0f) }
+  val leftWingDropProgress = remember { Animatable(if (isPreview) 1f else 0f) }
+  val rightWingDropProgress = remember { Animatable(if (isPreview) 1f else 0f) }
+
   LaunchedEffect(isPreview) {
     if (!isPreview) {
-      kotlinx.coroutines.delay(140L)
-      entranceSheen.animateTo(
-        targetValue = 1.35f,
-        animationSpec = tween(durationMillis = 880, easing = FastOutSlowInEasing),
-      )
+      launch {
+        centerDropProgress.animateTo(
+          targetValue = 1f,
+          animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+        )
+      }
+      launch {
+        kotlinx.coroutines.delay(85L)
+        leftWingDropProgress.animateTo(
+          targetValue = 1f,
+          animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+        )
+      }
+      launch {
+        kotlinx.coroutines.delay(145L)
+        rightWingDropProgress.animateTo(
+          targetValue = 1f,
+          animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+        )
+      }
     }
   }
+
+  val driftTransition = rememberInfiniteTransition(label = "empty_wings_drift")
+  val leftWingDriftDp by
+    driftTransition.animateFloat(
+      initialValue = -2.2f,
+      targetValue = 2.2f,
+      animationSpec =
+        infiniteRepeatable(
+          animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
+          repeatMode = RepeatMode.Reverse,
+        ),
+      label = "left_wing_drift_y",
+    )
+  val rightWingDriftDp by
+    driftTransition.animateFloat(
+      initialValue = 2.2f,
+      targetValue = -2.2f,
+      animationSpec =
+        infiniteRepeatable(
+          animation = tween(durationMillis = 4600, easing = FastOutSlowInEasing),
+          repeatMode = RepeatMode.Reverse,
+        ),
+      label = "right_wing_drift_y",
+    )
 
   Box(modifier = modifier.fillMaxSize()) {
     WalletDeckTopHeader(
@@ -1599,137 +1661,183 @@ private fun EmptyWalletDottedStage(
         Modifier
           .align(Alignment.Center)
           .fillMaxWidth()
-          .padding(horizontal = 28.dp),
+          .padding(horizontal = 24.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      val dashedBorderColor = colors.textMuted.copy(alpha = if (colors.isDark) 0.34f else 0.42f)
-      val cardFillColor = colors.surface.copy(alpha = if (colors.isDark) 0.62f else 0.76f)
-      val skeletonTint = colors.textMuted.copy(alpha = if (colors.isDark) 0.20f else 0.24f)
+      val leftT = leftWingDropProgress.value
+      val rightT = rightWingDropProgress.value
+      val centerT = centerDropProgress.value
+      val driftScale = if (isPreview) 0f else 1f
 
       Box(
         modifier =
           Modifier
             .fillMaxWidth()
-            .widthIn(max = 360.dp)
-            .aspectRatio(5f / 3f)
-            .clip(RoundedCornerShape(22.dp))
-            .background(cardFillColor)
-            .clickable {
-              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-              onAddCard()
-            },
+            .height(236.dp),
         contentAlignment = Alignment.Center,
       ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-          // One-shot soft specular sweep across empty card face on arrival
-          val sweep = entranceSheen.value
-          if (sweep in -0.3f..1.3f) {
-            val startX = size.width * sweep
-            drawRect(
-              brush =
-                Brush.linearGradient(
-                  colors =
-                    listOf(
-                      Color.Transparent,
-                      Color.White.copy(alpha = if (colors.isDark) 0.055f else 0.28f),
-                      Color.Transparent,
-                    ),
-                  start = Offset(startX - size.width * 0.28f, 0f),
-                  end = Offset(startX + size.width * 0.28f, size.height),
-                ),
-            )
-          }
+        // Left floating Mastercard wing (drops softly from top, stays anchored with whisper-soft drift)
+        EmptyWingCardSilhouette(
+          tint = if (colors.isDark) Color(0xFF1A1C23) else Color(0xFFE7E8EE),
+          chipTint = if (colors.isDark) Color(0x28FFFFFF) else Color(0x18000000),
+          networkMark = CardNetwork.MASTERCARD,
+          networkInk = if (colors.isDark) Color(0xFF8C92A4) else Color(0xFF6B7280),
+          dark = colors.isDark,
+          modifier =
+            Modifier
+              .width(188.dp)
+              .aspectRatio(5f / 3f)
+              .offset(
+                x = lerp(-24f, -78f, leftT).dp,
+                y = (lerp(-64f, -26f, leftT) + leftWingDriftDp * driftScale).dp,
+              )
+              .graphicsLayer {
+                rotationZ = lerp(-2f, -11f, leftT)
+                alpha = leftT * (if (colors.isDark) 0.90f else 0.96f)
+              },
+        )
 
-          val strokeWidthPx = 1.5.dp.toPx()
-          val inset = strokeWidthPx / 2f
-          val radiusPx = 22.dp.toPx()
-          drawRoundRect(
-            color = dashedBorderColor,
-            topLeft = Offset(inset, inset),
-            size = androidx.compose.ui.geometry.Size(size.width - strokeWidthPx, size.height - strokeWidthPx),
-            cornerRadius = CornerRadius(radiusPx, radiusPx),
-            style =
-              Stroke(
-                width = strokeWidthPx,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 7.dp.toPx()), 0f),
-              ),
-          )
-        }
+        // Right floating AMEX wing
+        EmptyWingCardSilhouette(
+          tint = if (colors.isDark) Color(0xFF231C1C) else Color(0xFFF2E6E2),
+          chipTint = if (colors.isDark) Color(0x3AF44D27) else Color(0x2CF44D27),
+          networkMark = CardNetwork.AMEX,
+          networkInk = if (colors.isDark) Color(0xFFC88777) else Color(0xFFB45B44),
+          dark = colors.isDark,
+          modifier =
+            Modifier
+              .width(188.dp)
+              .aspectRatio(5f / 3f)
+              .offset(
+                x = lerp(24f, 92f, rightT).dp,
+                y = (lerp(-58f, -12f, rightT) + rightWingDriftDp * driftScale).dp,
+              )
+              .graphicsLayer {
+                rotationZ = lerp(2f, 10f, rightT)
+                alpha = rightT * (if (colors.isDark) 0.92f else 0.96f)
+              },
+        )
 
-        // Subtle placeholder card anatomy so empty slot reads unmistakably as a payment card
+        // Foreground VISA focal card (glides down softly, then holds steady for tapping)
         Box(
           modifier =
             Modifier
-              .align(Alignment.TopStart)
-              .padding(top = 22.dp, start = 22.dp)
-              .size(width = 34.dp, height = 24.dp)
-              .border(1.dp, skeletonTint, RoundedCornerShape(5.dp)),
-        )
-        Text(
-          text = "••••",
-          fontSize = 13.sp,
-          fontWeight = FontWeight.Medium,
-          letterSpacing = 2.sp,
-          color = skeletonTint,
-          modifier =
-            Modifier
-              .align(Alignment.TopEnd)
-              .padding(top = 22.dp, end = 22.dp),
-        )
-
-        Row(
-          modifier =
-            Modifier
-              .height(44.dp)
-              .shadow(6.dp, CircleShape, ambientColor = Color(0x20000000), spotColor = Color(0x2C000000))
-              .clip(CircleShape)
-              .background(colors.primaryAction)
-              .padding(horizontal = 20.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+              .width(276.dp)
+              .aspectRatio(5f / 3f)
+              .offset(y = lerp(-22f, 18f, centerT).dp)
+              .graphicsLayer {
+                val scale = lerp(0.94f, 1f, centerT)
+                scaleX = scale
+                scaleY = scale
+                alpha = centerT
+              }
+              .shadow(
+                elevation = if (colors.isDark) 28.dp else 24.dp,
+                shape = RoundedCornerShape(20.dp),
+                ambientColor = if (colors.isDark) Color(0x80000000) else Color(0x20000000),
+                spotColor = if (colors.isDark) Color(0x98000000) else Color(0x2C000000),
+              )
+              .shadow(
+                elevation = if (colors.isDark) 10.dp else 6.dp,
+                shape = RoundedCornerShape(20.dp),
+                ambientColor = if (colors.isDark) Color(0x55000000) else Color(0x14000000),
+                spotColor = if (colors.isDark) Color(0x70000000) else Color(0x1C000000),
+              )
+              .clip(RoundedCornerShape(20.dp))
+              .background(if (colors.isDark) Color(0xFF17171C) else Color.White)
+              .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onAddCard()
+              }
+              .padding(18.dp),
         ) {
-          Icon(
-            imageVector = DeckIcons.Plus,
-            contentDescription = "Add card",
-            tint = colors.onPrimaryAction,
-            modifier = Modifier.size(16.dp),
-          )
-          Text(
-            text = "Add your first card",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.onPrimaryAction,
-          )
+          Row(
+            modifier = Modifier.fillMaxWidth().align(Alignment.TopStart),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            NetworkWordmark(
+              network = CardNetwork.VISA,
+              ink = if (colors.isDark) Color(0xFFDCE2F0) else Color(0xFF17275D),
+            )
+            Text(
+              text = "••••",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Medium,
+              letterSpacing = 2.sp,
+              color = colors.textMuted.copy(alpha = 0.55f),
+            )
+          }
+
+          Row(
+            modifier =
+              Modifier
+                .align(Alignment.Center)
+                .padding(top = 12.dp)
+                .height(42.dp)
+                .shadow(
+                  elevation = 8.dp,
+                  shape = CircleShape,
+                  ambientColor = Color(0x20000000),
+                  spotColor = Color(0x2E000000),
+                )
+                .clip(CircleShape)
+                .background(colors.primaryAction)
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = DeckIcons.Plus,
+              contentDescription = "Add card",
+              tint = colors.onPrimaryAction,
+              modifier = Modifier.size(15.dp),
+            )
+            Text(
+              text = "Add first card",
+              fontSize = 14.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = colors.onPrimaryAction,
+            )
+          }
         }
       }
 
-      Spacer(Modifier.height(14.dp))
+      Spacer(Modifier.height(22.dp))
       Text(
-        text = "Saved encrypted on this device only",
-        fontSize = 13.sp,
-        color = colors.textMuted,
+        text = "Encrypted on-device, locked by fingerprint or PIN",
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp,
+        color = colors.textSecondary,
         textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 24.dp),
       )
 
       Spacer(Modifier.height(22.dp))
       Row(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         if (onTrySampleCards != null) {
           Box(
             modifier =
               Modifier
+                .shadow(
+                  elevation = if (colors.isDark) 12.dp else 8.dp,
+                  shape = CircleShape,
+                  ambientColor = if (colors.isDark) Color(0x66000000) else Color(0x16000000),
+                  spotColor = if (colors.isDark) Color(0x88000000) else Color(0x20000000),
+                )
                 .clip(CircleShape)
-                .background(colors.raised)
+                .background(if (colors.isDark) Color(0xFF1A1A20) else Color.White)
                 .clickable {
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onTrySampleCards()
                 }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 18.dp, vertical = 11.dp),
           ) {
             Text(
-              text = "Try 14 demo cards",
+              text = "Try sample deck",
               fontSize = 13.sp,
               fontWeight = FontWeight.Medium,
               color = colors.textPrimary,
@@ -1740,13 +1848,19 @@ private fun EmptyWalletDottedStage(
         Box(
           modifier =
             Modifier
+              .shadow(
+                elevation = if (colors.isDark) 12.dp else 8.dp,
+                shape = CircleShape,
+                ambientColor = if (colors.isDark) Color(0x66000000) else Color(0x16000000),
+                spotColor = if (colors.isDark) Color(0x88000000) else Color(0x20000000),
+              )
               .clip(CircleShape)
-              .background(colors.raised)
+              .background(if (colors.isDark) Color(0xFF1A1A20) else Color.White)
               .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 restoreLauncher.launch(arrayOf("*/*"))
               }
-              .padding(horizontal = 16.dp, vertical = 10.dp),
+              .padding(horizontal = 18.dp, vertical = 11.dp),
         ) {
           Text(
             text = "Restore .deck",
@@ -1804,6 +1918,56 @@ private fun EmptyWalletDottedStage(
             }
         }
       },
+    )
+  }
+}
+
+@Composable
+private fun EmptyWingCardSilhouette(
+  tint: Color,
+  chipTint: Color,
+  networkMark: CardNetwork,
+  networkInk: Color,
+  dark: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier =
+      modifier
+        .shadow(
+          elevation = if (dark) 16.dp else 12.dp,
+          shape = RoundedCornerShape(16.dp),
+          ambientColor = if (dark) Color(0x5A000000) else Color(0x18000000),
+          spotColor = if (dark) Color(0x78000000) else Color(0x24000000),
+        )
+        .clip(RoundedCornerShape(16.dp))
+        .background(tint)
+        .padding(14.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .align(Alignment.TopStart)
+          .size(width = 26.dp, height = 18.dp)
+          .clip(RoundedCornerShape(4.dp))
+          .background(chipTint),
+    )
+    Box(
+      modifier =
+        Modifier
+          .align(Alignment.TopEnd)
+          .graphicsLayer { alpha = 0.65f },
+    ) {
+      NetworkWordmark(network = networkMark, ink = networkInk)
+    }
+    Box(
+      modifier =
+        Modifier
+          .align(Alignment.BottomStart)
+          .width(74.dp)
+          .height(6.dp)
+          .clip(CircleShape)
+          .background(chipTint),
     )
   }
 }

@@ -93,6 +93,7 @@ import com.deck.wallet.model.WalletRegion
 import com.deck.wallet.ui.components.CardBackFace
 import com.deck.wallet.ui.components.CardFrontFace
 import com.deck.wallet.ui.components.EmvChip
+import com.deck.wallet.ui.components.NetworkWordmark
 import com.deck.wallet.ui.components.LiquidGlassPlusButton
 import com.deck.wallet.ui.components.WalletDeckTopHeader
 import com.deck.wallet.ui.theme.DarkSurfaceTone
@@ -6332,3 +6333,1084 @@ fun NewWalletIconComparisonPreview() {
     }
   }
 }
+
+@Composable
+private fun FloatingEmptyStagePreviewHost(dark: Boolean) {
+  DeckTheme(
+    preference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val colors = DeckPalette.colors
+    val stageBg =
+      if (dark) {
+        Brush.verticalGradient(listOf(colors.background, colors.backgroundBottom))
+      } else {
+        Brush.verticalGradient(listOf(Color(0xFFF3F3F6), Color(0xFFEAEAEE)))
+      }
+
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(stageBg),
+    ) {
+      WalletDeckTopHeader(
+        onAddCard = {},
+        onOpenSettings = {},
+        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().zIndex(10f),
+      )
+
+      // Calm translucent floating card wings inspired by fluid empty-state entrance choreography
+      Column(
+        modifier =
+          Modifier
+            .align(Alignment.Center)
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .height(236.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          // Left translucent drifting ghost card — lifted by soft shadow, zero border stroke
+          GhostFloatingCardSilhouette(
+            tint = if (dark) Color(0xFF1A1C23) else Color(0xFFE7E8EE),
+            chipTint = if (dark) Color(0x28FFFFFF) else Color(0x18000000),
+            networkMark = CardNetwork.MASTERCARD,
+            networkInk = if (dark) Color(0xFF8C92A4) else Color(0xFF6B7280),
+            dark = dark,
+            modifier =
+              Modifier
+                .width(188.dp)
+                .aspectRatio(5f / 3f)
+                .offset(x = (-78).dp, y = (-26).dp)
+                .graphicsLayer {
+                  rotationZ = -11f
+                  alpha = if (dark) 0.90f else 0.96f
+                },
+          )
+
+          // Right translucent drifting ghost card — lifted by soft shadow, zero border stroke
+          GhostFloatingCardSilhouette(
+            tint = if (dark) Color(0xFF231C1C) else Color(0xFFF2E6E2),
+            chipTint = if (dark) Color(0x3AF44D27) else Color(0x2CF44D27),
+            networkMark = CardNetwork.AMEX,
+            networkInk = if (dark) Color(0xFFC88777) else Color(0xFFB45B44),
+            dark = dark,
+            modifier =
+              Modifier
+                .width(188.dp)
+                .aspectRatio(5f / 3f)
+                .offset(x = 92.dp, y = (-12).dp)
+                .graphicsLayer {
+                  rotationZ = 10f
+                  alpha = if (dark) 0.92f else 0.96f
+                },
+          )
+
+          // Center sculptural foreground focal card — VISA mark + metallic chip + "+ Add first card" CTA
+          Box(
+            modifier =
+              Modifier
+                .width(276.dp)
+                .aspectRatio(5f / 3f)
+                .offset(y = 18.dp)
+                .shadow(
+                  elevation = if (dark) 28.dp else 24.dp,
+                  shape = RoundedCornerShape(20.dp),
+                  ambientColor = if (dark) Color(0x80000000) else Color(0x20000000),
+                  spotColor = if (dark) Color(0x98000000) else Color(0x2C000000),
+                )
+                .shadow(
+                  elevation = if (dark) 10.dp else 6.dp,
+                  shape = RoundedCornerShape(20.dp),
+                  ambientColor = if (dark) Color(0x55000000) else Color(0x14000000),
+                  spotColor = if (dark) Color(0x70000000) else Color(0x1C000000),
+                )
+                .clip(RoundedCornerShape(20.dp))
+                .background(if (dark) Color(0xFF17171C) else Color.White)
+                .padding(18.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().align(Alignment.TopStart),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              NetworkWordmark(
+                network = CardNetwork.VISA,
+                ink = if (dark) Color(0xFFDCE2F0) else Color(0xFF17275D),
+              )
+              Text(
+                text = "••••",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                letterSpacing = 2.sp,
+                color = colors.textMuted.copy(alpha = 0.55f),
+              )
+            }
+
+            Row(
+              modifier =
+                Modifier
+                  .align(Alignment.Center)
+                  .padding(top = 12.dp)
+                  .height(42.dp)
+                  .shadow(
+                    elevation = 8.dp,
+                    shape = CircleShape,
+                    ambientColor = Color(0x20000000),
+                    spotColor = Color(0x2E000000),
+                  )
+                  .clip(CircleShape)
+                  .background(colors.primaryAction)
+                  .padding(horizontal = 20.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = DeckIcons.Plus,
+                contentDescription = null,
+                tint = colors.onPrimaryAction,
+                modifier = Modifier.size(15.dp),
+              )
+              Text(
+                text = "Add first card",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onPrimaryAction,
+              )
+            }
+          }
+        }
+
+        Spacer(Modifier.height(22.dp))
+
+        Text(
+          text = "Encrypted on-device, locked by fingerprint or PIN",
+          fontSize = 13.5.sp,
+          lineHeight = 19.sp,
+          color = colors.textSecondary,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.padding(horizontal = 24.dp),
+        )
+
+        Spacer(Modifier.height(24.dp))
+
+        Row(
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .shadow(
+                  elevation = if (dark) 12.dp else 8.dp,
+                  shape = CircleShape,
+                  ambientColor = if (dark) Color(0x66000000) else Color(0x16000000),
+                  spotColor = if (dark) Color(0x88000000) else Color(0x20000000),
+                )
+                .clip(CircleShape)
+                .background(if (dark) Color(0xFF1A1A20) else Color.White)
+                .padding(horizontal = 18.dp, vertical = 11.dp),
+          ) {
+            Text(
+              text = "Try sample deck",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Medium,
+              color = colors.textPrimary,
+            )
+          }
+
+          Box(
+            modifier =
+              Modifier
+                .shadow(
+                  elevation = if (dark) 12.dp else 8.dp,
+                  shape = CircleShape,
+                  ambientColor = if (dark) Color(0x66000000) else Color(0x16000000),
+                  spotColor = if (dark) Color(0x88000000) else Color(0x20000000),
+                )
+                .clip(CircleShape)
+                .background(if (dark) Color(0xFF1A1A20) else Color.White)
+                .padding(horizontal = 18.dp, vertical = 11.dp),
+          ) {
+            Text(
+              text = "Restore .deck",
+              fontSize = 13.sp,
+              fontWeight = FontWeight.Medium,
+              color = colors.textPrimary,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun GhostFloatingCardSilhouette(
+  tint: Color,
+  chipTint: Color,
+  networkMark: CardNetwork,
+  networkInk: Color,
+  dark: Boolean,
+  modifier: Modifier = Modifier,
+) {
+  Box(
+    modifier =
+      modifier
+        .shadow(
+          elevation = if (dark) 16.dp else 12.dp,
+          shape = RoundedCornerShape(16.dp),
+          ambientColor = if (dark) Color(0x5A000000) else Color(0x18000000),
+          spotColor = if (dark) Color(0x78000000) else Color(0x24000000),
+        )
+        .clip(RoundedCornerShape(16.dp))
+        .background(tint)
+        .padding(14.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .align(Alignment.TopStart)
+          .size(width = 26.dp, height = 18.dp)
+          .clip(RoundedCornerShape(4.dp))
+          .background(chipTint),
+    )
+    Box(
+      modifier =
+        Modifier
+          .align(Alignment.TopEnd)
+          .graphicsLayer { alpha = 0.65f },
+    ) {
+      NetworkWordmark(network = networkMark, ink = networkInk)
+    }
+    Box(
+      modifier =
+        Modifier
+          .align(Alignment.BottomStart)
+          .width(74.dp)
+          .height(6.dp)
+          .clip(CircleShape)
+          .background(chipTint),
+    )
+  }
+}
+
+@Preview(name = "76A. Calm First-Time / Empty Intro · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun FirstTimeFloatingEmptyLightPreview() = FloatingEmptyStagePreviewHost(dark = false)
+
+@Preview(name = "76B. Calm First-Time / Empty Intro · Dark", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun FirstTimeFloatingEmptyDarkPreview() = FloatingEmptyStagePreviewHost(dark = true)
+
+@Preview(name = "77. Step 2 Coachmark Fixed (No Extra Chip)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun CoachmarkStep2CleanFixedPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val sampleCards = DemoSampleDeck.cards()
+    DeckMainScreen(
+      cards = sampleCards,
+      filter = DeckFilter.ALL,
+      activeCardId = sampleCards.firstOrNull()?.id,
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.STACK, themePreference = ThemePreference.DARK),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onClearFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onOpenBankAccount = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+      showSampleGuide = true,
+      sampleCardsCount = sampleCards.size,
+      initialWalkthroughStep = 1,
+    )
+  }
+}
+
+@Composable
+private fun SettingsProBannerPreviewHost(dark: Boolean) {
+  DeckTheme(
+    preference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val colors = DeckPalette.colors
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(colors.background),
+      contentAlignment = Alignment.BottomCenter,
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .shadow(
+              elevation = 28.dp,
+              shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+              ambientColor = if (dark) Color(0x88000000) else Color(0x26000000),
+              spotColor = if (dark) Color(0xAA000000) else Color(0x36000000),
+            )
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(colors.surface)
+            .padding(top = 18.dp),
+      ) {
+        SettingsSheetContent(
+          settings =
+            AppSettings(
+              viewMode = DeckViewMode.STACK,
+              themePreference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT,
+            ),
+          cards = DemoSampleDeck.cards(),
+          biometricAvailable = true,
+          onUpdateSettings = {},
+          onReplayOnboarding = {},
+          onClearAllCards = {},
+          onDismiss = {},
+          isProUnlocked = false,
+        )
+      }
+    }
+  }
+}
+
+@Preview(name = "78A. Settings Sheet + Pro Banner · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsProBannerLightPreview() = SettingsProBannerPreviewHost(dark = false)
+
+@Preview(name = "78B. Settings Sheet + Pro Banner · Dark", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsProBannerDarkPreview() = SettingsProBannerPreviewHost(dark = true)
+
+@OptIn(ExperimentalTextApi::class)
+private val PreviewHeadlineWideFont =
+  FontFamily(
+    Font(
+      resId = R.font.anek_latin_variable,
+      weight = FontWeight.SemiBold,
+      variationSettings =
+        FontVariation.Settings(
+          FontVariation.width(120f),
+          FontVariation.weight(660),
+        ),
+    ),
+  )
+
+private enum class GenZStickerFinish {
+  LIQUID_CHROME,
+  CORAL_VINYL,
+  IRIDESCENT_FOIL,
+  CHALK_MONOLITH,
+  CARBON_TICKET,
+}
+
+@Composable
+private fun GenZStickerPill(
+  finish: GenZStickerFinish,
+  tiltDeg: Float = -5f,
+  showSparkle: Boolean = true,
+) {
+  val bgBrush =
+    when (finish) {
+      GenZStickerFinish.LIQUID_CHROME ->
+        Brush.linearGradient(
+          listOf(Color(0xFFFFFFFF), Color(0xFFD5DAE4), Color(0xFFF3F5F8), Color(0xFFAEB6C4)),
+          start = Offset(0f, 0f),
+          end = Offset(110f, 54f),
+        )
+      GenZStickerFinish.CORAL_VINYL ->
+        Brush.linearGradient(
+          listOf(Color(0xFFFF6943), Color(0xFFF44D27), Color(0xFFD73A17)),
+          start = Offset(0f, 0f),
+          end = Offset(100f, 48f),
+        )
+      GenZStickerFinish.IRIDESCENT_FOIL ->
+        Brush.linearGradient(
+          listOf(Color(0xFFFFFFFF), Color(0xFFD4E6FF), Color(0xFFF5D0FF), Color(0xFFFFECC2), Color(0xFFD0FAE9)),
+          start = Offset(0f, 0f),
+          end = Offset(120f, 56f),
+        )
+      GenZStickerFinish.CHALK_MONOLITH ->
+        SolidColor(Color(0xFFF5F5F7))
+      GenZStickerFinish.CARBON_TICKET ->
+        Brush.linearGradient(
+          listOf(Color(0xFF33353E), Color(0xFF1F2026)),
+          start = Offset(0f, 0f),
+          end = Offset(90f, 40f),
+        )
+    }
+  val ink =
+    when (finish) {
+      GenZStickerFinish.CORAL_VINYL,
+      GenZStickerFinish.CARBON_TICKET -> Color.White
+      else -> Color(0xFF0E0E12)
+    }
+
+  Box(
+    modifier =
+      Modifier
+        .graphicsLayer { rotationZ = tiltDeg }
+        .shadow(
+          elevation = 8.dp,
+          shape = RoundedCornerShape(8.dp),
+          ambientColor = Color(0x55000000),
+          spotColor = Color(0x88000000),
+        )
+        .clip(RoundedCornerShape(8.dp))
+        .background(bgBrush),
+    contentAlignment = Alignment.Center,
+  ) {
+    Canvas(modifier = Modifier.matchParentSize()) {
+      val w = size.width
+      val h = size.height
+      if (finish != GenZStickerFinish.CHALK_MONOLITH) {
+        val streak =
+          Path().apply {
+            moveTo(w * 0.24f, 0f)
+            lineTo(w * 0.44f, 0f)
+            lineTo(w * 0.18f, h)
+            lineTo(-w * 0.02f, h)
+            close()
+          }
+        drawPath(
+          path = streak,
+          color = Color.White.copy(alpha = if (finish == GenZStickerFinish.CARBON_TICKET) 0.12f else 0.42f),
+        )
+      }
+      drawLine(
+        color = Color.White.copy(alpha = if (finish == GenZStickerFinish.CARBON_TICKET) 0.22f else 0.85f),
+        start = Offset(4f, 1.4f),
+        end = Offset(w - 4f, 1.4f),
+        strokeWidth = 1.6f,
+        cap = StrokeCap.Round,
+      )
+    }
+    Row(
+      modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+      if (showSparkle) {
+        Canvas(modifier = Modifier.size(8.dp)) {
+          val w = size.width
+          val h = size.height
+          val cx = w / 2f
+          val cy = h / 2f
+          val star =
+            Path().apply {
+              moveTo(cx, 0f)
+              quadraticTo(cx, cy, w, cy)
+              quadraticTo(cx, cy, cx, h)
+              quadraticTo(cx, cy, 0f, cy)
+              quadraticTo(cx, cy, cx, 0f)
+              close()
+            }
+          drawPath(star, color = ink)
+        }
+      }
+      Text(
+        text = "PRO",
+        fontFamily = AnekLatinWideFont,
+        fontSize = 10.5.sp,
+        fontWeight = FontWeight.ExtraBold,
+        letterSpacing = 0.8.sp,
+        color = ink,
+      )
+    }
+  }
+}
+
+@Composable
+private fun GenZProDirectionCard(
+  label: String,
+  dark: Boolean,
+  content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) {
+  val colors = DeckPalette.colors
+  val bannerBrush =
+    if (dark) {
+      Brush.verticalGradient(listOf(Color(0xFF212128), Color(0xFF16161C)))
+    } else {
+      Brush.verticalGradient(listOf(Color(0xFF15151A), Color(0xFF0B0B0E)))
+    }
+
+  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Text(
+      text = label,
+      fontSize = 11.5.sp,
+      fontWeight = FontWeight.Medium,
+      color = colors.textMuted,
+    )
+    Box(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .shadow(
+            elevation = if (dark) 16.dp else 14.dp,
+            shape = RoundedCornerShape(18.dp),
+            ambientColor = if (dark) Color(0x66000000) else Color(0x26000000),
+            spotColor = if (dark) Color(0x88000000) else Color(0x3C000000),
+          )
+          .clip(RoundedCornerShape(18.dp))
+          .background(bannerBrush),
+    ) {
+      Canvas(modifier = Modifier.matchParentSize()) {
+        val w = size.width
+        val h = size.height
+        val sheen =
+          Path().apply {
+            moveTo(w * 0.56f, 0f)
+            lineTo(w * 0.78f, 0f)
+            lineTo(w * 0.54f, h)
+            lineTo(w * 0.32f, h)
+            close()
+          }
+        drawPath(path = sheen, color = Color.White.copy(alpha = 0.032f))
+      }
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+      )
+    }
+  }
+}
+
+@Composable
+private fun GenZProIterationsShowcase(dark: Boolean) {
+  DeckTheme(
+    preference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val colors = DeckPalette.colors
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(colors.surface)
+          .padding(horizontal = 20.dp, vertical = 22.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Text(
+        text = "Settings Pro Sticker Directions",
+        fontSize = 18.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = colors.textPrimary,
+      )
+
+      // 1. Inline Brushed Titanium — "Upgrade to [PRO]" (zero word duplication!)
+      GenZProDirectionCard(label = "1 · Liquid Chrome Inline — Upgrade to [PRO]", dark = dark) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Text(
+            text = "Upgrade to",
+            fontFamily = PreviewHeadlineWideFont,
+            fontSize = 16.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.2.sp,
+            color = Color(0xFFF9F9FB),
+          )
+          GenZStickerPill(finish = GenZStickerFinish.LIQUID_CHROME, tiltDeg = -4f, showSparkle = false)
+        }
+        Icon(DeckIcons.ArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(16.dp))
+      }
+
+      // 2. Coral Vinyl Hardware Sticker Inline — WalletDeck brand coral + obsidian
+      GenZProDirectionCard(label = "2 · Coral Vinyl Die-Cut — Brand Signature", dark = dark) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Text(
+            text = "Upgrade to",
+            fontFamily = PreviewHeadlineWideFont,
+            fontSize = 16.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.2.sp,
+            color = Color(0xFFF9F9FB),
+          )
+          GenZStickerPill(finish = GenZStickerFinish.CORAL_VINYL, tiltDeg = -6f, showSparkle = true)
+        }
+        Icon(DeckIcons.ArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(16.dp))
+      }
+
+      // 3. Nothing-style Coral Key Dot + Crisp Chalk Vinyl PRO Sticker
+      GenZProDirectionCard(label = "3 · Chalk Peel Sticker + Coral Status Dot", dark = dark) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(Color(0xFFF44D27)),
+          )
+          Text(
+            text = "Upgrade to",
+            fontFamily = PreviewHeadlineWideFont,
+            fontSize = 16.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.2.sp,
+            color = Color(0xFFF9F9FB),
+          )
+          GenZStickerPill(finish = GenZStickerFinish.CHALK_MONOLITH, tiltDeg = 4f, showSparkle = false)
+        }
+        Icon(DeckIcons.ArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(16.dp))
+      }
+
+      // 4. Iridescent Holo Foil Sticker Inline — "Upgrade to [✦ PRO]"
+      GenZProDirectionCard(label = "4 · Iridescent Foil Inline — Collectible Gloss", dark = dark) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Text(
+            text = "Upgrade to",
+            fontFamily = PreviewHeadlineWideFont,
+            fontSize = 16.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.2.sp,
+            color = Color(0xFFF9F9FB),
+          )
+          GenZStickerPill(finish = GenZStickerFinish.IRIDESCENT_FOIL, tiltDeg = -5f, showSparkle = true)
+        }
+        Icon(DeckIcons.ArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(16.dp))
+      }
+
+      // 5. Minimal Card-Stack Spark + Wide "Upgrade to Pro" + Trailing Foil Tag
+      GenZProDirectionCard(label = "5 · Full Text + Right-Pinned Vinyl Sticker", dark = dark) {
+        Text(
+          text = "Upgrade to Pro",
+          fontFamily = PreviewHeadlineWideFont,
+          fontSize = 16.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = 0.2.sp,
+          color = Color(0xFFF9F9FB),
+          modifier = Modifier.weight(1f),
+        )
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          GenZStickerPill(finish = GenZStickerFinish.CORAL_VINYL, tiltDeg = -4f, showSparkle = true)
+          Icon(DeckIcons.ArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(16.dp))
+        }
+      }
+    }
+  }
+}
+
+@Preview(name = "79A. Gen Z Pro Banner Directions · Light", showBackground = true, widthDp = 390, heightDp = 640)
+@Composable
+fun GenZProBannerIterationsLightPreview() = GenZProIterationsShowcase(dark = false)
+
+@Preview(name = "79B. Gen Z Pro Banner Directions · Dark", showBackground = true, widthDp = 390, heightDp = 640)
+@Composable
+fun GenZProBannerIterationsDarkPreview() = GenZProIterationsShowcase(dark = true)
+
+private enum class EmptyCtaPlacement {
+  CENTER_CARD_WITH_QUIET_LINKS,
+  BOTTOM_FLOATING_PILL_PURE_CARD,
+  BOTTOM_FLOATING_PILL_DARK_HYBRID,
+  BOTTOM_DOCK_SPLIT_CONTROLS,
+}
+
+@Composable
+private fun EmptyCardTrioVisual(
+  dark: Boolean,
+  centerContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+  val colors = DeckPalette.colors
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(236.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    GhostFloatingCardSilhouette(
+      tint = if (dark) Color(0xFF1A1C23) else Color(0xFFE7E8EE),
+      chipTint = if (dark) Color(0x28FFFFFF) else Color(0x18000000),
+      networkMark = CardNetwork.MASTERCARD,
+      networkInk = if (dark) Color(0xFF8C92A4) else Color(0xFF6B7280),
+      dark = dark,
+      modifier =
+        Modifier
+          .width(188.dp)
+          .aspectRatio(5f / 3f)
+          .offset(x = (-78).dp, y = (-26).dp)
+          .graphicsLayer {
+            rotationZ = -11f
+            alpha = if (dark) 0.90f else 0.96f
+          },
+    )
+
+    GhostFloatingCardSilhouette(
+      tint = if (dark) Color(0xFF231C1C) else Color(0xFFF2E6E2),
+      chipTint = if (dark) Color(0x3AF44D27) else Color(0x2CF44D27),
+      networkMark = CardNetwork.AMEX,
+      networkInk = if (dark) Color(0xFFC88777) else Color(0xFFB45B44),
+      dark = dark,
+      modifier =
+        Modifier
+          .width(188.dp)
+          .aspectRatio(5f / 3f)
+          .offset(x = 92.dp, y = (-12).dp)
+          .graphicsLayer {
+            rotationZ = 10f
+            alpha = if (dark) 0.92f else 0.96f
+          },
+    )
+
+    Box(
+      modifier =
+        Modifier
+          .width(276.dp)
+          .aspectRatio(5f / 3f)
+          .offset(y = 18.dp)
+          .shadow(
+            elevation = if (dark) 28.dp else 24.dp,
+            shape = RoundedCornerShape(20.dp),
+            ambientColor = if (dark) Color(0x80000000) else Color(0x20000000),
+            spotColor = if (dark) Color(0x98000000) else Color(0x2C000000),
+          )
+          .shadow(
+            elevation = if (dark) 10.dp else 6.dp,
+            shape = RoundedCornerShape(20.dp),
+            ambientColor = if (dark) Color(0x55000000) else Color(0x14000000),
+            spotColor = if (dark) Color(0x70000000) else Color(0x1C000000),
+          )
+          .clip(RoundedCornerShape(20.dp))
+          .background(if (dark) Color(0xFF17171C) else Color.White)
+          .padding(18.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().align(Alignment.TopStart),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        NetworkWordmark(
+          network = CardNetwork.VISA,
+          ink = if (dark) Color(0xFFDCE2F0) else Color(0xFF17275D),
+        )
+        Text(
+          text = "••••",
+          fontSize = 13.sp,
+          fontWeight = FontWeight.Medium,
+          letterSpacing = 2.sp,
+          color = colors.textMuted.copy(alpha = 0.55f),
+        )
+      }
+      centerContent()
+    }
+  }
+}
+
+@Composable
+private fun EmptyCtaPlacementPreviewHost(
+  placement: EmptyCtaPlacement,
+  dark: Boolean,
+) {
+  DeckTheme(
+    preference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val colors = DeckPalette.colors
+    val stageBg =
+      if (dark) {
+        Brush.verticalGradient(listOf(colors.background, colors.backgroundBottom))
+      } else {
+        Brush.verticalGradient(listOf(Color(0xFFF3F3F6), Color(0xFFEAEAEE)))
+      }
+
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(stageBg),
+    ) {
+      WalletDeckTopHeader(
+        onAddCard = {},
+        onOpenSettings = {},
+        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().zIndex(10f),
+      )
+
+      Column(
+        modifier =
+          Modifier
+            .align(Alignment.Center)
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = if (placement == EmptyCtaPlacement.CENTER_CARD_WITH_QUIET_LINKS) 0.dp else 56.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        EmptyCardTrioVisual(dark = dark) {
+          when (placement) {
+            EmptyCtaPlacement.CENTER_CARD_WITH_QUIET_LINKS -> {
+              Row(
+                modifier =
+                  Modifier
+                    .align(Alignment.Center)
+                    .padding(top = 12.dp)
+                    .height(42.dp)
+                    .shadow(8.dp, CircleShape, ambientColor = Color(0x20000000), spotColor = Color(0x2E000000))
+                    .clip(CircleShape)
+                    .background(colors.primaryAction)
+                    .padding(horizontal = 20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(DeckIcons.Plus, contentDescription = null, tint = colors.onPrimaryAction, modifier = Modifier.size(15.dp))
+                Text("Add first card", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.onPrimaryAction)
+              }
+            }
+            EmptyCtaPlacement.BOTTOM_FLOATING_PILL_PURE_CARD,
+            EmptyCtaPlacement.BOTTOM_FLOATING_PILL_DARK_HYBRID -> {
+              // Subtle centered hardware "+" circle on the blank card so both card & bottom pill invite tapping
+              Box(
+                modifier =
+                  Modifier
+                    .align(Alignment.Center)
+                    .padding(top = 12.dp)
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (dark) Color(0xFF23232A) else Color(0xFFF2F3F6)),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(DeckIcons.Plus, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(17.dp))
+              }
+              Text(
+                text = "••••  ••••  ••••",
+                fontSize = 11.5.sp,
+                letterSpacing = 2.sp,
+                color = colors.textMuted.copy(alpha = 0.45f),
+                modifier = Modifier.align(Alignment.BottomStart),
+              )
+            }
+            EmptyCtaPlacement.BOTTOM_DOCK_SPLIT_CONTROLS -> {
+              Text(
+                text = "••••  ••••  ••••  4821",
+                fontSize = 12.5.sp,
+                letterSpacing = 1.6.sp,
+                color = colors.textMuted.copy(alpha = 0.45f),
+                modifier = Modifier.align(Alignment.BottomStart),
+              )
+            }
+          }
+        }
+
+        Spacer(Modifier.height(22.dp))
+
+        Text(
+          text = "Encrypted on-device, locked by fingerprint or PIN",
+          fontSize = 13.5.sp,
+          lineHeight = 19.sp,
+          color = colors.textSecondary,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.padding(horizontal = 24.dp),
+        )
+
+        if (placement == EmptyCtaPlacement.CENTER_CARD_WITH_QUIET_LINKS) {
+          Spacer(Modifier.height(20.dp))
+          Row(
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Try sample deck",
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.Medium,
+              color = colors.textPrimary,
+            )
+            Box(
+              modifier =
+                Modifier
+                  .size(3.5.dp)
+                  .clip(CircleShape)
+                  .background(colors.textMuted.copy(alpha = 0.5f)),
+            )
+            Text(
+              text = "Restore .deck",
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.Medium,
+              color = colors.textPrimary,
+            )
+          }
+        }
+      }
+
+      // Bottom thumb-zone anchors for Variants B, C, D
+      when (placement) {
+        EmptyCtaPlacement.CENTER_CARD_WITH_QUIET_LINKS -> Unit
+        EmptyCtaPlacement.BOTTOM_FLOATING_PILL_PURE_CARD,
+        EmptyCtaPlacement.BOTTOM_FLOATING_PILL_DARK_HYBRID -> {
+          Column(
+            modifier =
+              Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+          ) {
+            Row(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .height(52.dp)
+                  .shadow(
+                    elevation = if (dark) 18.dp else 16.dp,
+                    shape = CircleShape,
+                    ambientColor = Color(0x28000000),
+                    spotColor = Color(0x38000000),
+                  )
+                  .clip(CircleShape)
+                  .background(colors.primaryAction),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+              Icon(DeckIcons.Plus, contentDescription = null, tint = colors.onPrimaryAction, modifier = Modifier.size(16.dp))
+              Text(
+                text = "Add first card",
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.onPrimaryAction,
+              )
+            }
+
+            Row(
+              horizontalArrangement = Arrangement.spacedBy(18.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "Try sample deck",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.textSecondary,
+              )
+              Box(
+                modifier =
+                  Modifier
+                    .size(3.dp)
+                    .clip(CircleShape)
+                    .background(colors.textMuted.copy(alpha = 0.5f)),
+              )
+              Text(
+                text = "Restore .deck",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.textSecondary,
+              )
+            }
+          }
+        }
+        EmptyCtaPlacement.BOTTOM_DOCK_SPLIT_CONTROLS -> {
+          Row(
+            modifier =
+              Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 20.dp)
+                .shadow(
+                  elevation = 16.dp,
+                  shape = CircleShape,
+                  ambientColor = Color(0x24000000),
+                  spotColor = Color(0x30000000),
+                )
+                .clip(CircleShape)
+                .background(if (dark) Color(0xFF1A1A20) else Color.White)
+                .padding(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Row(
+              modifier =
+                Modifier
+                  .height(42.dp)
+                  .clip(CircleShape)
+                  .background(colors.primaryAction)
+                  .padding(horizontal = 18.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(DeckIcons.Plus, contentDescription = null, tint = colors.onPrimaryAction, modifier = Modifier.size(14.dp))
+              Text("Add card", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = colors.onPrimaryAction)
+            }
+            Box(
+              modifier =
+                Modifier
+                  .height(42.dp)
+                  .clip(CircleShape)
+                  .padding(horizontal = 14.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text("Sample deck", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.textPrimary)
+            }
+            Box(
+              modifier =
+                Modifier
+                  .height(42.dp)
+                  .clip(CircleShape)
+                  .padding(horizontal = 12.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(".deck", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = colors.textSecondary)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Preview(name = "80A. CTA on Center Card + Quiet Links · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun EmptyCtaCenterCleanLinksPreview() =
+  EmptyCtaPlacementPreviewHost(placement = EmptyCtaPlacement.CENTER_CARD_WITH_QUIET_LINKS, dark = false)
+
+@Preview(name = "80B. Bottom Floating Pill + Blank Card Slot · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun EmptyCtaBottomPillLightPreview() =
+  EmptyCtaPlacementPreviewHost(placement = EmptyCtaPlacement.BOTTOM_FLOATING_PILL_PURE_CARD, dark = false)
+
+@Preview(name = "80C. Bottom Floating Pill + Blank Card Slot · Dark", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun EmptyCtaBottomPillDarkPreview() =
+  EmptyCtaPlacementPreviewHost(placement = EmptyCtaPlacement.BOTTOM_FLOATING_PILL_DARK_HYBRID, dark = true)
+
+@Preview(name = "80D. Bottom Split Thumb Dock · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun EmptyCtaBottomDockSplitPreview() =
+  EmptyCtaPlacementPreviewHost(placement = EmptyCtaPlacement.BOTTOM_DOCK_SPLIT_CONTROLS, dark = false)

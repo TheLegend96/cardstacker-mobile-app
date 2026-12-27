@@ -98,6 +98,13 @@ import com.deck.wallet.model.ThemePreference
 import com.deck.wallet.model.WalletRegion
 import com.deck.wallet.ui.theme.DeckHaptics
 import com.deck.wallet.ui.theme.DeckIcons
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import com.deck.wallet.R
 import com.deck.wallet.ui.theme.DeckPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -386,7 +393,7 @@ fun SettingsSheetContent(
               },
             )
 
-            // Clean Appearance switcher (Auto / Light / Dark)
+            // Clean Appearance switcher (System / Light / Dark)
             AppearancePickerRow(
               selected = settings.themePreference,
               onSelect = { pref ->
@@ -395,23 +402,28 @@ fun SettingsSheetContent(
               },
             )
 
-            // Clean layered navigation list with current state values & trailing chevrons
-            SettingsCardContainer {
-              val proValue =
-                when {
-                  isProUnlocked -> "Lifetime active"
-                  userCardsCount >= freeCardLimit -> "Limit reached"
-                  else -> "$userCardsCount of $freeCardLimit free"
-                }
-              SettingsDrillRow(
-                title = "WalletDeck Pro",
-                value = proValue,
+            if (!isProUnlocked) {
+              SettingsProBannerCard(
                 onClick = {
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onOpenProPaywall()
                 },
               )
-              HairlineDivider()
+            }
+
+            // Clean layered navigation list with current state values & trailing chevrons
+            SettingsCardContainer {
+              if (isProUnlocked) {
+                SettingsDrillRow(
+                  title = "WalletDeck Pro",
+                  value = "Lifetime active",
+                  onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenProPaywall()
+                  },
+                )
+                HairlineDivider()
+              }
 
               val regionValue =
                 if (settings.region == WalletRegion.AUTO) {
@@ -1061,21 +1073,14 @@ private fun AppearancePickerRow(
           Modifier
             .weight(1f)
             .height(44.dp)
-            .then(
-              if (isSelected) {
-                Modifier.shadow(
-                  elevation = 6.dp,
-                  shape = RoundedCornerShape(14.dp),
-                  ambientColor = Color(0x30F44D27),
-                  spotColor = Color(0x3AF44D27),
-                )
-              } else {
-                Modifier
-              },
+            .shadow(
+              elevation = if (isSelected) 8.dp else 5.dp,
+              shape = RoundedCornerShape(14.dp),
+              ambientColor = if (isSelected) Color(0x2CF44D27) else Color(0x14000000),
+              spotColor = if (isSelected) Color(0x38F44D27) else Color(0x1C000000),
             )
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
-            .border(if (isSelected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(14.dp))
             .clickable(
               interactionSource = remember { MutableInteractionSource() },
               indication = null,
@@ -1208,13 +1213,14 @@ private fun LayoutVisualPicker(
         modifier =
           Modifier
             .weight(1f)
-            .then(
-              if (selected) Modifier.shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x1AF44D27), spotColor = Color(0x20F44D27))
-              else Modifier,
+            .shadow(
+              elevation = if (selected) 9.dp else 6.dp,
+              shape = RoundedCornerShape(16.dp),
+              ambientColor = if (selected) Color(0x24F44D27) else Color(0x14000000),
+              spotColor = if (selected) Color(0x32F44D27) else Color(0x1E000000),
             )
             .clip(RoundedCornerShape(16.dp))
             .background(bg)
-            .border(if (selected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(16.dp))
             .clickable(
               interactionSource = remember { MutableInteractionSource() },
               indication = null,
@@ -1629,4 +1635,183 @@ private val SettingsChevronRightIcon: ImageVector by lazy {
       lineTo(9f, 18f)
     }
   }.build()
+}
+
+@OptIn(ExperimentalTextApi::class)
+private val SettingsProWideFont =
+  FontFamily(
+    Font(
+      resId = R.font.anek_latin_variable,
+      weight = FontWeight.ExtraBold,
+      variationSettings =
+        FontVariation.Settings(
+          FontVariation.width(125f),
+          FontVariation.weight(800),
+        ),
+    ),
+  )
+
+@OptIn(ExperimentalTextApi::class)
+private val SettingsProHeadlineWideFont =
+  FontFamily(
+    Font(
+      resId = R.font.anek_latin_variable,
+      weight = FontWeight.SemiBold,
+      variationSettings =
+        FontVariation.Settings(
+          FontVariation.width(120f),
+          FontVariation.weight(660),
+        ),
+    ),
+  )
+
+@Composable
+private fun SettingsProBannerCard(onClick: () -> Unit) {
+  val colors = DeckPalette.colors
+  val bannerBrush =
+    if (colors.isDark) {
+      Brush.verticalGradient(listOf(Color(0xFF212128), Color(0xFF16161C)))
+    } else {
+      Brush.verticalGradient(listOf(Color(0xFF151519), Color(0xFF0B0B0E)))
+    }
+  val stickerBrush =
+    Brush.linearGradient(
+      colors =
+        listOf(
+          Color(0xFFFFFFFF),
+          Color(0xFFD8E6FF),
+          Color(0xFFF6D4FF),
+          Color(0xFFFFEDC2),
+          Color(0xFFD6FAEE),
+        ),
+      start = Offset(0f, 0f),
+      end = Offset(130f, 65f),
+    )
+
+  Box(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .shadow(
+          elevation = if (colors.isDark) 18.dp else 16.dp,
+          shape = RoundedCornerShape(18.dp),
+          ambientColor = if (colors.isDark) Color(0x66000000) else Color(0x28000000),
+          spotColor = if (colors.isDark) Color(0x88000000) else Color(0x40000000),
+        )
+        .clip(RoundedCornerShape(18.dp))
+        .background(bannerBrush)
+        .clickable(
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          onClick = onClick,
+        ),
+  ) {
+    // Subtle satin sheen across dark hardware surface (zero borders, zero neon)
+    Canvas(modifier = Modifier.matchParentSize()) {
+      val w = size.width
+      val h = size.height
+      val sheen =
+        Path().apply {
+          moveTo(w * 0.56f, 0f)
+          lineTo(w * 0.78f, 0f)
+          lineTo(w * 0.54f, h)
+          lineTo(w * 0.32f, h)
+          close()
+        }
+      drawPath(path = sheen, color = Color.White.copy(alpha = 0.032f))
+    }
+
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 16.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      // Compact die-cut mirror-chrome PRO sticker (no background card or wallet artwork)
+      Box(
+        modifier =
+          Modifier
+            .graphicsLayer { rotationZ = -6f }
+            .shadow(
+              elevation = 7.dp,
+              shape = RoundedCornerShape(7.dp),
+              ambientColor = Color(0x55000000),
+              spotColor = Color(0x80000000),
+            )
+            .clip(RoundedCornerShape(7.dp))
+            .background(stickerBrush),
+        contentAlignment = Alignment.Center,
+      ) {
+        Canvas(modifier = Modifier.matchParentSize()) {
+          val w = size.width
+          val h = size.height
+          val streak =
+            Path().apply {
+              moveTo(w * 0.24f, 0f)
+              lineTo(w * 0.44f, 0f)
+              lineTo(w * 0.18f, h)
+              lineTo(-w * 0.02f, h)
+              close()
+            }
+          drawPath(path = streak, color = Color.White.copy(alpha = 0.55f))
+          drawLine(
+            color = Color.White.copy(alpha = 0.90f),
+            start = Offset(4f, 1.4f),
+            end = Offset(w - 4f, 1.4f),
+            strokeWidth = 1.6f,
+            cap = StrokeCap.Round,
+          )
+        }
+        Row(
+          modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Canvas(modifier = Modifier.size(8.dp)) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            val cy = h / 2f
+            val star =
+              Path().apply {
+                moveTo(cx, 0f)
+                quadraticTo(cx, cy, w, cy)
+                quadraticTo(cx, cy, cx, h)
+                quadraticTo(cx, cy, 0f, cy)
+                quadraticTo(cx, cy, cx, 0f)
+                close()
+              }
+            drawPath(star, color = Color(0xFF0E0E12))
+          }
+          Text(
+            text = "PRO",
+            fontFamily = SettingsProWideFont,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.8.sp,
+            color = Color(0xFF0E0E12),
+          )
+        }
+      }
+
+      Text(
+        text = "Upgrade to Pro",
+        fontFamily = SettingsProHeadlineWideFont,
+        fontSize = 16.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.2.sp,
+        color = Color(0xFFF9F9FB),
+        modifier = Modifier.weight(1f),
+      )
+
+      Icon(
+        imageVector = DeckIcons.ArrowRight,
+        contentDescription = null,
+        tint = Color.White.copy(alpha = 0.72f),
+        modifier = Modifier.size(16.dp),
+      )
+    }
+  }
 }

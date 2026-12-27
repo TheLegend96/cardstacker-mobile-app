@@ -204,8 +204,8 @@ fun CoachmarkSpotlightOverlay(
             // Play one-shot interactive demo: swipe -> switch card -> tap & flip -> flip back -> hand over control
             LaunchedEffect(stackCards, isPreview, hasInteractedCard) {
               if (isPreview || hasInteractedCard || demoFinished) return@LaunchedEffect
-              delay(360L)
-              demoOrbAlpha.animateTo(1f, tween(220))
+              delay(650L)
+              demoOrbAlpha.animateTo(1f, tween(260))
 
               if (stackCards.size > 1) {
                 val swipeMove = launch {
@@ -561,49 +561,20 @@ fun CoachmarkSpotlightOverlay(
             }
 
             val debitLabel = DeckPalette.region.debitLabel
-            val interactivePillNote =
-              when {
-                searchPreviewActive -> "Search filters by bank, network, or last 4"
-                demoFilter == DeckFilter.ALL -> "Showing all $allCount cards"
-                demoFilter == DeckFilter.CREDIT -> "Showing $creditCount Credit cards"
-                else -> "Showing $debitCount $debitLabel cards"
-              }
-            Column(
+            CoachmarkFloatingCopy(
+              stepNumber = 2,
+              totalSteps = steps.size,
+              title = "Switch Credit and $debitLabel",
+              body = "Filter by Credit or $debitLabel below, or tap Search to look up any card.",
+              primaryLabel = "Next",
+              onPrimaryClick = { advanceOrFinish() },
+              onSkipClick = onDismiss,
               modifier =
                 Modifier
                   .align(Alignment.BottomCenter)
                   .padding(horizontal = 28.dp)
                   .padding(bottom = (viewportH - measuredDockTopDp + 34f).coerceAtLeast(132f).dp),
-              verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-              CoachmarkFloatingCopy(
-                stepNumber = 2,
-                totalSteps = steps.size,
-                title = "Switch Credit and $debitLabel",
-                body = "Filter by Credit or $debitLabel below, or tap Search to look up any card.",
-                primaryLabel = "Next",
-                onPrimaryClick = { advanceOrFinish() },
-                onSkipClick = onDismiss,
-                modifier = Modifier.fillMaxWidth(),
-              )
-
-              if (hasInteractedFilter) {
-                Box(
-                  modifier =
-                    Modifier
-                      .clip(CircleShape)
-                      .background(Color.White.copy(alpha = 0.14f))
-                      .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                  Text(
-                    text = interactivePillNote,
-                    color = Color.White.copy(alpha = 0.88f),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                  )
-                }
-              }
-            }
+            )
           }
 
           CoachmarkStep.ADD_CARD -> {
