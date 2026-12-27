@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -58,11 +59,16 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
@@ -3422,7 +3428,7 @@ fun GlobalUsUkWalletStackPreview() {
 )
 @Composable
 fun AppIconLightAndDarkShowcasePreview() {
-  val lightGrad = Brush.linearGradient(listOf(Color(0xFFFFFFFF), Color(0xFFF7F9FC), Color(0xFFE5EBF3)))
+  val lightBg = Color(0xFFFFFFFF)
   val darkGrad =
     Brush.radialGradient(
       colors = listOf(Color(0xFF242936), Color(0xFF161922), Color(0xFF0D0E13)),
@@ -3459,17 +3465,17 @@ fun AppIconLightAndDarkShowcasePreview() {
               .size(120.dp)
               .shadow(10.dp, RoundedCornerShape(28.dp))
               .clip(RoundedCornerShape(28.dp))
-              .background(lightGrad),
+              .background(lightBg),
           contentAlignment = Alignment.Center,
         ) {
           Image(
             painter = painterResource(id = R.drawable.ic_launcher_foreground_img),
             contentDescription = "Light icon",
             contentScale = ContentScale.Fit,
-            modifier = Modifier.size(134.dp),
+            modifier = Modifier.size(180.dp),
           )
         }
-        Text("White Pearl Launcher", fontSize = 12.sp, color = Color(0xFF9EA2AF))
+        Text("Plain White Launcher", fontSize = 12.sp, color = Color(0xFF9EA2AF))
       }
 
       Column(
@@ -3507,16 +3513,16 @@ fun AppIconLightAndDarkShowcasePreview() {
       ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Box(
-            modifier = Modifier.size(52.dp).clip(CircleShape).background(lightGrad),
+            modifier = Modifier.size(52.dp).clip(CircleShape).background(lightBg),
             contentAlignment = Alignment.Center,
           ) {
             Image(
               painter = painterResource(id = R.drawable.ic_launcher_foreground_img),
               contentDescription = null,
-              modifier = Modifier.size(58.dp),
+              modifier = Modifier.size(78.dp),
             )
           }
-          Text("Circle Light", fontSize = 11.sp, color = Color(0xFF9EA2AF))
+          Text("Circle White", fontSize = 11.sp, color = Color(0xFF9EA2AF))
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -3613,7 +3619,6 @@ fun WalletDeckProSheetDarkPreview() {
           trigger = ProPaywallTrigger.CARD_LIMIT,
           selectedPlan = WalletDeckProPlan.LIFETIME,
           lifetimePriceLabel = "$9.99",
-          yearlyPriceLabel = "$3.99",
           footerProviderText = "Billed via Google Play",
         )
       }
@@ -3657,7 +3662,6 @@ fun WalletDeckProSheetLightPreview() {
           trigger = ProPaywallTrigger.GENERAL,
           selectedPlan = WalletDeckProPlan.LIFETIME,
           lifetimePriceLabel = "₹499",
-          yearlyPriceLabel = "₹199",
           footerProviderText = "Localized via Google Play",
         )
       }
@@ -4070,6 +4074,2260 @@ fun DarkBackgroundComparisonPreview() {
               .align(Alignment.TopCenter)
               .padding(top = 24.dp),
         )
+      }
+    }
+  }
+}
+
+private data class GuidePreviewEntry(
+  val icon: androidx.compose.ui.graphics.vector.ImageVector,
+  val title: String,
+  val body: String,
+)
+
+@Composable
+private fun SettingsGuidePreviewScaffold(
+  sheetTitle: String,
+  intro: String?,
+  items: List<GuidePreviewEntry>,
+  footerActionLabel: String? = "Replay card guide",
+) {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val colors = DeckPalette.colors
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(colors.background),
+      contentAlignment = Alignment.BottomCenter,
+    ) {
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(colors.surface)
+            .border(0.8.dp, colors.hairline, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .padding(horizontal = 22.dp, vertical = 18.dp),
+      ) {
+        // Sheet header matching Settings sub-pages
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .padding(bottom = 14.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier
+                  .size(34.dp)
+                  .clip(CircleShape)
+                  .background(colors.chipSurface),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = DeckIcons.ArrowLeft,
+                contentDescription = "Back",
+                tint = colors.textPrimary,
+                modifier = Modifier.size(16.dp),
+              )
+            }
+            Text(
+              text = sheetTitle,
+              fontSize = 19.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = colors.textPrimary,
+            )
+          }
+
+          Box(
+            modifier =
+              Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(colors.chipSurface),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = DeckIcons.Close,
+              contentDescription = "Close",
+              tint = colors.textPrimary,
+              modifier = Modifier.size(15.dp),
+            )
+          }
+        }
+
+        Column(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .verticalScroll(rememberScrollState()),
+          verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          if (!intro.isNullOrBlank()) {
+            Text(
+              text = intro,
+              fontSize = 13.sp,
+              lineHeight = 18.sp,
+              color = colors.textSecondary,
+            )
+          }
+
+          Column(
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.raised),
+          ) {
+            items.forEachIndexed { idx, entry ->
+              if (idx > 0) {
+                Box(
+                  modifier =
+                    Modifier
+                      .fillMaxWidth()
+                      .padding(start = 52.dp, end = 16.dp)
+                      .height(0.7.dp)
+                      .background(colors.hairline),
+                )
+              }
+              Row(
+                modifier =
+                  Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Box(
+                  modifier =
+                    Modifier
+                      .size(28.dp)
+                      .clip(RoundedCornerShape(8.dp))
+                      .background(colors.chipSurface),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = entry.icon,
+                    contentDescription = null,
+                    tint = colors.coral,
+                    modifier = Modifier.size(15.dp),
+                  )
+                }
+                Column(
+                  modifier = Modifier.weight(1f),
+                  verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                  Text(
+                    text = entry.title,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Text(
+                    text = entry.body,
+                    fontSize = 12.sp,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+            }
+          }
+
+          if (!footerActionLabel.isNullOrBlank()) {
+            Row(
+              modifier =
+                Modifier
+                  .fillMaxWidth()
+                  .clip(RoundedCornerShape(14.dp))
+                  .background(colors.chipSurface)
+                  .padding(horizontal = 16.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = footerActionLabel,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = colors.textPrimary,
+              )
+              Icon(
+                imageVector = DeckIcons.ArrowRight,
+                contentDescription = null,
+                tint = colors.textMuted,
+                modifier = Modifier.size(15.dp),
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Preview(
+  name = "61A. Single Card · 1-Line Copy (6 Rows)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun SettingsGuideVariationAPreview() {
+  SettingsGuidePreviewScaffold(
+    sheetTitle = "How to use WalletDeck",
+    intro = null,
+    items =
+      listOf(
+        GuidePreviewEntry(
+          icon = DeckIcons.Flip,
+          title = "Tap to flip",
+          body = "View card number, expiry, and CVV",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.Copy,
+          title = "Tap detail to copy",
+          body = "Auto-clears clipboard after 45s",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.PipWindow,
+          title = "Float at checkout",
+          body = "Keep details over other apps",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.Search,
+          title = "Search & filter",
+          body = "Find by bank, card type, or network",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.Camera,
+          title = "Scan card cover",
+          body = "Add real card photo offline",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.Lock,
+          title = "Private bank & backups",
+          body = "PIN-locked Savings & .deck export",
+        ),
+      ),
+    footerActionLabel = "Replay card guide",
+  )
+}
+
+@Preview(
+  name = "61B. Single Card · Ultra-Minimal (5 Rows)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun SettingsGuideVariationBPreview() {
+  SettingsGuidePreviewScaffold(
+    sheetTitle = "How to use",
+    intro = null,
+    items =
+      listOf(
+        GuidePreviewEntry(
+          icon = DeckIcons.Flip,
+          title = "Flip any card",
+          body = "Tap once for number, CVV, or bank",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.PipWindow,
+          title = "Float over checkout",
+          body = "Keep card visible while paying",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.Copy,
+          title = "One-tap copy",
+          body = "Copies cleanly, clears in 45s",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.Search,
+          title = "Search your deck",
+          body = "Filter bank, Credit, or Savings",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.Camera,
+          title = "Match physical cards",
+          body = "Scan front cover art offline",
+        ),
+      ),
+    footerActionLabel = "Replay walkthrough",
+  )
+}
+
+@Composable
+private fun SettingsSubpagePreviewHost(page: SettingsPage) {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(DeckPalette.colors.background),
+      contentAlignment = Alignment.BottomCenter,
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(DeckPalette.colors.surface)
+            .border(
+              width = 0.8.dp,
+              color = DeckPalette.colors.hairline,
+              shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            )
+            .padding(top = 18.dp),
+      ) {
+        SettingsSheetContent(
+          settings = AppSettings(viewMode = DeckViewMode.STACK, themePreference = ThemePreference.DARK),
+          cards = DemoSampleDeck.cards(),
+          biometricAvailable = true,
+          onUpdateSettings = {},
+          onReplayOnboarding = {},
+          onClearAllCards = {},
+          onDismiss = {},
+          initialPage = page,
+        )
+      }
+    }
+  }
+}
+
+@Preview(name = "62. Settings · Region", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsRegionSubpagePreview() = SettingsSubpagePreviewHost(SettingsPage.REGION)
+
+@Preview(name = "63. Settings · Checkout & clipboard", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsCheckoutSubpagePreview() = SettingsSubpagePreviewHost(SettingsPage.CHECKOUT)
+
+@Preview(name = "64. Settings · Privacy & lock", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsPrivacySubpagePreview() = SettingsSubpagePreviewHost(SettingsPage.PRIVACY)
+
+@Preview(name = "65. Settings · Haptics & audio", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsFeedbackSubpagePreview() = SettingsSubpagePreviewHost(SettingsPage.FEEDBACK)
+
+@Preview(name = "66. Settings · Backup & data", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun SettingsBackupSubpagePreview() = SettingsSubpagePreviewHost(SettingsPage.BACKUP)
+
+@Preview(
+  name = "67. Paywall Concept — Dark (Lifetime Hero)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun WalletDeckProInspiredDarkPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    WalletDeckProSheetContent(
+      userCardsCount = 6,
+      freeCardLimit = 6,
+      trigger = ProPaywallTrigger.GENERAL,
+      lifetimePriceLabel = "$9.99",
+      footerProviderText = "Billed via Google Play",
+      modifier = Modifier.fillMaxSize(),
+    )
+  }
+}
+
+@Preview(
+  name = "68. Paywall Concept — Light (Lifetime Hero INR)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun WalletDeckProInspiredLightPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    WalletDeckProSheetContent(
+      userCardsCount = 6,
+      freeCardLimit = 6,
+      trigger = ProPaywallTrigger.GENERAL,
+      lifetimePriceLabel = "₹499",
+      footerProviderText = "Localized via Google Play",
+      modifier = Modifier.fillMaxSize(),
+    )
+  }
+}
+
+@Preview(
+  name = "69. Settings · About & Legal",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun SettingsAboutLegalSubpagePreview() {
+  SettingsGuidePreviewScaffold(
+    sheetTitle = "About & legal",
+    intro = "WalletDeck runs 100% offline with zero network access or third-party tracking.",
+    items =
+      listOf(
+        GuidePreviewEntry(
+          icon = DeckIcons.ShieldCheck,
+          title = "Privacy Policy",
+          body = "Zero internet permission · cards stay on device",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.DeckMark,
+          title = "Terms of Service",
+          body = "License, offline backups & Google Play billing",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.Edit,
+          title = "Contact & support",
+          body = "support@walletdeck.app",
+        ),
+        GuidePreviewEntry(
+          icon = DeckIcons.SettingsCog,
+          title = "App version",
+          body = "WalletDeck v1.0.0 · Build 59",
+        ),
+      ),
+    footerActionLabel = null,
+  )
+}
+
+@Composable
+private fun PaywallTrustStrip(
+  pillars: List<Pair<String, String>>,
+  dividerColor: Color,
+) {
+  val colors = DeckPalette.colors
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+        .padding(horizontal = 6.dp, vertical = 8.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    pillars.forEachIndexed { idx, (head, sub) ->
+      if (idx > 0) {
+        Box(
+          modifier =
+            Modifier
+              .width(0.6.dp)
+              .fillMaxHeight()
+              .padding(vertical = 3.dp)
+              .background(dividerColor),
+        )
+      }
+      Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        Text(
+          text = head,
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = colors.textPrimary,
+        )
+        Text(
+          text = sub,
+          fontSize = 11.sp,
+          color = colors.textMuted,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun PaywallGoogleLegalFooter(providerHint: String) {
+  val colors = DeckPalette.colors
+  Column(
+    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    Text(
+      text =
+        buildAnnotatedString {
+          append("One-time purchase will be charged to your Google Play account. By purchasing, you agree to our ")
+          withStyle(
+            SpanStyle(
+              color = colors.textSecondary,
+              fontWeight = FontWeight.Medium,
+              textDecoration = TextDecoration.Underline,
+            ),
+          ) {
+            append("Terms of Service")
+          }
+        },
+      fontSize = 11.sp,
+      lineHeight = 16.sp,
+      color = colors.textMuted,
+      textAlign = TextAlign.Center,
+    )
+    Text(
+      text = "Restore purchase · $providerHint",
+      fontSize = 11.sp,
+      fontWeight = FontWeight.Medium,
+      color = colors.textSecondary,
+    )
+  }
+}
+
+// Iteration 1: Sleek Dark-Steel / Metal Pass Cap + Bold Highlighted Feature Rows
+@Composable
+private fun PaywallIteration1MetalPass(
+  dark: Boolean,
+  priceLabel: String,
+  providerHint: String,
+) {
+  DeckTheme(
+    preference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val colors = DeckPalette.colors
+    val canvasBrush =
+      if (dark) {
+        Brush.verticalGradient(0f to Color(0xFF09090B), 1f to Color(0xFF121216))
+      } else {
+        Brush.verticalGradient(0f to Color(0xFFFFFFFF), 0.35f to Color(0xFFFFFFFF), 1f to Color(0xFFF5F5F7))
+      }
+    val accent = if (dark) colors.coral else Color(0xFFE04F22)
+    val subColor = if (dark) Color(0xFFC5B4AC) else Color(0xFF5D534F)
+    val dividerColor = if (dark) colors.hairline else Color(0xFFE1DDD9)
+    val capBg = if (dark) Color(0xFF1D1E25) else Color(0xFF181920)
+    val bodyBg = if (dark) colors.surface else Color.White
+
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(canvasBrush)
+          .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+          Icon(DeckIcons.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
+        }
+      }
+
+      Image(
+        painter = painterResource(id = R.drawable.walletdeck_emblem),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp).size(164.dp),
+      )
+
+      Text(
+        text =
+          buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = colors.textPrimary)) {
+              append("Your entire wallet, ")
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)) {
+              append("unlocked")
+            }
+          },
+        fontSize = 27.sp,
+        lineHeight = 31.sp,
+        textAlign = TextAlign.Center,
+      )
+
+      Spacer(Modifier.height(8.dp))
+
+      Text(
+        text =
+          buildAnnotatedString {
+            append("Stop leaving cards behind. Keep ")
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) {
+              append("every bank, credit & debit card")
+            }
+            append(" ready offline.")
+          },
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = subColor,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 8.dp),
+      )
+
+      Spacer(Modifier.height(14.dp))
+
+      PaywallTrustStrip(
+        pillars =
+          listOf(
+            "No Subscriptions" to "Pay once",
+            "100% Offline" to "Zero network",
+            "Device Lock" to "Biometric & PIN",
+          ),
+        dividerColor = dividerColor,
+      )
+
+      Spacer(Modifier.height(16.dp))
+
+      // Metal Pass Card with sleek charcoal pass cap + crisp bolded rows
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .shadow(if (dark) 0.dp else 6.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x10000000), spotColor = Color(0x18000000))
+            .clip(RoundedCornerShape(16.dp))
+            .background(bodyBg)
+            .border(0.8.dp, if (dark) colors.hairline else Color(0xFFE6E6EA), RoundedCornerShape(16.dp)),
+      ) {
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .background(capBg)
+              .padding(horizontal = 16.dp, vertical = 13.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("WalletDeck Pro", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Text("One payment · All future updates", fontSize = 11.5.sp, color = Color(0xFFB3B6C2))
+          }
+          Box(
+            modifier =
+              Modifier
+                .clip(CircleShape)
+                .background(Color(0x28FF683B))
+                .border(0.8.dp, Color(0x66FF683B), CircleShape)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+          ) {
+            Text("Lifetime · No renewal", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFFF855E))
+          }
+        }
+
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+          verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+          listOf(
+            Triple(DeckIcons.DeckMark, "Unlimited cards", " — add every Credit, Debit & Savings card"),
+            Triple(DeckIcons.PipWindow, "Float any card", " — pin numbers over shopping & travel apps"),
+            Triple(DeckIcons.Camera, "Scan physical covers", " — capture crisp front art offline"),
+            Triple(DeckIcons.GridTiles, "Grid & List views", " — browse large wallets in one tap"),
+          ).forEach { (icon, lead, rest) ->
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.padding(top = 2.dp).size(16.dp))
+              Text(
+                text =
+                  buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) { append(lead) }
+                    withStyle(SpanStyle(color = colors.textSecondary)) { append(rest) }
+                  },
+                fontSize = 13.5.sp,
+                lineHeight = 18.5.sp,
+              )
+            }
+          }
+        }
+      }
+
+      Spacer(Modifier.weight(1f))
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(colors.primaryAction),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Unlock Lifetime · $priceLabel",
+          style = TextStyle(fontFeatureSettings = "tnum"),
+          fontSize = 15.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = colors.onPrimaryAction,
+        )
+      }
+
+      Spacer(Modifier.height(10.dp))
+      PaywallGoogleLegalFooter(providerHint)
+    }
+  }
+}
+
+// Iteration 2: Unified Clean Card + Highlighted Inline Badges (Zero heavy banner strip)
+@Preview(name = "70B. Paywall Iter 2 · Clean Card + Coral Price Pill", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallIteration2CleanPillPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    val colors = DeckPalette.colors
+    val accent = Color(0xFFE04F22)
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Brush.verticalGradient(0f to Color.White, 0.35f to Color.White, 1f to Color(0xFFF4F4F7)))
+          .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+          Icon(DeckIcons.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
+        }
+      }
+
+      Image(
+        painter = painterResource(id = R.drawable.walletdeck_emblem),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp).size(164.dp),
+      )
+
+      Text(
+        text =
+          buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = colors.textPrimary)) {
+              append("Keep every card ")
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)) {
+              append("ready offline")
+            }
+          },
+        fontSize = 27.sp,
+        lineHeight = 31.sp,
+        textAlign = TextAlign.Center,
+      )
+
+      Spacer(Modifier.height(8.dp))
+
+      Text(
+        text =
+          buildAnnotatedString {
+            append("Pay once on Google Play to unlock ")
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) {
+              append("all Pro features")
+            }
+            append(" with zero recurring fees")
+          },
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = colors.textSecondary,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 8.dp),
+      )
+
+      Spacer(Modifier.height(14.dp))
+
+      PaywallTrustStrip(
+        pillars =
+          listOf(
+            "Zero Network" to "No cloud sync",
+            "Fingerprint" to "Private vault",
+            "One Payment" to "Never expires",
+          ),
+        dividerColor = Color(0xFFE0DDE3),
+      )
+
+      Spacer(Modifier.height(16.dp))
+
+      // Clean white card with header row + coral price badge + highlighted benefits
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x0C000000), spotColor = Color(0x14000000))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(0.8.dp, Color(0xFFE8E8EE), RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("WalletDeck Pro · Lifetime", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
+            Text("Everything included forever", fontSize = 12.sp, color = colors.textMuted)
+          }
+          Box(
+            modifier =
+              Modifier
+                .clip(CircleShape)
+                .background(colors.coralTint)
+                .border(0.8.dp, accent.copy(alpha = 0.35f), CircleShape)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+          ) {
+            Text(
+              text = "₹499 once",
+              style = TextStyle(fontFeatureSettings = "tnum"),
+              fontSize = 13.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = accent,
+            )
+          }
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(colors.hairline))
+
+        listOf(
+          Triple(DeckIcons.DeckMark, "Unlimited cards", " — beyond 6 free Credit & Savings slots"),
+          Triple(DeckIcons.PipWindow, "Float any card", " — overlay numbers while paying anywhere"),
+          Triple(DeckIcons.Camera, "Scan card covers", " — crop physical card photos on-device"),
+          Triple(DeckIcons.GridTiles, "Grid & List views", " — organize large decks effortlessly"),
+        ).forEach { (icon, lead, rest) ->
+          Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.padding(top = 2.dp).size(16.dp))
+            Text(
+              text =
+                buildAnnotatedString {
+                  withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)) { append(lead) }
+                  withStyle(SpanStyle(color = colors.textPrimary)) { append(rest) }
+                },
+              fontSize = 13.5.sp,
+              lineHeight = 18.5.sp,
+            )
+          }
+        }
+      }
+
+      Spacer(Modifier.weight(1f))
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(colors.primaryAction),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Get WalletDeck Pro · ₹499",
+          style = TextStyle(fontFeatureSettings = "tnum"),
+          fontSize = 15.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = colors.onPrimaryAction,
+        )
+      }
+
+      Spacer(Modifier.height(10.dp))
+      PaywallGoogleLegalFooter("Localized via Google Play")
+    }
+  }
+}
+
+// Iteration 3: Warm Tonal Coral Split Card + High-Contrast Editorial Highlights
+@Preview(name = "70C. Paywall Iter 3 · Tonal Coral Split Card", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallIteration3TonalSplitPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    val colors = DeckPalette.colors
+    val accent = Color(0xFFE04F22)
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Brush.verticalGradient(0f to Color.White, 0.35f to Color.White, 1f to Color(0xFFF6F5F3)))
+          .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+          Icon(DeckIcons.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
+        }
+      }
+
+      Image(
+        painter = painterResource(id = R.drawable.walletdeck_emblem),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.padding(top = 4.dp, bottom = 10.dp).size(164.dp),
+      )
+
+      Text(
+        text =
+          buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = colors.textPrimary)) {
+              append("All your cards,\n")
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)) {
+              append("one offline pass")
+            }
+          },
+        fontSize = 27.sp,
+        lineHeight = 32.sp,
+        textAlign = TextAlign.Center,
+      )
+
+      Spacer(Modifier.height(8.dp))
+
+      Text(
+        text =
+          buildAnnotatedString {
+            append("Built for ")
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) {
+              append("fast checkout & zero cloud tracking")
+            }
+            append(". Unlock everything with a single purchase.")
+          },
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = Color(0xFF6B4C40),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 8.dp),
+      )
+
+      Spacer(Modifier.height(14.dp))
+
+      PaywallTrustStrip(
+        pillars =
+          listOf(
+            "Pay Once" to "Lifetime access",
+            "0 Trackers" to "No internet",
+            "Pin & Float" to "Any checkout app",
+          ),
+        dividerColor = Color(0xFFE4DAD4),
+      )
+
+      Spacer(Modifier.height(14.dp))
+
+      // Warm tonal coral-tinted header card (soft, modern alternative to flat solid orange block)
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .shadow(5.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x10CC5518), spotColor = Color(0x14000000))
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White)
+            .border(1.dp, Color(0x38E04F22), RoundedCornerShape(16.dp)),
+      ) {
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .background(Color(0xFFFFF1EC))
+              .padding(horizontal = 16.dp, vertical = 12.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "Everything Pro Unlocks",
+              fontSize = 14.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = Color(0xFF7D270C),
+            )
+            Text(
+              text = "One-time purchase · Keeps every future update",
+              fontSize = 11.5.sp,
+              color = Color(0xFF9C4B30),
+            )
+          }
+          Text(
+            text = "₹499",
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+          )
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().height(0.8.dp).background(Color(0x22E04F22)))
+
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          listOf(
+            Triple(DeckIcons.DeckMark, "Unlimited Credit & Savings cards", " in your deck"),
+            Triple(DeckIcons.PipWindow, "Float any card", " at checkout over food, cab & shopping apps"),
+            Triple(DeckIcons.Camera, "Scan physical card covers", " privately with your phone camera"),
+            Triple(DeckIcons.GridTiles, "Grid & List views", " for instant large-deck browsing"),
+          ).forEach { (icon, boldPart, normalPart) ->
+            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.padding(top = 2.dp).size(16.dp))
+              Text(
+                text =
+                  buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) { append(boldPart) }
+                    withStyle(SpanStyle(color = colors.textSecondary)) { append(normalPart) }
+                  },
+                fontSize = 13.5.sp,
+                lineHeight = 18.sp,
+              )
+            }
+          }
+        }
+      }
+
+      Spacer(Modifier.weight(1f))
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(colors.primaryAction),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Unlock Lifetime Access · ₹499",
+          style = TextStyle(fontFeatureSettings = "tnum"),
+          fontSize = 15.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = colors.onPrimaryAction,
+        )
+      }
+
+      Spacer(Modifier.height(10.dp))
+      PaywallGoogleLegalFooter("Localized via Google Play")
+    }
+  }
+}
+
+@Preview(name = "70A. Paywall Iter 1 · Leather Metal Pass (Light)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallIteration1LightPreview() =
+  PaywallIteration1MetalPass(dark = false, priceLabel = "₹499", providerHint = "Localized via Google Play")
+
+@Preview(name = "70D. Paywall Iter 1 · Leather Metal Pass (Dark)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallIteration1DarkPreview() =
+  PaywallIteration1MetalPass(dark = true, priceLabel = "$9.99", providerHint = "Billed via Google Play")
+
+@Preview(name = "71. Paywall · Surgical Polish on Your Draft (Light)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallSurgicalPolishPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    val colors = DeckPalette.colors
+    val accent = Color(0xFFE04F22)
+    val bannerOrange = Color(0xFFCC5518)
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Brush.verticalGradient(0.0f to Color.White, 0.33f to Color.White, 1.0f to Color(0xFFF6F6F6)))
+          .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 22.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+          Icon(DeckIcons.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
+        }
+      }
+
+      Box(modifier = Modifier.padding(top = 12.dp, bottom = 16.dp).size(188.dp), contentAlignment = Alignment.Center) {
+        Image(
+          painter = painterResource(id = R.drawable.walletdeck_emblem),
+          contentDescription = null,
+          contentScale = ContentScale.Fit,
+          modifier = Modifier.size(188.dp),
+        )
+      }
+
+      Text(
+        text =
+          buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = colors.textPrimary)) {
+              append("Own your wallet ")
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)) {
+              append("forever")
+            }
+          },
+        fontSize = 28.sp,
+        lineHeight = 32.sp,
+        textAlign = TextAlign.Center,
+      )
+
+      Spacer(Modifier.height(8.dp))
+
+      Text(
+        text =
+          buildAnnotatedString {
+            append("One-time upgrade for ")
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = Color(0xFF4F1703))) {
+              append("unlimited cards")
+            }
+            append(", checkout float, and custom scanned covers")
+          },
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = Color(0xFF752205),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 8.dp),
+      )
+
+      Spacer(Modifier.height(22.dp))
+
+      PaywallTrustStrip(
+        pillars =
+          listOf(
+            "100% Offline" to "Zero network",
+            "Device Lock" to "Biometric & PIN",
+            "Pay Once" to "Keep forever",
+          ),
+        dividerColor = Color(0xFFDFD6CD),
+      )
+
+      Spacer(Modifier.height(22.dp))
+
+      // Exact clean 12dp split card — refined banner copy without price duplication + crisp bolded single-line rows
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .shadow(4.dp, RoundedCornerShape(12.dp), ambientColor = Color(0x0D000000), spotColor = Color(0x14000000))
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White),
+      ) {
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .background(bannerOrange)
+              .padding(horizontal = 16.dp, vertical = 12.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = "WalletDeck Pro",
+              fontSize = 14.5.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = Color.White,
+            )
+            Text(
+              text = "Pay once · Keep every future update",
+              fontSize = 11.5.sp,
+              color = Color.White.copy(alpha = 0.88f),
+            )
+          }
+          Box(
+            modifier =
+              Modifier
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.20f))
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+          ) {
+            Text(
+              text = "Lifetime",
+              fontSize = 11.sp,
+              fontWeight = FontWeight.SemiBold,
+              color = Color.White,
+            )
+          }
+        }
+
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 20.dp),
+          verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+          listOf(
+            Triple(DeckIcons.DeckMark, "Unlimited ", "Credit & Savings cards"),
+            Triple(DeckIcons.PipWindow, "Float any card ", "over checkout apps"),
+            Triple(DeckIcons.Camera, "Scan unlimited ", "physical card covers"),
+          ).forEach { (icon, boldPart, normalPart) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+              Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+              Text(
+                text =
+                  buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) { append(boldPart) }
+                    withStyle(SpanStyle(color = colors.textPrimary)) { append(normalPart) }
+                  },
+                fontSize = 14.5.sp,
+              )
+            }
+          }
+        }
+      }
+
+      Spacer(Modifier.weight(1f))
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(colors.primaryAction),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Unlock Lifetime · ₹499",
+          style = TextStyle(fontFeatureSettings = "tnum"),
+          fontSize = 15.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = colors.onPrimaryAction,
+        )
+      }
+
+      Spacer(Modifier.height(12.dp))
+      PaywallGoogleLegalFooter("Localized via Google Play")
+    }
+  }
+}
+
+@Composable
+private fun PaywallCvpRow(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  accent: Color,
+  boldText: String,
+  restText: String,
+) {
+  val colors = DeckPalette.colors
+  Row(
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = accent,
+      modifier = Modifier.size(16.dp),
+    )
+    Text(
+      text =
+        buildAnnotatedString {
+          withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) {
+            append(boldText)
+          }
+          withStyle(SpanStyle(color = colors.textSecondary)) {
+            append(restText)
+          }
+        },
+      fontSize = 13.5.sp,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+@Composable
+private fun PaywallBoldTrustStrip(
+  pillars: List<Pair<String, String>>,
+  dividerColor: Color,
+) {
+  val colors = DeckPalette.colors
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+        .padding(horizontal = 4.dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    pillars.forEachIndexed { idx, (head, sub) ->
+      if (idx > 0) {
+        Box(
+          modifier =
+            Modifier
+              .width(0.7.dp)
+              .fillMaxHeight()
+              .padding(vertical = 3.dp)
+              .background(dividerColor),
+        )
+      }
+      Column(
+        modifier = Modifier.weight(1f),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+      ) {
+        Text(
+          text = head,
+          fontSize = 14.sp,
+          fontWeight = FontWeight.Bold,
+          color = colors.textPrimary,
+        )
+        Text(
+          text = sub,
+          fontSize = 11.sp,
+          color = colors.textMuted,
+        )
+      }
+    }
+  }
+}
+
+// Variation A: Pure CVP Card (No orange header at all) + Bold 14sp Trust Strip
+@Composable
+private fun PaywallPureCvpShowcase(
+  dark: Boolean,
+  priceLabel: String,
+  providerHint: String,
+) {
+  DeckTheme(
+    preference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val colors = DeckPalette.colors
+    val accent = if (dark) colors.coral else Color(0xFFE04F22)
+    val canvasBrush =
+      if (dark) {
+        Brush.verticalGradient(0f to Color(0xFF09090B), 1f to Color(0xFF121216))
+      } else {
+        Brush.verticalGradient(0f to Color.White, 0.35f to Color.White, 1f to Color(0xFFF6F6F6))
+      }
+    val subColor = if (dark) Color(0xFFC8B4AC) else Color(0xFF6B321C)
+    val dividerColor = if (dark) colors.hairline else Color(0xFFDFD6CD)
+    val cardBg = if (dark) colors.surface else Color.White
+
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(canvasBrush)
+          .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+          Icon(DeckIcons.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
+        }
+      }
+
+      Image(
+        painter = painterResource(id = R.drawable.walletdeck_emblem),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp).size(182.dp),
+      )
+
+      Text(
+        text =
+          buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = colors.textPrimary)) {
+              append("Your whole wallet, ")
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)) {
+              append("unlocked")
+            }
+          },
+        fontSize = 27.sp,
+        lineHeight = 31.sp,
+        textAlign = TextAlign.Center,
+      )
+
+      Spacer(Modifier.height(6.dp))
+
+      Text(
+        text =
+          buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) {
+              append("Pay once")
+            }
+            append(" to remove card limits, float any card at checkout, and scan physical covers.")
+          },
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = subColor,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 6.dp),
+      )
+
+      Spacer(Modifier.height(18.dp))
+
+      PaywallBoldTrustStrip(
+        pillars =
+          listOf(
+            "100% Offline" to "Zero network",
+            "Device Lock" to "Biometric & PIN",
+            "Pay Once" to "Keep forever",
+          ),
+        dividerColor = dividerColor,
+      )
+
+      Spacer(Modifier.height(18.dp))
+
+      // Pure compact CVP card — zero orange banner box
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .shadow(if (dark) 0.dp else 5.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x0D000000), spotColor = Color(0x14000000))
+            .clip(RoundedCornerShape(14.dp))
+            .background(cardBg)
+            .border(0.8.dp, if (dark) colors.hairline else Color(0xFFE7E5E4), RoundedCornerShape(14.dp))
+            .padding(horizontal = 18.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
+        PaywallCvpRow(DeckIcons.DeckMark, accent, "Unlimited cards ", "— Credit, Debit & Savings")
+        PaywallCvpRow(DeckIcons.PipWindow, accent, "Float at checkout ", "— pin details over any app")
+        PaywallCvpRow(DeckIcons.Camera, accent, "Real card scans ", "— match your physical cards")
+        PaywallCvpRow(DeckIcons.GridTiles, accent, "Grid & List views ", "— switch layouts anytime")
+      }
+
+      Spacer(Modifier.weight(1f))
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(colors.primaryAction),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Unlock Lifetime · $priceLabel",
+          style = TextStyle(fontFeatureSettings = "tnum"),
+          fontSize = 15.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = colors.onPrimaryAction,
+        )
+      }
+
+      Spacer(Modifier.height(10.dp))
+      PaywallGoogleLegalFooter(providerHint)
+    }
+  }
+}
+
+@Preview(name = "72A. Pure CVP Card · No Orange Box (Light)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallPureCvpLightPreview() =
+  PaywallPureCvpShowcase(dark = false, priceLabel = "₹499", providerHint = "Localized via Google Play")
+
+@Preview(name = "72D. Pure CVP Card · No Orange Box (Dark)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallPureCvpDarkPreview() =
+  PaywallPureCvpShowcase(dark = true, priceLabel = "$9.99", providerHint = "Billed via Google Play")
+
+// Variation B: Compact Pro Pill Tab + Crisp 3-Row CVP + Checkout-Focused Copy
+@Preview(name = "72B. Compact Coral Pill + Tight 3-Row CVP", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallCompactPillCvpPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    val colors = DeckPalette.colors
+    val accent = Color(0xFFE04F22)
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Brush.verticalGradient(0f to Color.White, 0.35f to Color.White, 1f to Color(0xFFF6F6F6)))
+          .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+          Icon(DeckIcons.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
+        }
+      }
+
+      Image(
+        painter = painterResource(id = R.drawable.walletdeck_emblem),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp).size(182.dp),
+      )
+
+      Text(
+        text =
+          buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = colors.textPrimary)) {
+              append("Checkout faster, ")
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)) {
+              append("zero limits")
+            }
+          },
+        fontSize = 27.sp,
+        lineHeight = 31.sp,
+        textAlign = TextAlign.Center,
+      )
+
+      Spacer(Modifier.height(6.dp))
+
+      Text(
+        text =
+          buildAnnotatedString {
+            append("Keep every card ")
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) {
+              append("one tap away")
+            }
+            append(" with floating checkout windows and offline cover scans.")
+          },
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = Color(0xFF6B321C),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 6.dp),
+      )
+
+      Spacer(Modifier.height(18.dp))
+
+      PaywallBoldTrustStrip(
+        pillars =
+          listOf(
+            "100% Offline" to "Zero network",
+            "Device Lock" to "Biometric & PIN",
+            "Pay Once" to "No renewals",
+          ),
+        dividerColor = Color(0xFFDFD6CD),
+      )
+
+      Spacer(Modifier.height(18.dp))
+
+      // Compact inset card with small coral tag inside top-left
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .shadow(4.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x0D000000), spotColor = Color(0x14000000))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White)
+            .border(0.8.dp, Color(0xFFEAE7E4), RoundedCornerShape(14.dp))
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .clip(CircleShape)
+              .background(Color(0xFFCC5518))
+              .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+          Text(
+            text = "Included with Pro",
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+          )
+        }
+
+        PaywallCvpRow(DeckIcons.DeckMark, accent, "Unlimited cards ", "past the 6-card cap")
+        PaywallCvpRow(DeckIcons.PipWindow, accent, "Float any card ", "over shopping & travel apps")
+        PaywallCvpRow(DeckIcons.Camera, accent, "Scan real card art ", "+ Grid & List layouts")
+      }
+
+      Spacer(Modifier.weight(1f))
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(colors.primaryAction),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Unlock Lifetime for ₹499",
+          style = TextStyle(fontFeatureSettings = "tnum"),
+          fontSize = 15.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = colors.onPrimaryAction,
+        )
+      }
+
+      Spacer(Modifier.height(10.dp))
+      PaywallGoogleLegalFooter("Localized via Google Play")
+    }
+  }
+}
+
+// Variation C: Slimmer Centered Coral Banner ("What Pro Unlocks") + Tighter Spacing
+@Preview(name = "72C. Slim Compact Header + Tight CVP", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallSlimHeaderCvpPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    val colors = DeckPalette.colors
+    val accent = Color(0xFFE04F22)
+    Column(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Brush.verticalGradient(0f to Color.White, 0.35f to Color.White, 1f to Color(0xFFF6F6F6)))
+          .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+          Icon(DeckIcons.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
+        }
+      }
+
+      Image(
+        painter = painterResource(id = R.drawable.walletdeck_emblem),
+        contentDescription = null,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.padding(top = 4.dp, bottom = 12.dp).size(182.dp),
+      )
+
+      Text(
+        text =
+          buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = colors.textPrimary)) {
+              append("Own your wallet ")
+            }
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)) {
+              append("forever")
+            }
+          },
+        fontSize = 27.sp,
+        lineHeight = 31.sp,
+        textAlign = TextAlign.Center,
+      )
+
+      Spacer(Modifier.height(6.dp))
+
+      Text(
+        text =
+          buildAnnotatedString {
+            append("One upgrade opens ")
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) {
+              append("unlimited cards, PiP float & cover scans")
+            }
+            append("—all stored offline.")
+          },
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        color = Color(0xFF6B321C),
+        textAlign = TextAlign.Center,
+        modifier = Modifier.padding(horizontal = 6.dp),
+      )
+
+      Spacer(Modifier.height(18.dp))
+
+      PaywallBoldTrustStrip(
+        pillars =
+          listOf(
+            "100% Offline" to "Zero network",
+            "Device Lock" to "Biometric & PIN",
+            "Pay Once" to "Keep forever",
+          ),
+        dividerColor = Color(0xFFDFD6CD),
+      )
+
+      Spacer(Modifier.height(18.dp))
+
+      // Slightly narrower inset CVP card with slim coral header (no duplicate price)
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+            .shadow(4.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x0D000000), spotColor = Color(0x14000000))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color.White),
+      ) {
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .background(Color(0xFFCC5518))
+              .padding(horizontal = 16.dp, vertical = 9.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "What Pro unlocks",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White,
+          )
+          Text(
+            text = "One-time pass",
+            fontSize = 11.5.sp,
+            color = Color.White.copy(alpha = 0.88f),
+          )
+        }
+
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          PaywallCvpRow(DeckIcons.DeckMark, accent, "All your cards ", "— Credit, Debit & Savings")
+          PaywallCvpRow(DeckIcons.PipWindow, accent, "Float anywhere ", "— pay without switching apps")
+          PaywallCvpRow(DeckIcons.Camera, accent, "Scanned covers ", "— match every physical card")
+        }
+      }
+
+      Spacer(Modifier.weight(1f))
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(52.dp)
+            .clip(CircleShape)
+            .background(colors.primaryAction),
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Unlock Lifetime for ₹499",
+          style = TextStyle(fontFeatureSettings = "tnum"),
+          fontSize = 15.5.sp,
+          fontWeight = FontWeight.Bold,
+          color = colors.onPrimaryAction,
+        )
+      }
+
+      Spacer(Modifier.height(10.dp))
+      PaywallGoogleLegalFooter("Localized via Google Play")
+    }
+  }
+}
+
+@OptIn(ExperimentalTextApi::class)
+private val AnekLatinWideFont =
+  FontFamily(
+    Font(
+      resId = R.font.anek_latin_variable,
+      weight = FontWeight.ExtraBold,
+      variationSettings =
+        FontVariation.Settings(
+          FontVariation.width(125f),
+          FontVariation.weight(800),
+        ),
+    ),
+  )
+
+private enum class ProWalletStickerStyle {
+  HOLO_PRISM,
+  OBSIDIAN_FOIL,
+  CHROME_GLOSS,
+}
+
+@Composable
+private fun WalletWithProSticker(
+  stickerStyle: ProWalletStickerStyle?,
+  emblemRes: Int = R.drawable.walletdeck_emblem,
+  walletSizeDp: Dp = 176.dp,
+) {
+  Box(
+    modifier = Modifier.size(walletSizeDp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Image(
+      painter = painterResource(id = emblemRes),
+      contentDescription = "WalletDeck Pro",
+      contentScale = ContentScale.Fit,
+      modifier = Modifier.fillMaxSize(),
+    )
+    if (stickerStyle == null) return@Box
+
+    val stickerShape = RoundedCornerShape(10.dp)
+    val outerShape = RoundedCornerShape(12.dp)
+
+    // Foil / vinyl substrate gradient + crisp specular diagonal glare streak
+    val baseBrush =
+      when (stickerStyle) {
+        ProWalletStickerStyle.HOLO_PRISM ->
+          Brush.linearGradient(
+            colors =
+              listOf(
+                Color(0xFFAAF6FF),
+                Color(0xFFE7C5FF),
+                Color(0xFFFFF4B8),
+                Color(0xFFB3FBE3),
+                Color(0xFFC8D4FF),
+              ),
+            start = Offset(0f, 0f),
+            end = Offset(180f, 110f),
+          )
+        ProWalletStickerStyle.OBSIDIAN_FOIL ->
+          Brush.linearGradient(
+            colors =
+              listOf(
+                Color(0xFF2B2E3B),
+                Color(0xFF14151B),
+                Color(0xFF232632),
+                Color(0xFF0E0F13),
+              ),
+            start = Offset(0f, 0f),
+            end = Offset(160f, 100f),
+          )
+        ProWalletStickerStyle.CHROME_GLOSS ->
+          Brush.linearGradient(
+            colors =
+              listOf(
+                Color(0xFFFFFFFF),
+                Color(0xFFCFD8E6),
+                Color(0xFFFDFEFF),
+                Color(0xFFA2AFBF),
+                Color(0xFFE3EAF2),
+              ),
+            start = Offset(0f, 0f),
+            end = Offset(170f, 110f),
+          )
+      }
+
+    val rimBrush =
+      when (stickerStyle) {
+        ProWalletStickerStyle.OBSIDIAN_FOIL ->
+          Brush.linearGradient(
+            listOf(Color(0xFF9DF2FF), Color(0xFFE5B8FF), Color(0xFFFFEE9F), Color(0xFF9DF2FF)),
+          )
+        ProWalletStickerStyle.HOLO_PRISM ->
+          Brush.linearGradient(
+            listOf(Color(0x99FFFFFF), Color(0x44FFFFFF)),
+          )
+        ProWalletStickerStyle.CHROME_GLOSS ->
+          Brush.linearGradient(
+            listOf(Color(0xFFFFFFFF), Color(0xFF8C99AB)),
+          )
+      }
+
+    val inkColor =
+      when (stickerStyle) {
+        ProWalletStickerStyle.OBSIDIAN_FOIL -> Color(0xFFF6F7FB)
+        ProWalletStickerStyle.HOLO_PRISM -> Color(0xFF0D0E16)
+        ProWalletStickerStyle.CHROME_GLOSS -> Color(0xFF11131A)
+      }
+    val starColor =
+      when (stickerStyle) {
+        ProWalletStickerStyle.OBSIDIAN_FOIL -> Color(0xFFFF7A52)
+        ProWalletStickerStyle.HOLO_PRISM -> Color(0xFF0D0E16)
+        ProWalletStickerStyle.CHROME_GLOSS -> Color(0xFFE04F22)
+      }
+
+    // Thick crisp white die-cut vinyl backing lifted slightly off the orange leather
+    Box(
+      modifier =
+        Modifier
+          .align(Alignment.BottomEnd)
+          .offset(x = (-10).dp, y = (-18).dp)
+          .graphicsLayer { rotationZ = -7f }
+          .shadow(
+            elevation = 8.dp,
+            shape = outerShape,
+            ambientColor = Color(0x48000000),
+            spotColor = Color(0x66000000),
+          )
+          .clip(outerShape)
+          .background(Color(0xFFFCFCFE))
+          .padding(2.4.dp),
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .clip(stickerShape)
+            .background(baseBrush)
+            .border(0.9.dp, rimBrush, stickerShape),
+      ) {
+        // 45° diagonal glossy glare slash + domed top specular rim
+        Canvas(modifier = Modifier.matchParentSize()) {
+          val w = size.width
+          val h = size.height
+          val slash =
+            Path().apply {
+              moveTo(w * 0.16f, 0f)
+              lineTo(w * 0.42f, 0f)
+              lineTo(w * 0.18f, h)
+              lineTo(-w * 0.04f, h)
+              close()
+            }
+          drawPath(
+            path = slash,
+            brush =
+              Brush.linearGradient(
+                colors =
+                  listOf(
+                    Color.White.copy(alpha = if (stickerStyle == ProWalletStickerStyle.OBSIDIAN_FOIL) 0.16f else 0.62f),
+                    Color.White.copy(alpha = 0.04f),
+                  ),
+                start = Offset(0f, 0f),
+                end = Offset(w * 0.4f, h),
+              ),
+          )
+
+          // Secondary thin micro-sheen streak
+          val thinStreak =
+            Path().apply {
+              moveTo(w * 0.54f, 0f)
+              lineTo(w * 0.63f, 0f)
+              lineTo(w * 0.39f, h)
+              lineTo(w * 0.31f, h)
+              close()
+            }
+          drawPath(
+            path = thinStreak,
+            color = Color.White.copy(alpha = if (stickerStyle == ProWalletStickerStyle.OBSIDIAN_FOIL) 0.12f else 0.45f),
+          )
+
+          // Glossy curved dome highlight along the top edge
+          drawLine(
+            color = Color.White.copy(alpha = if (stickerStyle == ProWalletStickerStyle.OBSIDIAN_FOIL) 0.28f else 0.85f),
+            start = Offset(4f, 1.5f),
+            end = Offset(w - 4f, 1.5f),
+            strokeWidth = 2.2f,
+            cap = StrokeCap.Round,
+          )
+        }
+
+        Row(
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          Canvas(modifier = Modifier.size(10.dp)) {
+            val w = size.width
+            val h = size.height
+            val cx = w / 2f
+            val cy = h / 2f
+            val star =
+              Path().apply {
+                moveTo(cx, 0f)
+                quadraticTo(cx, cy, w, cy)
+                quadraticTo(cx, cy, cx, h)
+                quadraticTo(cx, cy, 0f, cy)
+                quadraticTo(cx, cy, cx, 0f)
+                close()
+              }
+            drawPath(star, color = starColor)
+          }
+          Text(
+            text = "PRO",
+            fontFamily = AnekLatinWideFont,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 1.1.sp,
+            color = inkColor,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun PaywallTightStickerShowcase(
+  dark: Boolean,
+  stickerStyle: ProWalletStickerStyle?,
+  emblemRes: Int = R.drawable.walletdeck_emblem,
+  walletSizeDp: Dp = 174.dp,
+  priceLabel: String,
+  providerHint: String,
+) {
+  DeckTheme(
+    preference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val colors = DeckPalette.colors
+    val accent = if (dark) colors.coral else Color(0xFFE04F22)
+    val canvasBrush =
+      if (dark) {
+        Brush.verticalGradient(0f to Color(0xFF09090B), 1f to Color(0xFF121216))
+      } else {
+        Brush.verticalGradient(0f to Color.White, 0.35f to Color.White, 1f to Color(0xFFF6F6F6))
+      }
+    val subColor = if (dark) Color(0xFFB7A69F) else Color(0xFF6B321C)
+    val dividerColor = if (dark) colors.hairline else Color(0xFFDFD6CD)
+    val cardBg = if (dark) colors.surface else Color.White
+
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(canvasBrush)
+          .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 18.dp),
+    ) {
+      // Top-right close icon pinned cleanly at top
+      Box(
+        modifier = Modifier.align(Alignment.TopEnd).size(32.dp),
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(DeckIcons.Close, contentDescription = "Close", tint = colors.textSecondary, modifier = Modifier.size(15.dp))
+      }
+
+      // Centered compact composition — zero dead whitespace gap above the CTA
+      Column(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .align(Alignment.Center)
+            .padding(top = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        WalletWithProSticker(
+          stickerStyle = stickerStyle,
+          emblemRes = emblemRes,
+          walletSizeDp = walletSizeDp,
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        Text(
+          text =
+            buildAnnotatedString {
+              withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = colors.textPrimary)) {
+                append("Your whole wallet, ")
+              }
+              withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accent)) {
+                append("unlocked")
+              }
+            },
+          fontSize = 27.sp,
+          lineHeight = 31.sp,
+          textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(6.dp))
+
+        // Uniform color across entire subtitle (no jarring black word in warm brown copy)
+        Text(
+          text = "Pay once to remove card limits, float any card at checkout, and scan physical covers.",
+          fontSize = 13.sp,
+          lineHeight = 18.sp,
+          fontWeight = FontWeight.Normal,
+          color = subColor,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.padding(horizontal = 6.dp),
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        PaywallBoldTrustStrip(
+          pillars =
+            listOf(
+              "100% Offline" to "Zero network",
+              "Device Lock" to "Biometric & PIN",
+              "Pay Once" to "Keep forever",
+            ),
+          dividerColor = dividerColor,
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        // Tight pure CVP card
+        Column(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .shadow(if (dark) 0.dp else 5.dp, RoundedCornerShape(14.dp), ambientColor = Color(0x0D000000), spotColor = Color(0x14000000))
+              .clip(RoundedCornerShape(14.dp))
+              .background(cardBg)
+              .border(0.8.dp, if (dark) colors.hairline else Color(0xFFE7E5E4), RoundedCornerShape(14.dp))
+              .padding(horizontal = 16.dp, vertical = 15.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          PaywallCvpRow(DeckIcons.DeckMark, accent, "Unlimited cards ", "— Credit, Debit & Savings")
+          PaywallCvpRow(DeckIcons.PipWindow, accent, "Float at checkout ", "— pin details over any app")
+          PaywallCvpRow(DeckIcons.Camera, accent, "Real card scans ", "— match your physical cards")
+          PaywallCvpRow(DeckIcons.GridTiles, accent, "Grid & List views ", "— switch layouts anytime")
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        Box(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .height(50.dp)
+              .clip(CircleShape)
+              .background(colors.primaryAction),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = "Unlock Lifetime · $priceLabel",
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.onPrimaryAction,
+          )
+        }
+
+        Spacer(Modifier.height(10.dp))
+        PaywallGoogleLegalFooter(providerHint)
+      }
+    }
+  }
+}
+
+@Preview(name = "74A. Wide Anek PRO + Holo Prism Sticker", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallChromeStickerLightPreview() =
+  PaywallTightStickerShowcase(
+    dark = false,
+    stickerStyle = ProWalletStickerStyle.HOLO_PRISM,
+    priceLabel = "₹499",
+    providerHint = "Localized via Google Play",
+  )
+
+@Preview(name = "74B. Wide Anek PRO + Obsidian Holo-Rim Sticker", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallHoloStickerLightPreview() =
+  PaywallTightStickerShowcase(
+    dark = false,
+    stickerStyle = ProWalletStickerStyle.OBSIDIAN_FOIL,
+    priceLabel = "₹499",
+    providerHint = "Localized via Google Play",
+  )
+
+@Preview(name = "74C. Wide Anek PRO + Mirror Chrome Sticker", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallGoldStickerLightPreview() =
+  PaywallTightStickerShowcase(
+    dark = false,
+    stickerStyle = ProWalletStickerStyle.CHROME_GLOSS,
+    priceLabel = "₹499",
+    providerHint = "Localized via Google Play",
+  )
+
+@Preview(name = "74D. Wide Anek PRO + Holo Prism Sticker (Dark)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallHoloStickerDarkPreview() =
+  PaywallTightStickerShowcase(
+    dark = true,
+    stickerStyle = ProWalletStickerStyle.HOLO_PRISM,
+    priceLabel = "$9.99",
+    providerHint = "Billed via Google Play",
+  )
+
+@Preview(name = "75A. Final Paywall · Light (Live Sheet Content)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallNewProWalletCleanLightPreview() =
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Box(modifier = Modifier.fillMaxSize().background(Color.White)) {
+      WalletDeckProSheetContent(
+        userCardsCount = 6,
+        freeCardLimit = 6,
+        trigger = ProPaywallTrigger.GENERAL,
+        lifetimePriceLabel = "₹499",
+        footerProviderText = "Localized via Google Play",
+        modifier = Modifier.fillMaxSize(),
+      )
+    }
+  }
+
+@Preview(name = "75B. Final Paywall · Dark (Live Sheet Content)", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallNewProWalletStickerLightPreview() =
+  DeckTheme(preference = ThemePreference.DARK, darkTone = DarkSurfaceTone.NEAR_DARK) {
+    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF09090B))) {
+      WalletDeckProSheetContent(
+        userCardsCount = 6,
+        freeCardLimit = 6,
+        trigger = ProPaywallTrigger.GENERAL,
+        lifetimePriceLabel = "$9.99",
+        footerProviderText = "Billed via Google Play",
+        modifier = Modifier.fillMaxSize(),
+      )
+    }
+  }
+
+@Preview(name = "75C. New Pro Wallet Graphic · Dark", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun PaywallNewProWalletCleanDarkPreview() =
+  PaywallTightStickerShowcase(
+    dark = true,
+    stickerStyle = null,
+    emblemRes = R.drawable.walletdeck_pro_emblem,
+    walletSizeDp = 186.dp,
+    priceLabel = "$9.99",
+    providerHint = "Billed via Google Play",
+  )
+
+@Preview(name = "75D. New Wallet Graphic · App Icon & Splash Check", showBackground = true, widthDp = 390, heightDp = 520)
+@Composable
+fun NewWalletIconComparisonPreview() {
+  Column(
+    modifier =
+      Modifier
+        .fillMaxSize()
+        .background(Color(0xFF09090B))
+        .padding(24.dp),
+    verticalArrangement = Arrangement.spacedBy(22.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Text(
+      text = "New Wallet Art — Launcher & Splash Check",
+      fontSize = 16.sp,
+      fontWeight = FontWeight.SemiBold,
+      color = Color.White,
+    )
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+          modifier = Modifier.size(116.dp).clip(RoundedCornerShape(28.dp)).background(Color.White),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.walletdeck_pro_emblem),
+            contentDescription = null,
+            modifier = Modifier.size(86.dp),
+          )
+        }
+        Text("Squircle Light (116dp)", fontSize = 11.5.sp, color = Color(0xFF9EA2AF))
+      }
+
+      Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+          modifier = Modifier.size(116.dp).clip(CircleShape).background(Color.White),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.walletdeck_pro_emblem),
+            contentDescription = null,
+            modifier = Modifier.size(84.dp),
+          )
+        }
+        Text("Circle Light (116dp)", fontSize = 11.5.sp, color = Color(0xFF9EA2AF))
+      }
+    }
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceEvenly,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+          modifier = Modifier.size(52.dp).clip(CircleShape).background(Color.White),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.walletdeck_pro_emblem),
+            contentDescription = null,
+            modifier = Modifier.size(38.dp),
+          )
+        }
+        Text("Home 52dp", fontSize = 11.sp, color = Color(0xFF9EA2AF))
+      }
+
+      Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+          modifier =
+            Modifier
+              .size(140.dp)
+              .clip(RoundedCornerShape(22.dp))
+              .background(Color(0xFF09090B))
+              .border(0.8.dp, Color(0xFF292930), RoundedCornerShape(22.dp)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Image(
+            painter = painterResource(id = R.drawable.walletdeck_pro_emblem),
+            contentDescription = null,
+            modifier = Modifier.size(106.dp),
+          )
+        }
+        Text("Dark Splash Edge Check", fontSize = 11.sp, color = Color(0xFF9EA2AF))
       }
     }
   }

@@ -103,7 +103,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class SettingsPage(val title: String) {
+enum class SettingsPage(val title: String) {
   ROOT("Settings"),
   REGION("Region"),
   CHECKOUT("Checkout & clipboard"),
@@ -198,6 +198,7 @@ fun SettingsSheetContent(
   onOpenProPaywall: () -> Unit = {},
   onOpenViewModePaywall: () -> Unit = onOpenProPaywall,
   onResetProTrial: () -> Unit = {},
+  initialPage: SettingsPage = SettingsPage.ROOT,
 ) {
   val context = LocalContext.current
   val view = LocalView.current
@@ -205,7 +206,7 @@ fun SettingsSheetContent(
   val scope = rememberCoroutineScope()
   val colors = DeckPalette.colors
 
-  var currentPage by remember { mutableStateOf(SettingsPage.ROOT) }
+  var currentPage by remember { mutableStateOf(initialPage) }
   var confirmClear by remember { mutableStateOf(false) }
   var pendingExportPassphrase by remember { mutableStateOf<String?>(null) }
   var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -398,7 +399,6 @@ fun SettingsSheetContent(
             SettingsCardContainer {
               val proValue =
                 when {
-                  isProUnlocked && proPlanType == WalletDeckProPlan.YEARLY -> "Yearly active"
                   isProUnlocked -> "Lifetime active"
                   userCardsCount >= freeCardLimit -> "Limit reached"
                   else -> "$userCardsCount of $freeCardLimit free"

@@ -1,7 +1,6 @@
 package com.deck.wallet.ui.screens
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -10,11 +9,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,10 +25,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -37,13 +42,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deck.wallet.R
@@ -54,7 +75,6 @@ import com.deck.wallet.ui.theme.DeckPalette
 
 enum class WalletDeckProPlan {
   LIFETIME,
-  YEARLY,
 }
 
 enum class ProPaywallTrigger {
@@ -68,7 +88,6 @@ enum class ProPaywallTrigger {
 @Immutable
 data class PaywallPricingDisplay(
   val lifetimeFormatted: String = "$9.99",
-  val yearlyFormatted: String = "$3.99",
   val currencyHint: String = "Billed via Google Play",
 ) {
   companion object {
@@ -77,19 +96,16 @@ data class PaywallPricingDisplay(
         WalletRegion.INDIA ->
           PaywallPricingDisplay(
             lifetimeFormatted = "₹499",
-            yearlyFormatted = "₹199",
             currencyHint = "Localized via Google Play",
           )
         WalletRegion.UK ->
           PaywallPricingDisplay(
             lifetimeFormatted = "£8.99",
-            yearlyFormatted = "£3.49",
             currencyHint = "Billed via Google Play",
           )
         WalletRegion.EUROPE ->
           PaywallPricingDisplay(
             lifetimeFormatted = "€9.99",
-            yearlyFormatted = "€3.99",
             currencyHint = "Billed via Google Play",
           )
         WalletRegion.US, WalletRegion.AUTO ->
@@ -117,7 +133,7 @@ fun WalletDeckProSheet(
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    containerColor = colors.surface,
+    containerColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
     contentColor = colors.textPrimary,
     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     dragHandle = null,
@@ -129,7 +145,6 @@ fun WalletDeckProSheet(
       selectedPlan = selectedPlan,
       onSelectPlan = { selectedPlan = it },
       lifetimePriceLabel = pricing.lifetimeFormatted,
-      yearlyPriceLabel = pricing.yearlyFormatted,
       footerProviderText = pricing.currencyHint,
       onContinue = { onContinue(selectedPlan) },
       onRestorePurchase = onRestorePurchase,
@@ -139,6 +154,20 @@ fun WalletDeckProSheet(
   }
 }
 
+@OptIn(ExperimentalTextApi::class)
+private val ProStickerWideFont =
+  FontFamily(
+    Font(
+      resId = R.font.anek_latin_variable,
+      weight = FontWeight.ExtraBold,
+      variationSettings =
+        FontVariation.Settings(
+          FontVariation.width(125f),
+          FontVariation.weight(800),
+        ),
+    ),
+  )
+
 @Composable
 fun WalletDeckProSheetContent(
   userCardsCount: Int = 0,
@@ -147,229 +176,344 @@ fun WalletDeckProSheetContent(
   selectedPlan: WalletDeckProPlan = WalletDeckProPlan.LIFETIME,
   onSelectPlan: (WalletDeckProPlan) -> Unit = {},
   lifetimePriceLabel: String = "$9.99",
-  yearlyPriceLabel: String = "$3.99",
   footerProviderText: String = "Billed via Google Play",
   onContinue: () -> Unit = {},
   onRestorePurchase: () -> Unit = {},
+  onTermsClick: (() -> Unit)? = null,
   onDismiss: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val colors = DeckPalette.colors
   val haptics = LocalHapticFeedback.current
-  val clampedCount = userCardsCount.coerceIn(0, freeCardLimit)
-  val isTriggered = trigger != ProPaywallTrigger.GENERAL
+  var showTermsDialog by remember { mutableStateOf(false) }
 
-  val statusText =
-    when (trigger) {
-      ProPaywallTrigger.CARD_LIMIT -> "$freeCardLimit of $freeCardLimit free card slots used"
-      ProPaywallTrigger.PIP_LIMIT -> "Top pinned card floats free · Pro floats any card"
-      ProPaywallTrigger.CUSTOM_COVER_LIMIT -> "1 of 1 free scanned cover used"
-      ProPaywallTrigger.VIEW_MODE_LOCKED -> "Grid & List views require Pro"
-      ProPaywallTrigger.GENERAL -> "$clampedCount of $freeCardLimit free cards used"
+  val canvasBrush =
+    if (colors.isDark) {
+      Brush.verticalGradient(
+        0.0f to Color(0xFF09090B),
+        0.35f to Color(0xFF09090B),
+        1.0f to Color(0xFF121216),
+      )
+    } else {
+      Brush.verticalGradient(
+        0.0f to Color(0xFFFFFFFF),
+        0.35f to Color(0xFFFFFFFF),
+        1.0f to Color(0xFFF6F6F6),
+      )
     }
+  val accentColor = if (colors.isDark) colors.coral else Color(0xFFE04F22)
+  val subtitleColor = if (colors.isDark) Color(0xFFB7A69F) else Color(0xFF6B321C)
+  val trustDividerColor = if (colors.isDark) colors.hairline else Color(0xFFDFD6CD)
+  val cardSurfaceColor = if (colors.isDark) colors.surface else Color.White
 
-  val headlineText =
+  val subheadlineText =
     when (trigger) {
-      ProPaywallTrigger.CARD_LIMIT -> "Carry your entire wallet offline"
-      ProPaywallTrigger.PIP_LIMIT -> "Float any card over checkout"
-      ProPaywallTrigger.CUSTOM_COVER_LIMIT -> "Scan unlimited physical card covers"
-      ProPaywallTrigger.VIEW_MODE_LOCKED -> "Browse in Grid & List layouts"
-      ProPaywallTrigger.GENERAL -> "Unlock everything once, offline forever"
+      ProPaywallTrigger.CARD_LIMIT ->
+        "All $freeCardLimit free slots are used. Pay once to remove card limits, float any card, and scan covers."
+      ProPaywallTrigger.PIP_LIMIT ->
+        "Your top pinned card floats free. Pay once to float any card at checkout and remove card limits."
+      ProPaywallTrigger.CUSTOM_COVER_LIMIT ->
+        "Your free custom cover is used. Pay once to scan every card cover, float any card, and unlock unlimited cards."
+      ProPaywallTrigger.VIEW_MODE_LOCKED ->
+        "Pay once to unlock Grid and List layouts, unlimited cards, checkout float, and cover scans."
+      ProPaywallTrigger.GENERAL ->
+        "Pay once to remove card limits, float any card at checkout, and scan physical covers."
     }
 
   Column(
     modifier =
       modifier
         .fillMaxWidth()
+        .background(canvasBrush)
         .verticalScroll(rememberScrollState())
-        .padding(horizontal = 24.dp, vertical = 20.dp),
+        .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 20.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    // Top header: emblem + product label + quiet close button
+    // Minimal top-right close glyph
     Row(
       modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.End,
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        Box(
-          modifier =
-            Modifier
-              .size(40.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(colors.raised)
-              .border(0.8.dp, colors.hairline, RoundedCornerShape(12.dp)),
-          contentAlignment = Alignment.Center,
-        ) {
-          Image(
-            painter = painterResource(id = R.drawable.walletdeck_emblem),
-            contentDescription = null,
-            modifier = Modifier.size(28.dp),
-          )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Text(
-            text = "WalletDeck Pro",
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.textPrimary,
-          )
-          Text(
-            text = "Offline pass",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Normal,
-            color = colors.textMuted,
-          )
-        }
-      }
-
       Box(
         modifier =
           Modifier
             .size(32.dp)
             .clip(CircleShape)
-            .background(colors.raised)
-            .border(0.8.dp, colors.hairline, CircleShape)
-            .clickable { onDismiss() },
+            .clickable(
+              interactionSource = remember { MutableInteractionSource() },
+              indication = null,
+            ) { onDismiss() },
         contentAlignment = Alignment.Center,
       ) {
         Icon(
           imageVector = DeckIcons.Close,
           contentDescription = "Close",
           tint = colors.textSecondary,
-          modifier = Modifier.size(16.dp),
+          modifier = Modifier.size(15.dp),
         )
       }
     }
 
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(22.dp))
 
-    // Limit / status pill
-    Row(
-      modifier =
-        Modifier
-          .clip(CircleShape)
-          .background(if (isTriggered) colors.coralTint else colors.raised)
-          .border(
-            width = 0.8.dp,
-            color = if (isTriggered) colors.coral.copy(alpha = 0.35f) else colors.hairline,
-            shape = CircleShape,
-          )
-          .padding(horizontal = 12.dp, vertical = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    // Large Pro wallet illustration with tilted glossy holographic PRO sticker
+    Box(
+      modifier = Modifier.size(206.dp),
+      contentAlignment = Alignment.Center,
     ) {
+      Image(
+        painter = painterResource(id = R.drawable.walletdeck_pro_emblem),
+        contentDescription = "WalletDeck Pro",
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.fillMaxSize(),
+      )
+
+      val stickerShape = RoundedCornerShape(10.dp)
+      val outerShape = RoundedCornerShape(12.dp)
+      val holoBrush =
+        Brush.linearGradient(
+          colors =
+            listOf(
+              Color(0xFFAAF6FF),
+              Color(0xFFE7C5FF),
+              Color(0xFFFFF4B8),
+              Color(0xFFB3FBE3),
+              Color(0xFFC8D4FF),
+            ),
+          start = Offset(0f, 0f),
+          end = Offset(180f, 110f),
+        )
+      val stickerInk = Color(0xFF0D0E16)
+
       Box(
         modifier =
           Modifier
-            .size(6.dp)
-            .clip(CircleShape)
-            .background(if (isTriggered) colors.coral else colors.positive),
-      )
-      Text(
-        text = statusText,
-        style = TextStyle(fontFeatureSettings = "tnum"),
-        fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        color = if (isTriggered) colors.coral else colors.textSecondary,
-      )
+            .align(Alignment.BottomEnd)
+            .offset(x = (-10).dp, y = (-18).dp)
+            .graphicsLayer { rotationZ = -7f }
+            .shadow(
+              elevation = 8.dp,
+              shape = outerShape,
+              ambientColor = Color(0x48000000),
+              spotColor = Color(0x66000000),
+            )
+            .clip(outerShape)
+            .background(Color(0xFFFCFCFE))
+            .padding(2.4.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .clip(stickerShape)
+              .background(holoBrush)
+              .border(0.9.dp, Color(0x99FFFFFF), stickerShape),
+        ) {
+          Canvas(modifier = Modifier.matchParentSize()) {
+            val w = size.width
+            val h = size.height
+            val slash =
+              Path().apply {
+                moveTo(w * 0.16f, 0f)
+                lineTo(w * 0.42f, 0f)
+                lineTo(w * 0.18f, h)
+                lineTo(-w * 0.04f, h)
+                close()
+              }
+            drawPath(
+              path = slash,
+              brush =
+                Brush.linearGradient(
+                  colors = listOf(Color.White.copy(alpha = 0.62f), Color.White.copy(alpha = 0.04f)),
+                  start = Offset(0f, 0f),
+                  end = Offset(w * 0.4f, h),
+                ),
+            )
+            val thinStreak =
+              Path().apply {
+                moveTo(w * 0.54f, 0f)
+                lineTo(w * 0.63f, 0f)
+                lineTo(w * 0.39f, h)
+                lineTo(w * 0.31f, h)
+                close()
+              }
+            drawPath(path = thinStreak, color = Color.White.copy(alpha = 0.45f))
+            drawLine(
+              color = Color.White.copy(alpha = 0.85f),
+              start = Offset(4f, 1.5f),
+              end = Offset(w - 4f, 1.5f),
+              strokeWidth = 2.2f,
+              cap = StrokeCap.Round,
+            )
+          }
+
+          Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Canvas(modifier = Modifier.size(10.dp)) {
+              val w = size.width
+              val h = size.height
+              val cx = w / 2f
+              val cy = h / 2f
+              val star =
+                Path().apply {
+                  moveTo(cx, 0f)
+                  quadraticTo(cx, cy, w, cy)
+                  quadraticTo(cx, cy, cx, h)
+                  quadraticTo(cx, cy, 0f, cy)
+                  quadraticTo(cx, cy, cx, 0f)
+                  close()
+                }
+              drawPath(star, color = stickerInk)
+            }
+            Text(
+              text = "PRO",
+              fontFamily = ProStickerWideFont,
+              fontSize = 13.5.sp,
+              fontWeight = FontWeight.ExtraBold,
+              letterSpacing = 1.1.sp,
+              color = stickerInk,
+            )
+          }
+        }
+      }
     }
 
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(14.dp))
 
+    // Editorial headline
     Text(
-      text = headlineText,
-      fontSize = 22.sp,
-      lineHeight = 28.sp,
-      fontWeight = FontWeight.SemiBold,
-      color = colors.textPrimary,
+      text =
+        buildAnnotatedString {
+          withStyle(SpanStyle(fontWeight = FontWeight.Medium, color = colors.textPrimary)) {
+            append("Your whole wallet, ")
+          }
+          withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accentColor)) {
+            append("unlocked")
+          }
+        },
+      fontSize = 27.sp,
+      lineHeight = 31.sp,
+      textAlign = TextAlign.Center,
+      modifier = Modifier.fillMaxWidth(),
     )
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(6.dp))
 
     Text(
-      text = "One-time purchase · Store unlimited cards, float any card at checkout, and match every card with scanned covers",
-      fontSize = 14.sp,
-      lineHeight = 20.sp,
-      color = colors.textSecondary,
+      text = subheadlineText,
+      fontSize = 13.sp,
+      lineHeight = 18.sp,
+      color = subtitleColor,
+      textAlign = TextAlign.Center,
+      modifier = Modifier.padding(horizontal = 6.dp),
     )
 
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(16.dp))
 
-    // Clean benefits container (strictly matching real gated features)
+    // Bold 3-column verifiable trust strip
+    Row(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .height(IntrinsicSize.Min)
+          .padding(horizontal = 4.dp, vertical = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      listOf(
+        "100% Offline" to "Zero network",
+        "Device Lock" to "Biometric & PIN",
+        "Pay Once" to "Keep forever",
+      ).forEachIndexed { idx, (head, sub) ->
+        if (idx > 0) {
+          Box(
+            modifier =
+              Modifier
+                .width(0.7.dp)
+                .fillMaxHeight()
+                .padding(vertical = 3.dp)
+                .background(trustDividerColor),
+          )
+        }
+        Column(
+          modifier = Modifier.weight(1f),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          Text(
+            text = head,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.textPrimary,
+          )
+          Text(
+            text = sub,
+            fontSize = 11.sp,
+            color = colors.textMuted,
+          )
+        }
+      }
+    }
+
+    Spacer(Modifier.height(16.dp))
+
+    // Compact pure CVP card
     Column(
       modifier =
         Modifier
           .fillMaxWidth()
-          .clip(RoundedCornerShape(16.dp))
-          .background(colors.raised)
-          .border(0.8.dp, colors.hairline, RoundedCornerShape(16.dp))
-          .padding(16.dp),
+          .shadow(
+            elevation = if (colors.isDark) 0.dp else 5.dp,
+            shape = RoundedCornerShape(14.dp),
+            ambientColor = Color(0x0D000000),
+            spotColor = Color(0x14000000),
+          )
+          .clip(RoundedCornerShape(14.dp))
+          .background(cardSurfaceColor)
+          .border(
+            width = 0.8.dp,
+            color = if (colors.isDark) colors.hairline else Color(0xFFE7E5E4),
+            shape = RoundedCornerShape(14.dp),
+          )
+          .padding(horizontal = 16.dp, vertical = 15.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       ProBenefitRow(
         icon = DeckIcons.DeckMark,
-        title = "Unlimited Credit & Savings cards",
+        iconTint = accentColor,
+        boldText = "Unlimited cards ",
+        restText = "— Credit, Debit & Savings",
       )
       ProBenefitRow(
         icon = DeckIcons.PipWindow,
-        title = "Float any card over other apps",
+        iconTint = accentColor,
+        boldText = "Float at checkout ",
+        restText = "— pin details over any app",
       )
       ProBenefitRow(
         icon = DeckIcons.Camera,
-        title = "Unlimited scanned & photo card covers",
+        iconTint = accentColor,
+        boldText = "Real card scans ",
+        restText = "— match your physical cards",
       )
       ProBenefitRow(
-        icon = DeckIcons.Lock,
-        title = "Grid & List views · Zero internet permission",
+        icon = DeckIcons.GridTiles,
+        iconTint = accentColor,
+        boldText = "Grid & List views ",
+        restText = "— switch layouts anytime",
       )
     }
 
     Spacer(Modifier.height(20.dp))
 
-    // Dual-anchor plan cards: Lifetime anchored against Yearly
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      ProPlanOptionCard(
-        title = "Lifetime",
-        subtitle = "Pay once, keep every future update",
-        priceLabel = lifetimePriceLabel,
-        periodLabel = "once",
-        badgeText = "Best value",
-        selected = selectedPlan == WalletDeckProPlan.LIFETIME,
-        onClick = {
-          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          onSelectPlan(WalletDeckProPlan.LIFETIME)
-        },
-      )
-
-      ProPlanOptionCard(
-        title = "Yearly",
-        subtitle = "Renews each year, cancel anytime",
-        priceLabel = yearlyPriceLabel,
-        periodLabel = "/ year",
-        badgeText = null,
-        selected = selectedPlan == WalletDeckProPlan.YEARLY,
-        onClick = {
-          haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-          onSelectPlan(WalletDeckProPlan.YEARLY)
-        },
-      )
-    }
-
-    Spacer(Modifier.height(20.dp))
-
-    val ctaLabel =
-      when (selectedPlan) {
-        WalletDeckProPlan.LIFETIME -> "Continue with Lifetime · $lifetimePriceLabel"
-        WalletDeckProPlan.YEARLY -> "Continue Yearly · $yearlyPriceLabel/yr"
-      }
+    // Bold primary CTA pill
     Box(
       modifier =
         Modifier
           .fillMaxWidth()
-          .height(52.dp)
+          .height(50.dp)
           .clip(CircleShape)
           .background(colors.primaryAction)
           .clickable {
@@ -379,196 +523,123 @@ fun WalletDeckProSheetContent(
       contentAlignment = Alignment.Center,
     ) {
       Text(
-        text = ctaLabel,
+        text = "Unlock Lifetime · $lifetimePriceLabel",
         style = TextStyle(fontFeatureSettings = "tnum"),
-        fontSize = 15.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.5.sp,
+        fontWeight = FontWeight.Bold,
         color = colors.onPrimaryAction,
       )
     }
 
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(10.dp))
 
-    Row(
-      modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.Center,
-      verticalAlignment = Alignment.CenterVertically,
+    // Google Play billing & Terms disclosure + Restore action
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
       Text(
-        text = "Restore purchase",
-        fontSize = 12.sp,
+        text =
+          buildAnnotatedString {
+            append("One-time purchase will be charged to your Google Play account. By purchasing, you agree to our ")
+            withStyle(
+              SpanStyle(
+                color = colors.textSecondary,
+                fontWeight = FontWeight.Medium,
+                textDecoration = TextDecoration.Underline,
+              ),
+            ) {
+              append("Terms of Service")
+            }
+          },
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        color = colors.textMuted,
+        textAlign = TextAlign.Center,
+        modifier =
+          Modifier.clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+          ) {
+            if (onTermsClick != null) {
+              onTermsClick()
+            } else {
+              showTermsDialog = true
+            }
+          },
+      )
+
+      Text(
+        text = "Restore purchase · $footerProviderText",
+        fontSize = 11.sp,
         fontWeight = FontWeight.Medium,
         color = colors.textSecondary,
         modifier =
           Modifier
             .clip(RoundedCornerShape(6.dp))
             .clickable { onRestorePurchase() }
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-      )
-      Text(
-        text = "·",
-        fontSize = 12.sp,
-        color = colors.textMuted,
-      )
-      Spacer(Modifier.width(8.dp))
-      Text(
-        text = footerProviderText,
-        fontSize = 12.sp,
-        color = colors.textMuted,
+            .padding(horizontal = 8.dp, vertical = 2.dp),
       )
     }
+  }
+
+  if (showTermsDialog) {
+    AlertDialog(
+      onDismissRequest = { showTermsDialog = false },
+      containerColor = colors.surface,
+      titleContentColor = colors.textPrimary,
+      textContentColor = colors.textSecondary,
+      title = { Text("Terms of Service", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) },
+      text = {
+        Text(
+          "WalletDeck Pro is a one-time non-consumable purchase billed through Google Play. Cards stay encrypted locally on your device with zero network access.",
+          fontSize = 13.sp,
+          lineHeight = 19.sp,
+        )
+      },
+      confirmButton = {
+        TextButton(onClick = { showTermsDialog = false }) {
+          Text("Done", color = colors.coral)
+        }
+      },
+    )
   }
 }
 
 @Composable
 private fun ProBenefitRow(
   icon: ImageVector,
-  title: String,
+  iconTint: Color,
+  boldText: String,
+  restText: String,
 ) {
   val colors = DeckPalette.colors
   Row(
     modifier = Modifier.fillMaxWidth(),
     verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
+    horizontalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    Box(
-      modifier = Modifier.size(20.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-        imageVector = icon,
-        contentDescription = null,
-        tint = colors.textSecondary,
-        modifier = Modifier.size(16.dp),
-      )
-    }
-    Text(
-      text = title,
-      fontSize = 14.sp,
-      fontWeight = FontWeight.Normal,
-      color = colors.textPrimary,
+    Icon(
+      imageVector = icon,
+      contentDescription = null,
+      tint = iconTint,
+      modifier = Modifier.size(16.dp),
     )
-  }
-}
-
-@Composable
-private fun ProPlanOptionCard(
-  title: String,
-  subtitle: String,
-  priceLabel: String,
-  periodLabel: String,
-  badgeText: String?,
-  selected: Boolean,
-  onClick: () -> Unit,
-) {
-  val colors = DeckPalette.colors
-  val borderColor by animateColorAsState(
-    targetValue = if (selected) colors.coral else colors.hairline,
-    animationSpec = tween(160),
-    label = "proPlanBorder",
-  )
-  val containerColor by animateColorAsState(
-    targetValue = if (selected) colors.coralTint else colors.raised,
-    animationSpec = tween(160),
-    label = "proPlanBg",
-  )
-
-  Row(
-    modifier =
-      Modifier
-        .fillMaxWidth()
-        .clip(RoundedCornerShape(16.dp))
-        .background(containerColor)
-        .border(
-          width = if (selected) 1.5.dp else 0.8.dp,
-          color = borderColor,
-          shape = RoundedCornerShape(16.dp),
-        )
-        .clickable(
-          interactionSource = remember { MutableInteractionSource() },
-          indication = null,
-          onClick = onClick,
-        )
-        .padding(horizontal = 16.dp, vertical = 14.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Box(
-      modifier =
-        Modifier
-          .size(20.dp)
-          .clip(CircleShape)
-          .background(if (selected) colors.coral else Color.Transparent)
-          .border(
-            width = if (selected) 0.dp else 1.5.dp,
-            color = if (selected) Color.Transparent else colors.textMuted,
-            shape = CircleShape,
-          ),
-      contentAlignment = Alignment.Center,
-    ) {
-      if (selected) {
-        Icon(
-          imageVector = DeckIcons.Check,
-          contentDescription = null,
-          tint = Color.White,
-          modifier = Modifier.size(12.dp),
-        )
-      }
-    }
-
-    Column(
-      modifier = Modifier.weight(1f),
-      verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-      Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Text(
-          text = title,
-          fontSize = 15.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = colors.textPrimary,
-        )
-        if (badgeText != null) {
-          Text(
-            text = badgeText,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = colors.coral,
-            modifier =
-              Modifier
-                .clip(CircleShape)
-                .background(colors.surface)
-                .border(0.8.dp, colors.coral.copy(alpha = 0.35f), CircleShape)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-          )
-        }
-      }
-      Text(
-        text = subtitle,
-        fontSize = 12.sp,
-        color = colors.textSecondary,
-      )
-    }
-
-    Column(
-      horizontalAlignment = Alignment.End,
-      verticalArrangement = Arrangement.spacedBy(1.dp),
-    ) {
-      Text(
-        text = priceLabel,
-        style = TextStyle(fontFeatureSettings = "tnum"),
-        fontSize = 17.sp,
-        fontWeight = FontWeight.SemiBold,
-        color = colors.textPrimary,
-      )
-      Text(
-        text = periodLabel,
-        fontSize = 11.sp,
-        color = colors.textMuted,
-      )
-    }
+    Text(
+      text =
+        buildAnnotatedString {
+          withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = colors.textPrimary)) {
+            append(boldText)
+          }
+          withStyle(SpanStyle(color = colors.textSecondary)) {
+            append(restText)
+          }
+        },
+      fontSize = 13.5.sp,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 
