@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WalletDeck — Offline Card Vault</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f6f8;
+      --surface: #ffffff;
+      --ink: #111114;
+      --muted: #5a5d66;
+      --accent: #e04f22;
+      --border: rgba(0, 0, 0, 0.08);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #09090b;
+        --surface: #141418;
+        --ink: #f4f4f6;
+        --muted: #a1a5b0;
+        --accent: #f44d27;
+        --border: rgba(255, 255, 255, 0.08);
+      }
+    }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+      padding: 40px 20px;
+    }
+    main {
+      max-width: 640px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 36px 28px;
+    }
+    h1 { font-size: 28px; margin: 0 0 8px; letter-spacing: -0.02em; }
+    p { color: var(--muted); font-size: 15px; margin: 0 0 18px; }
+    .links { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+    .pill {
+      display: inline-block;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--surface);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .secondary {
+      background: transparent;
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>WalletDeck</h1>
+    <p>An offline-first card organizer for Android. Card details and scanned covers stay encrypted on your device under biometric or device PIN lock, with zero network permissions.</p>
+    <p>Package: <code>com.deck.wallet</code> &middot; Support: <a href="mailto:pruthvirajmane96@gmail.com">pruthvirajmane96@gmail.com</a></p>
+    <div class="links">
+      <a class="pill" href="./privacy-policy.html">Privacy Policy</a>
+      <a class="pill secondary" href="./terms.html">Terms of Service</a>
+    </div>
+  </main>
+</body>
+</html>
