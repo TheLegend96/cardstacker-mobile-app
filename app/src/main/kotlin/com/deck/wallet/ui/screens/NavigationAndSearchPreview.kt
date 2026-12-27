@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -2375,7 +2376,47 @@ fun IconContrastVariantsPreview() {
 }
 
 @Preview(
-  name = "39. Dark Mode — Near-Dark Ink (#0E0F13)",
+  name = "39a. Light Mode — Main App Page (#F1F1F4)",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun LightModeMainScreenPreview() {
+  DeckTheme(
+    preference = ThemePreference.LIGHT,
+  ) {
+    DeckMainScreen(
+      cards = DemoSampleDeck.cards(),
+      filter = DeckFilter.ALL,
+      activeCardId = "preview-infinia",
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.STACK, themePreference = ThemePreference.LIGHT),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onTrySampleCards = {},
+      onActiveCardBoundsChanged = {},
+    )
+  }
+}
+
+@Preview(
+  name = "39. Dark Mode — Deep Charcoal (#09090B)",
   showBackground = true,
   widthDp = 390,
   heightDp = 844,
@@ -3873,6 +3914,162 @@ fun FloatCounterDockPreview() {
         )
         FloatOverAppsActionPill(isProLocked = false, onClick = {})
         FloatOverAppsActionPill(isProLocked = true, onClick = {})
+      }
+    }
+  }
+}
+
+@Preview(
+  name = "55. Current Splash Screen — Light",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun CurrentBrandSplashLightPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    WalletBrandLaunchSplash()
+  }
+}
+
+@Preview(
+  name = "56. Current Splash Screen — Dark",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun CurrentBrandSplashDarkPreview() {
+  DeckTheme(preference = ThemePreference.DARK, darkTone = DarkSurfaceTone.NEAR_DARK) {
+    WalletBrandLaunchSplash()
+  }
+}
+
+@Preview(
+  name = "57. Current Lock Screen — Light",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun CurrentLockScreenLightPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    LockScreen(error = null, onUnlock = {})
+  }
+}
+
+@Preview(
+  name = "58. Current Lock Screen — Dark",
+  showBackground = true,
+  widthDp = 390,
+  heightDp = 844,
+)
+@Composable
+fun CurrentLockScreenDarkPreview() {
+  DeckTheme(preference = ThemePreference.DARK, darkTone = DarkSurfaceTone.NEAR_DARK) {
+    LockScreen(error = null, onUnlock = {})
+  }
+}
+
+@Preview(
+  name = "59. Light Background Diff — Before (#E6E6E9) vs After (#F1F1F4)",
+  showBackground = true,
+  widthDp = 780,
+  heightDp = 844,
+)
+@Composable
+fun LightBackgroundComparisonPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT) {
+    Row(modifier = Modifier.fillMaxSize()) {
+      Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        androidx.compose.runtime.CompositionLocalProvider(
+          com.deck.wallet.ui.theme.LocalDeckColors provides
+            com.deck.wallet.ui.theme.LightDeckColors.copy(background = Color(0xFFE6E6E9)),
+        ) {
+          LockScreen(error = null, onUnlock = {})
+        }
+        Text(
+          text = "Before · #E6E6E9",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFF545458),
+          modifier =
+            Modifier
+              .align(Alignment.TopCenter)
+              .padding(top = 24.dp),
+        )
+      }
+      Box(
+        modifier =
+          Modifier
+            .width(1.dp)
+            .fillMaxHeight()
+            .background(Color(0x22000000)),
+      )
+      Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        LockScreen(error = null, onUnlock = {})
+        Text(
+          text = "After · #F1F1F4",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFF545458),
+          modifier =
+            Modifier
+              .align(Alignment.TopCenter)
+              .padding(top = 24.dp),
+        )
+      }
+    }
+  }
+}
+
+@Preview(
+  name = "60. Dark Background Diff — Before (#0E0F13) vs After (#09090B)",
+  showBackground = true,
+  widthDp = 780,
+  heightDp = 844,
+)
+@Composable
+fun DarkBackgroundComparisonPreview() {
+  DeckTheme(preference = ThemePreference.DARK, darkTone = DarkSurfaceTone.NEAR_DARK) {
+    Row(modifier = Modifier.fillMaxSize()) {
+      Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        androidx.compose.runtime.CompositionLocalProvider(
+          com.deck.wallet.ui.theme.LocalDeckColors provides
+            com.deck.wallet.ui.theme.NearDarkDeckColors.copy(background = Color(0xFF0E0F13)),
+        ) {
+          LockScreen(error = null, onUnlock = {})
+        }
+        Text(
+          text = "Before · #0E0F13",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFFA0A3AE),
+          modifier =
+            Modifier
+              .align(Alignment.TopCenter)
+              .padding(top = 24.dp),
+        )
+      }
+      Box(
+        modifier =
+          Modifier
+            .width(1.dp)
+            .fillMaxHeight()
+            .background(Color(0x26FFFFFF)),
+      )
+      Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+        LockScreen(error = null, onUnlock = {})
+        Text(
+          text = "After · #09090B",
+          fontSize = 12.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = Color(0xFFA0A3AE),
+          modifier =
+            Modifier
+              .align(Alignment.TopCenter)
+              .padding(top = 24.dp),
+        )
       }
     }
   }

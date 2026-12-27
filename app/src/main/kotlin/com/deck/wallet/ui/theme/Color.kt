@@ -7,11 +7,11 @@ import androidx.compose.ui.graphics.Color
 @Immutable
 data class DeckColors(
   val isDark: Boolean = false,
-  val background: Color = Color(0xFFE6E6E9),
-  val backgroundBottom: Color = Color(0xFFDDDDE0),
+  val background: Color = Color(0xFFF1F1F4),
+  val backgroundBottom: Color = Color(0xFFEBEBEF),
   val surface: Color = Color(0xFFFFFFFF),
   val raised: Color = Color(0xFFF5F5F7),
-  val chipSurface: Color = Color(0xFFF1F1F4),
+  val chipSurface: Color = Color(0xFFEAEAEE),
   val hairline: Color = Color(0xFFE3E3E6),
   val borderSubtle: Color = Color(0x14000000),
   val textPrimary: Color = Color(0xFF101012),
@@ -35,16 +35,16 @@ enum class DarkSurfaceTone {
 
 val LightDeckColors = DeckColors()
 
-/** Deep ink near-dark palette: restrained charcoal-obsidian studio surface with crisp 1px hairlines. */
+/** Deep charcoal near-dark palette: neutral obsidian-charcoal surface with crisp 1px hairlines. */
 val NearDarkDeckColors =
   DeckColors(
     isDark = true,
-    background = Color(0xFF0E0F13),
-    backgroundBottom = Color(0xFF0A0B0E),
-    surface = Color(0xFF17181E),
-    raised = Color(0xFF20222A),
-    chipSurface = Color(0xFF272A34),
-    hairline = Color(0xFF2A2C36),
+    background = Color(0xFF09090B),
+    backgroundBottom = Color(0xFF070709),
+    surface = Color(0xFF141418),
+    raised = Color(0xFF1D1D22),
+    chipSurface = Color(0xFF25252B),
+    hairline = Color(0xFF292930),
     borderSubtle = Color(0x1FFFFFFF),
     textPrimary = Color(0xFFF3F4F6),
     textSecondary = Color(0xFFA0A3AE),

@@ -88,6 +88,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.util.lerp
@@ -210,6 +211,8 @@ fun DeckMainScreen(
   hiddenCardId: String? = null,
   stackCollapsed: Boolean = false,
   stackHidden: Boolean = false,
+  entranceEpoch: Int = 0,
+  holdCollapsedForReveal: Boolean = false,
   suppressEmptyOnboarding: Boolean = false,
   isCardPipLocked: (CardItem) -> Boolean = { false },
   initialSearchOpen: Boolean = false,
@@ -242,6 +245,7 @@ fun DeckMainScreen(
 
   val creditCount = cards.count { it.kind == CardKind.CREDIT }
   val showFilters = creditCount > 0 && creditCount < cards.size
+  var lastConsumedEntranceEpoch by rememberSaveable { mutableIntStateOf(0) }
   var isSearchOpen by remember(cards.isEmpty()) { mutableStateOf(initialSearchOpen) }
   var searchQuery by remember { mutableStateOf("") }
   var searchKind by remember { mutableStateOf<CardKind?>(null) }
@@ -271,6 +275,16 @@ fun DeckMainScreen(
     remember(stageCards, activeCardId) {
       stageCards.firstOrNull { it.id == activeCardId } ?: stageCards.firstOrNull()
     }
+
+  LaunchedEffect(settings.viewMode, holdCollapsedForReveal, entranceEpoch, stageActiveCard) {
+    val shouldAdvanceOutsideStack =
+      !holdCollapsedForReveal &&
+        entranceEpoch > lastConsumedEntranceEpoch &&
+        (settings.viewMode != DeckViewMode.STACK || stageActiveCard == null)
+    if (shouldAdvanceOutsideStack) {
+      lastConsumedEntranceEpoch = entranceEpoch
+    }
+  }
 
   var rootPosInRoot by remember { mutableStateOf(Offset.Zero) }
   var addBtnBoundsRoot by remember { mutableStateOf<Rect?>(null) }
@@ -330,7 +344,7 @@ fun DeckMainScreen(
         blue = (colors.background.blue + colors.backgroundBottom.blue) * 0.5f,
       )
     } else {
-      Color(0xFFE2E2E5)
+      Color(0xFFEEEEF1)
     }
 
   Box(
@@ -445,6 +459,10 @@ fun DeckMainScreen(
             hiddenCardId = hiddenCardId,
             stackCollapsed = stackCollapsed,
             stackHidden = stackHidden,
+            entranceEpoch = entranceEpoch,
+            holdCollapsedForReveal = holdCollapsedForReveal,
+            lastConsumedEntranceEpoch = lastConsumedEntranceEpoch,
+            onConsumeEntranceEpoch = { epoch -> lastConsumedEntranceEpoch = epoch },
             onActiveCardBoundsChanged = onActiveCardBoundsChanged,
             onActiveCardRootRectChanged = { frontCardBoundsRoot = it },
             onAddBoundsChanged = { addBtnBoundsRoot = it },
@@ -652,6 +670,10 @@ private fun CardStackStage(
   hiddenCardId: String? = null,
   stackCollapsed: Boolean = false,
   stackHidden: Boolean = false,
+  entranceEpoch: Int = 0,
+  holdCollapsedForReveal: Boolean = false,
+  lastConsumedEntranceEpoch: Int = 0,
+  onConsumeEntranceEpoch: (Int) -> Unit = {},
   onActiveCardBoundsChanged: (android.graphics.Rect) -> Unit,
   onActiveCardRootRectChanged: ((Rect) -> Unit)? = null,
   onAddBoundsChanged: ((Rect) -> Unit)? = null,
@@ -933,9 +955,37 @@ private fun CardStackStage(
     }
   }
 
-  // Direct clean card-stack presentation without steel wallet plates
+  // Direct clean card-stack presentation with center-opening fan reveal on launch / unlock
   val p = 1f
-  val fanT = 1f
+  val latestLastConsumedEpoch by rememberUpdatedState(lastConsumedEntranceEpoch)
+  val latestOnConsumeEntranceEpoch by rememberUpdatedState(onConsumeEntranceEpoch)
+  val fanAnim =
+    remember {
+      Animatable(
+        if (isPreview || (!holdCollapsedForReveal && entranceEpoch <= lastConsumedEntranceEpoch)) 1f else 0f,
+      )
+    }
+  LaunchedEffect(isPreview, holdCollapsedForReveal, entranceEpoch) {
+    if (isPreview) {
+      fanAnim.snapTo(1f)
+      return@LaunchedEffect
+    }
+    if (holdCollapsedForReveal) {
+      fanAnim.snapTo(0f)
+      return@LaunchedEffect
+    }
+    if (entranceEpoch > latestLastConsumedEpoch) {
+      latestOnConsumeEntranceEpoch(entranceEpoch)
+      fanAnim.snapTo(0f)
+      fanAnim.animateTo(
+        targetValue = 1f,
+        animationSpec = tween(durationMillis = 680, easing = LinearEasing),
+      )
+    } else if (fanAnim.value < 0.999f) {
+      fanAnim.snapTo(1f)
+    }
+  }
+  val fanT = fanAnim.value
   val dockUiT = 1f
   val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
   val imeBottomDp = WindowInsets.ime.asPaddingValues().calculateBottomPadding().value
@@ -975,12 +1025,16 @@ private fun CardStackStage(
         1 -> cardHeightDp
         2 -> cardHeightDp + if (isSearchOpen) min(32f, maxSpreadDp * 0.36f) else min(54f, maxSpreadDp * 0.38f)
         3 -> cardHeightDp + if (isSearchOpen) min(58f, maxSpreadDp * 0.56f) else min(96f, maxSpreadDp * 0.58f)
-        else ->
-          cardHeightDp +
-            min(
-              maxSpreadDp,
-              if (isSearchOpen) 108f else max(120f, cardHeightDp * 1.14f),
-            )
+        else -> {
+          val multiCardSpread =
+            when {
+              isSearchOpen -> 108f
+              cards.size >= 8 -> max(144f, cardHeightDp * 1.48f)
+              cards.size >= 6 -> max(136f, cardHeightDp * 1.36f)
+              else -> max(124f, cardHeightDp * 1.22f)
+            }
+          cardHeightDp + min(maxSpreadDp, multiCardSpread)
+        }
       }
     // Keep search results grounded right above the search bar instead of floating near the header
     val frontTopTarget =
@@ -988,7 +1042,13 @@ private fun CardStackStage(
         val ratioY = if (isSearchOpen) 0.74f else 0.68f
         logoSafeBottomDp + (available - cardHeightDp) * ratioY
       } else {
-        val originFactor = if (isSearchOpen) 0.56f else 0.48f
+        val originFactor =
+          when {
+            isSearchOpen -> 0.56f
+            cards.size >= 8 -> 0.34f
+            cards.size >= 6 -> 0.40f
+            else -> 0.45f
+          }
         val origin =
           (logoSafeBottomDp + (available - stackHeightForLayout) * originFactor)
             .coerceAtLeast(logoSafeBottomDp)
@@ -1248,14 +1308,20 @@ private fun CardStackStage(
         val maxBackDepth = (cards.size - 1).toFloat().coerceAtLeast(1f)
         val perspectiveDecay =
           when {
-            cards.size <= 6 -> 0.77f
-            cards.size <= 10 -> 0.76f
-            else -> 0.74f
+            cards.size <= 6 -> 0.79f
+            cards.size <= 10 -> 0.81f
+            else -> 0.835f
           }
         val decayDenom = (1f - perspectiveDecay.pow(maxBackDepth)).coerceAtLeast(0.001f)
 
-        val packedScaleBase = 0.90f
-        val packedFrontTopDp = frontTopTarget
+        val entranceEasing = CubicBezierEasing(0.16f, 1f, 0.28f, 1f)
+        val packedScaleBase = 0.86f
+        val packedFrontTopDp =
+          ((viewportH - cardHeightDp * packedScaleBase) * 0.50f)
+            .coerceIn(
+              logoSafeBottomDp + 24f,
+              max(logoSafeBottomDp + 24f, viewportH - bottomDockReserveDp - cardHeightDp * packedScaleBase),
+            )
 
         cards.forEachIndexed { index, card ->
           val depth = DeckMotion.wrapFloat(index - position + wrapBias, cards.size) - wrapBias
@@ -1295,7 +1361,7 @@ private fun CardStackStage(
                 cards.size == 1 -> 1f - abs(singleCardDragY.floatValue) * 0.0005f
                 isSmallStack -> DeckMotion.curve(SMALL_DECK_SCALES, depth)
                 depth < 0f -> 1f + 0.08f * (-depth).coerceIn(0f, 1f)
-                else -> 0.52f + 0.48f * 0.86f.pow(depth)
+                else -> 0.54f + 0.46f * 0.885f.pow(depth)
               }
             val isFrontmost = index == frontIndex
             val cardZ = (820f - depth * 35f).coerceIn(300f, 880f)
@@ -1310,20 +1376,29 @@ private fun CardStackStage(
 
             val settledAbsYDp = animatedSmallDeckOrigin + yDp
             val packedDepth = depth.coerceIn(0f, 7f)
-            val packedAbsYDp = packedFrontTopDp - packedDepth * 5.2f
-            val packedCardScale = (packedScaleBase - packedDepth * 0.012f).coerceAtLeast(0.65f)
+            val cardFanT =
+              if (fanT >= 0.999f) {
+                1f
+              } else {
+                val maxStagger = 0.22f
+                val stagger = (packedDepth / 7f) * maxStagger
+                val linearCardT = ((fanT - stagger) / (1f - maxStagger)).coerceIn(0f, 1f)
+                entranceEasing.transform(linearCardT)
+              }
+            val packedAbsYDp = packedFrontTopDp - packedDepth * 3.8f
+            val packedCardScale = (packedScaleBase - packedDepth * 0.015f).coerceAtLeast(0.66f)
             val renderAbsYDp =
-              if (fanT >= 0.999f) settledAbsYDp
-              else lerp(packedAbsYDp, settledAbsYDp, fanT)
+              if (cardFanT >= 0.999f) settledAbsYDp
+              else lerp(packedAbsYDp, settledAbsYDp, cardFanT)
             val renderScale =
-              if (fanT >= 0.999f) scale
-              else lerp(packedCardScale, scale, fanT)
+              if (cardFanT >= 0.999f) scale
+              else lerp(packedCardScale, scale, cardFanT)
 
             val entry = enteringEntries[card.id]
             val entryShiftXPx = (entry?.xFactor?.value ?: 0f) * viewportWPx
             val entryRotZ = entry?.rotZ?.value ?: 0f
             val entryAlpha = entry?.alpha?.value ?: 1f
-            val packVisibility = if (depth > 7.2f) fanT else 1f
+            val packVisibility = if (depth > 7.2f) cardFanT else 1f
             val effectiveOpacity =
               opacity * entryAlpha * packVisibility * (if (isFrontmost) 1f else (1f - collapseProgress).coerceIn(0f, 1f))
 
@@ -1336,7 +1411,7 @@ private fun CardStackStage(
             val activeParallaxShiftXPx = with(density) { (parallaxX * 2.6f * parallaxFactor).dp.toPx() }
             val activeParallaxShiftYPx = with(density) { (parallaxY * 2.0f * parallaxFactor).dp.toPx() }
             val rearShadowValue = (8f - depth.coerceAtLeast(0f) * 1.1f).coerceIn(1.5f, 8f)
-            val rearShadowDp = lerp(1.5f, rearShadowValue, fanT).dp
+            val rearShadowDp = lerp(1.5f, rearShadowValue, cardFanT).dp
 
             if (isFrontmost) {
               key(card.id) {
@@ -1363,7 +1438,7 @@ private fun CardStackStage(
                         translationX = activeParallaxShiftXPx + entryShiftXPx
                         translationY =
                           with(density) { renderAbsYDp.dp.toPx() } +
-                            (if (cards.size == 1) singleCardDragY.floatValue * fanT else 0f) +
+                            (if (cards.size == 1) singleCardDragY.floatValue * cardFanT else 0f) +
                             activeParallaxShiftYPx
                         rotationX = tiltX
                         rotationY = parallaxX * 1.6f * parallaxFactor
@@ -1372,7 +1447,7 @@ private fun CardStackStage(
                         scaleY = renderScale
                         alpha = if (card.id == hiddenCardId) 0f else effectiveOpacity
                         transformOrigin =
-                          if (isFlipped || (cards.size == 1 && fanT > 0.98f)) TransformOrigin(0.5f, 0.5f)
+                          if (isFlipped || (cards.size == 1 && cardFanT >= 0.999f)) TransformOrigin(0.5f, 0.5f)
                           else TransformOrigin(0.5f, 0f)
                       }
                       .onGloballyPositioned { coords ->
@@ -1776,7 +1851,28 @@ internal fun WalletBrandMedallion(
 }
 
 @Composable
-private fun LockScreen(
+internal fun WalletBrandLaunchSplash(
+  modifier: Modifier = Modifier,
+) {
+  val launchColors = DeckPalette.colors
+  Box(
+    modifier =
+      modifier
+        .fillMaxSize()
+        .background(launchColors.background),
+    contentAlignment = Alignment.Center,
+  ) {
+    Image(
+      painter = painterResource(id = R.drawable.walletdeck_emblem),
+      contentDescription = "WalletDeck",
+      contentScale = ContentScale.Fit,
+      modifier = Modifier.size(180.dp),
+    )
+  }
+}
+
+@Composable
+internal fun LockScreen(
   error: String?,
   onUnlock: () -> Unit,
   modifier: Modifier = Modifier,
@@ -1792,21 +1888,20 @@ private fun LockScreen(
     verticalArrangement = Arrangement.Center,
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
-    Box(
-      modifier = Modifier.size(116.dp),
-      contentAlignment = Alignment.Center,
-    ) {
-      WalletBrandMedallion(sizeDp = 100.dp)
-      CalmChromeCircleButton(
-        icon = DeckIcons.Lock,
-        contentDescription = "Locked",
-        onClick = onUnlock,
-        sizeDp = 40.dp,
-        iconSizeDp = 18.dp,
-        modifier = Modifier.align(Alignment.BottomEnd),
-      )
-    }
-    Spacer(Modifier.height(20.dp))
+    Image(
+      painter = painterResource(id = R.drawable.walletdeck_emblem),
+      contentDescription = "WalletDeck locked",
+      contentScale = ContentScale.Fit,
+      modifier =
+        Modifier
+          .size(160.dp)
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = onUnlock,
+          ),
+    )
+    Spacer(Modifier.height(24.dp))
     Text(
       text = "WalletDeck is locked",
       style = MaterialTheme.typography.headlineMedium,

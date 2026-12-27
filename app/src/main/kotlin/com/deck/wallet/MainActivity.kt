@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -119,7 +120,7 @@ class MainActivity : FragmentActivity() {
         ThemePreference.SYSTEM -> systemDark
       }
     window.setBackgroundDrawable(
-      ColorDrawable(if (bootDark) AndroidColor.parseColor("#0E0F13") else AndroidColor.parseColor("#E6E6E9")),
+      ColorDrawable(if (bootDark) AndroidColor.parseColor("#09090B") else AndroidColor.parseColor("#F1F1F4")),
     )
     enableEdgeToEdge()
     WindowCompat.getInsetsController(window, window.decorView).apply {
@@ -304,10 +305,16 @@ class MainActivity : FragmentActivity() {
           )
         } else {
           var showBrandLaunch by rememberSaveable { mutableStateOf(true) }
+          var nextEntranceEpoch by rememberSaveable { mutableIntStateOf(1) }
           LaunchedEffect(Unit) {
             if (showBrandLaunch) {
               delay(380L)
               showBrandLaunch = false
+            }
+          }
+          LaunchedEffect(state.isLocked) {
+            if (state.isLocked) {
+              nextEntranceEpoch += 1
             }
           }
 
@@ -427,6 +434,8 @@ class MainActivity : FragmentActivity() {
             hiddenCardId = hiddenCardId,
             stackCollapsed = stackCollapsed,
             stackHidden = stackHidden,
+            entranceEpoch = nextEntranceEpoch,
+            holdCollapsedForReveal = showBrandLaunch || !state.isLoaded || state.isLocked,
             suppressEmptyOnboarding = burningCard != null,
             isCardPipLocked = { card -> !state.canFloatCard(card) },
           )
@@ -598,55 +607,11 @@ class MainActivity : FragmentActivity() {
             )
           }
 
-          val launchColors = com.deck.wallet.ui.theme.DeckPalette.colors
           AnimatedVisibility(
             visible = showBrandLaunch,
             exit = fadeOut(tween(240)),
           ) {
-            Box(
-              modifier =
-                Modifier
-                  .fillMaxSize()
-                  .background(launchColors.background),
-              contentAlignment = Alignment.Center,
-            ) {
-              // Subtle large background icon watermark for strong brand presence on launch
-              androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(id = R.drawable.walletdeck_emblem),
-                contentDescription = null,
-                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                modifier =
-                  Modifier
-                    .size(360.dp)
-                    .alpha(if (launchColors.isDark) 0.065f else 0.085f),
-              )
-
-              Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-              ) {
-                WalletBrandMedallion(sizeDp = 112.dp)
-                Column(
-                  horizontalAlignment = Alignment.CenterHorizontally,
-                  verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                  Text(
-                    text = "WalletDeck",
-                    fontFamily = FontFamily.SansSerif,
-                    fontSize = 27.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.4.sp,
-                    color = launchColors.textPrimary,
-                  )
-                  Text(
-                    text = "Offline card wallet",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Normal,
-                    color = launchColors.textMuted,
-                  )
-                }
-              }
-            }
+            com.deck.wallet.ui.screens.WalletBrandLaunchSplash()
           }
         }
       }
