@@ -165,7 +165,7 @@ fun OnboardingExperience(
   onTrySampleCards: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
   biometricAvailable: Boolean = false,
-  initialBiometricLock: Boolean = false,
+  initialBiometricLock: Boolean = true,
   initialStep: OnboardingStep =
     if (hasCompletedOnboardingBefore) OnboardingStep.CARD_IDENTITY else OnboardingStep.WELCOME,
   initialSlideIndex: Int = 0,
@@ -921,7 +921,7 @@ private fun StoryOnboardingStage(
         contentAlignment = Alignment.Center,
       ) {
         Text(
-          text = "Try 14 demo cards",
+          text = "Try 14 sample cards",
           color = colors.textPrimary,
           fontSize = 14.sp,
           fontWeight = FontWeight.SemiBold,

@@ -7414,3 +7414,161 @@ fun EmptyCtaBottomPillDarkPreview() =
 @Composable
 fun EmptyCtaBottomDockSplitPreview() =
   EmptyCtaPlacementPreviewHost(placement = EmptyCtaPlacement.BOTTOM_DOCK_SPLIT_CONTROLS, dark = false)
+
+@Composable
+private fun RestoreDeckIntroPreviewHost(dark: Boolean) {
+  DeckTheme(
+    preference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    val colors = DeckPalette.colors
+    Box(modifier = Modifier.fillMaxSize()) {
+      DeckMainScreen(
+        cards = emptyList(),
+        filter = DeckFilter.ALL,
+        activeCardId = null,
+        isFlipped = false,
+        isNumberRevealed = false,
+        copiedField = null,
+        settings = AppSettings(themePreference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT),
+        isLocked = false,
+        lockError = null,
+        onUnlockClick = {},
+        onSelectFilter = {},
+        onSelectCard = {},
+        onToggleFlip = {},
+        onToggleReveal = {},
+        onCopyNumber = {},
+        onCopyExpiry = {},
+        onCopyCvv = {},
+        onFloatPip = {},
+        onOpenAdd = {},
+        onOpenEdit = {},
+        onToggleViewMode = {},
+        onOpenSettings = {},
+        onActiveCardBoundsChanged = {},
+        onTrySampleCards = {},
+      )
+
+      Box(
+        modifier =
+          Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = if (dark) 0.62f else 0.36f)),
+      )
+
+      Column(
+        modifier =
+          Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(colors.surface)
+            .padding(horizontal = 24.dp)
+            .padding(top = 12.dp, bottom = 28.dp)
+            .navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+      ) {
+        Box(
+          modifier =
+            Modifier
+              .width(34.dp)
+              .height(4.dp)
+              .clip(CircleShape)
+              .background(colors.textMuted.copy(alpha = 0.36f)),
+        )
+        Spacer(Modifier.height(16.dp))
+        RestoreBackupIntroContent(
+          onDismiss = {},
+          onContinue = {},
+          modifier = Modifier.fillMaxWidth(),
+        )
+      }
+    }
+  }
+}
+
+@Preview(name = "81A. Restore Saved Cards Sheet · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun RestoreDeckIntroLightPreview() = RestoreDeckIntroPreviewHost(dark = false)
+
+@Preview(name = "81B. Restore Saved Cards Sheet · Dark", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun RestoreDeckIntroDarkPreview() = RestoreDeckIntroPreviewHost(dark = true)
+
+@Preview(name = "81C. First-Time Sample Deck (India 14 Cards) · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun FirstTimeSampleDeckIndiaPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT, region = WalletRegion.INDIA) {
+    val sampleCards = DemoSampleDeck.cards(WalletRegion.INDIA)
+    DeckMainScreen(
+      cards = sampleCards,
+      filter = DeckFilter.ALL,
+      activeCardId = sampleCards.first().id,
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(viewMode = DeckViewMode.STACK, region = WalletRegion.INDIA),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+      onTrySampleCards = {},
+    )
+  }
+}
+
+@Composable
+private fun EmptyStatePrimaryBelowHost(dark: Boolean) {
+  DeckTheme(
+    preference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+  ) {
+    DeckMainScreen(
+      cards = emptyList(),
+      filter = DeckFilter.ALL,
+      activeCardId = null,
+      isFlipped = false,
+      isNumberRevealed = false,
+      copiedField = null,
+      settings = AppSettings(themePreference = if (dark) ThemePreference.DARK else ThemePreference.LIGHT),
+      isLocked = false,
+      lockError = null,
+      onUnlockClick = {},
+      onSelectFilter = {},
+      onSelectCard = {},
+      onToggleFlip = {},
+      onToggleReveal = {},
+      onCopyNumber = {},
+      onCopyExpiry = {},
+      onCopyCvv = {},
+      onFloatPip = {},
+      onOpenAdd = {},
+      onOpenEdit = {},
+      onToggleViewMode = {},
+      onOpenSettings = {},
+      onActiveCardBoundsChanged = {},
+      onTrySampleCards = {},
+    )
+  }
+}
+
+@Preview(name = "82A. Empty State (CTA Below + Bottom Restore) · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun EmptyStatePrimaryBelowLightPreview() = EmptyStatePrimaryBelowHost(dark = false)
+
+@Preview(name = "82B. Empty State (CTA Below + Bottom Restore) · Dark", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun EmptyStatePrimaryBelowDarkPreview() = EmptyStatePrimaryBelowHost(dark = true)

@@ -488,7 +488,7 @@ fun resolveCardBackAppearance(
 }
 
 data class AppSettings(
-  val requireBiometric: Boolean = false,
+  val requireBiometric: Boolean = true,
   val maskNumbersByDefault: Boolean = true,
   val autoPipOnDetails: Boolean = true,
   val autoClearClipboard: Boolean = true,

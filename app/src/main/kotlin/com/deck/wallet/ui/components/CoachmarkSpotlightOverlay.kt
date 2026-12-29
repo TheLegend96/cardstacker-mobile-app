@@ -564,8 +564,8 @@ fun CoachmarkSpotlightOverlay(
             CoachmarkFloatingCopy(
               stepNumber = 2,
               totalSteps = steps.size,
-              title = "Switch Credit and $debitLabel",
-              body = "Filter by Credit or $debitLabel below, or tap Search to look up any card.",
+              title = "Filter Credit & $debitLabel",
+              body = "Tap All, Credit, or $debitLabel below, or tap Search to look up any card by bank.",
               primaryLabel = "Next",
               onPrimaryClick = { advanceOrFinish() },
               onSkipClick = onDismiss,
@@ -638,7 +638,7 @@ fun CoachmarkSpotlightOverlay(
               stepNumber = 3,
               totalSteps = steps.size,
               title = "Add your own cards",
-              body = "Tap + anytime to save a card. Bank names match card colors offline.",
+              body = "Tap + anytime to add a card. All details stay encrypted offline on this device.",
               primaryLabel = "Next",
               onPrimaryClick = { advanceOrFinish() },
               onSkipClick = onDismiss,
@@ -674,7 +674,7 @@ fun CoachmarkSpotlightOverlay(
                   .clip(RoundedCornerShape(16.dp)),
             ) {
               FlippableCard(
-                card = activeCard,
+                card = activeCard.copy(id = "coachmark-editable-preview"),
                 isFlipped = true,
                 numberRevealed = false,
                 copiedField = null,
@@ -685,14 +685,14 @@ fun CoachmarkSpotlightOverlay(
                 modifier = Modifier.fillMaxSize(),
               )
 
-              // Soft tactile touch-orb over 'Edit' on top-right without any stroke ring
+              // Soft tactile touch-orb nudged beside 'Edit' so the label stays readable
               Box(
                 modifier =
                   Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 18.dp, end = 22.dp),
+                    .padding(top = 24.dp, end = 14.dp),
               ) {
-                TactileTouchOrb(sizeDp = 20.dp)
+                TactileTouchOrb(sizeDp = 18.dp)
               }
             }
 
@@ -700,12 +700,12 @@ fun CoachmarkSpotlightOverlay(
             CoachmarkFloatingCopy(
               stepNumber = 4,
               totalSteps = steps.size,
-              title = "Delete any card anytime",
-              body = "Tap Edit on your own cards to update or delete them, or clear demo cards below.",
+              title = "Edit or remove cards",
+              body = "Sample cards are read-only previews. On your own cards, tap Edit here to update or delete them.",
               primaryLabel = "Keep exploring",
               onPrimaryClick = onDismiss,
               onSkipClick = if (sampleCardsCount > 0) onRemoveSamples else null,
-              skipLabel = if (sampleCardsCount > 0) "Remove $sampleCardsCount demo cards" else "",
+              skipLabel = if (sampleCardsCount > 0) "Remove $sampleCardsCount sample cards" else "",
               skipIsDestructive = true,
               modifier =
                 Modifier

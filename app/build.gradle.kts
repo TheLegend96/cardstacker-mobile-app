@@ -24,7 +24,7 @@ android {
     applicationId = "com.deck.wallet"
     minSdk = 28
     targetSdk = 36
-    versionCode = 62
+    versionCode = 63
     versionName = "1.0.0"
   }
 
@@ -50,7 +50,7 @@ android {
     create("demo") {
       dimension = "distribution"
       applicationId = "com.deck.wallet.demo"
-      versionName = "0.2.23-demo.32"
+      versionName = "0.2.23-demo.33"
       buildConfigField("boolean", "IS_DEMO_BUILD", "true")
       buildConfigField("boolean", "ENABLE_PLAY_BILLING", "false")
       buildConfigField(

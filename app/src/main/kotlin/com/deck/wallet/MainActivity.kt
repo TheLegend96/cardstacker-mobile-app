@@ -752,6 +752,10 @@ class MainActivity : FragmentActivity() {
   }
 
   private fun triggerUnlock() {
+    if (!BiometricHelper.isDeviceAuthAvailable(this)) {
+      viewModel.unlockSucceeded()
+      return
+    }
     BiometricHelper.promptUnlock(
       activity = this,
       onSuccess = { viewModel.unlockSucceeded() },

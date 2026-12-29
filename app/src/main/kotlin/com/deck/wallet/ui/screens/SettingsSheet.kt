@@ -11,6 +11,11 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,6 +85,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -524,7 +530,7 @@ fun SettingsSheetContent(
             val rootSampleCount = cards.count { DemoSampleDeck.isSampleCard(it) }
             if (rootSampleCount > 0) {
               HoldToBurnActionBar(
-                idleLabel = "Hold to delete $rootSampleCount demo cards",
+                idleLabel = "Hold to delete $rootSampleCount sample cards",
                 holdingLabel = "Keep holding...",
                 holdProgress = demoHoldProgress,
                 triggerKey = rootSampleCount,
@@ -537,8 +543,8 @@ fun SettingsSheetContent(
             } else {
               SettingsCardContainer {
                 SettingsActionRow(
-                  title = "Restore 14 demo cards",
-                  subtitle = "Try 10 credit & 4 savings demo cards in your deck",
+                  title = "Load 14 sample cards",
+                  subtitle = "Try 10 credit & 4 savings read-only sample cards",
                   enabled = true,
                   onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -787,22 +793,22 @@ fun SettingsSheetContent(
             val sampleCount = cards.count { DemoSampleDeck.isSampleCard(it) }
             if (sampleCount > 0) {
               HoldToBurnActionBar(
-                idleLabel = "Hold to delete $sampleCount demo cards",
+                idleLabel = "Hold to delete $sampleCount sample cards",
                 holdingLabel = "Keep holding...",
                 holdProgress = demoHoldProgress,
                 triggerKey = sampleCount,
                 holdDurationMs = 1150,
                 onTriggered = {
                   onClearSampleCards()
-                  backupMessage = "Removed $sampleCount demo cards"
+                  backupMessage = "Removed $sampleCount sample cards"
                   backupError = null
                 },
               )
             } else {
               SettingsCardContainer {
                 SettingsActionRow(
-                  title = "Restore 14 demo cards",
-                  subtitle = "Install 10 credit & 4 savings read-only demo cards",
+                  title = "Load 14 sample cards",
+                  subtitle = "Add 10 credit & 4 savings read-only sample cards",
                   enabled = true,
                   onClick = {
                     onLoadSampleDeck()
@@ -1800,6 +1806,29 @@ private val SettingsProHeadlineWideFont =
 @Composable
 private fun SettingsProBannerCard(onClick: () -> Unit) {
   val colors = DeckPalette.colors
+  val isPreview = LocalInspectionMode.current
+  val shimmerTransition = rememberInfiniteTransition(label = "pro_banner_shimmer")
+  val animatedSweep by
+    shimmerTransition.animateFloat(
+      initialValue = 0f,
+      targetValue = 1f,
+      animationSpec =
+        infiniteRepeatable(
+          animation =
+            keyframes {
+              durationMillis = 3600
+              0f at 0 using FastOutSlowInEasing
+              1f at 1350
+              1f at 3600
+            },
+          repeatMode = RepeatMode.Restart,
+        ),
+      label = "pro_sheen_sweep",
+    )
+  // Pin mid-sweep in previews so the static snapshot shows the metallic sheen
+  val sweepProgress = if (isPreview) 0.44f else animatedSweep
+  val isSweeping = sweepProgress in 0.01f..0.99f
+
   val bannerBrush =
     if (colors.isDark) {
       Brush.verticalGradient(listOf(Color(0xFF212128), Color(0xFF16161C)))
@@ -1838,19 +1867,49 @@ private fun SettingsProBannerCard(onClick: () -> Unit) {
           onClick = onClick,
         ),
   ) {
-    // Subtle satin sheen across dark hardware surface (zero borders, zero neon)
+    // Smooth feathered metallic shimmer sweep across dark hardware surface (calm 3.6s rhythm)
     Canvas(modifier = Modifier.matchParentSize()) {
       val w = size.width
       val h = size.height
-      val sheen =
-        Path().apply {
-          moveTo(w * 0.56f, 0f)
-          lineTo(w * 0.78f, 0f)
-          lineTo(w * 0.54f, h)
-          lineTo(w * 0.32f, h)
-          close()
-        }
-      drawPath(path = sheen, color = Color.White.copy(alpha = 0.032f))
+
+      if (isSweeping) {
+        val bandW = w * 0.44f
+        val slantX = h * 0.52f
+        val centerX = -bandW + (w + bandW * 2f + slantX) * sweepProgress
+        val sheenBrush =
+          Brush.linearGradient(
+            colorStops =
+              arrayOf(
+                0f to Color.Transparent,
+                0.30f to Color.White.copy(alpha = 0.045f),
+                0.50f to Color.White.copy(alpha = 0.16f),
+                0.70f to Color.White.copy(alpha = 0.045f),
+                1f to Color.Transparent,
+              ),
+            start = Offset(centerX - bandW * 0.5f, 0f),
+            end = Offset(centerX + bandW * 0.5f - slantX, h),
+          )
+        drawRect(brush = sheenBrush)
+
+        // Subtle specular glint along the top edge as light crosses
+        val glintAlpha = kotlin.math.sin(sweepProgress * Math.PI).toFloat().coerceIn(0f, 1f) * 0.22f
+        drawLine(
+          brush =
+            Brush.horizontalGradient(
+              colorStops =
+                arrayOf(
+                  0f to Color.Transparent,
+                  0.5f to Color.White.copy(alpha = glintAlpha),
+                  1f to Color.Transparent,
+                ),
+              startX = centerX - bandW * 0.6f,
+              endX = centerX + bandW * 0.6f,
+            ),
+          start = Offset(0f, 1.dp.toPx()),
+          end = Offset(w, 1.dp.toPx()),
+          strokeWidth = 1.dp.toPx(),
+        )
+      }
     }
 
     Row(
@@ -1879,15 +1938,21 @@ private fun SettingsProBannerCard(onClick: () -> Unit) {
         Canvas(modifier = Modifier.matchParentSize()) {
           val w = size.width
           val h = size.height
+          val stickerSweepT = ((sweepProgress - 0.05f) / 0.42f).coerceIn(0f, 1f)
+          val xLead = if (isSweeping && sweepProgress < 0.55f) -w * 0.35f + w * 1.7f * stickerSweepT else w * 0.24f
+          val streakW = w * 0.28f
           val streak =
             Path().apply {
-              moveTo(w * 0.24f, 0f)
-              lineTo(w * 0.44f, 0f)
-              lineTo(w * 0.18f, h)
-              lineTo(-w * 0.02f, h)
+              moveTo(xLead, 0f)
+              lineTo(xLead + streakW, 0f)
+              lineTo(xLead + streakW - w * 0.24f, h)
+              lineTo(xLead - w * 0.24f, h)
               close()
             }
-          drawPath(path = streak, color = Color.White.copy(alpha = 0.55f))
+          drawPath(
+            path = streak,
+            color = Color.White.copy(alpha = if (isSweeping && sweepProgress < 0.55f) 0.72f else 0.55f),
+          )
           drawLine(
             color = Color.White.copy(alpha = 0.90f),
             start = Offset(4f, 1.4f),

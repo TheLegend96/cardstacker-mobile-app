@@ -112,7 +112,7 @@ class SettingsStore(context: Context) {
 
   fun load(): AppSettings =
     AppSettings(
-      requireBiometric = prefs.getBoolean(KEY_BIOMETRIC, false),
+      requireBiometric = prefs.getBoolean(KEY_BIOMETRIC, true),
       maskNumbersByDefault = prefs.getBoolean(KEY_MASK, true),
       autoPipOnDetails = prefs.getBoolean(KEY_AUTO_PIP, true),
       autoClearClipboard = prefs.getBoolean(KEY_AUTO_CLEAR_CLIPBOARD, true),

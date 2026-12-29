@@ -74,10 +74,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -126,8 +129,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
@@ -596,7 +599,7 @@ fun DeckMainScreen(
               overflow = TextOverflow.Ellipsis,
             )
             Text(
-              text = "Clear the $sampleCardsCount demo cards now?",
+              text = "Clear the $sampleCardsCount sample cards now?",
               fontSize = 12.sp,
               color = colors.textSecondary,
             )
@@ -630,7 +633,7 @@ fun DeckMainScreen(
                 .padding(horizontal = 12.dp, vertical = 7.dp),
           ) {
             Text(
-              text = "Clear demo",
+              text = "Clear samples",
               fontSize = 12.sp,
               fontWeight = FontWeight.SemiBold,
               color = colors.negative,
@@ -1579,6 +1582,7 @@ private fun EmptyWalletDottedStage(
   val haptics = LocalHapticFeedback.current
   val scope = rememberCoroutineScope()
 
+  var showRestoreIntroSheet by remember { mutableStateOf(false) }
   var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
   var passphrase by remember { mutableStateOf("") }
   var revealPassphrase by remember { mutableStateOf(false) }
@@ -1597,29 +1601,41 @@ private fun EmptyWalletDottedStage(
 
   val isPreview = LocalInspectionMode.current
   val centerDropProgress = remember { Animatable(if (isPreview) 1f else 0f) }
+  val centerAlpha = remember { Animatable(if (isPreview) 1f else 0f) }
   val leftWingDropProgress = remember { Animatable(if (isPreview) 1f else 0f) }
+  val leftAlpha = remember { Animatable(if (isPreview) 1f else 0f) }
   val rightWingDropProgress = remember { Animatable(if (isPreview) 1f else 0f) }
+  val rightAlpha = remember { Animatable(if (isPreview) 1f else 0f) }
 
   LaunchedEffect(isPreview) {
     if (!isPreview) {
       launch {
+        centerAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+      }
+      launch {
         centerDropProgress.animateTo(
           targetValue = 1f,
-          animationSpec = tween(durationMillis = 560, easing = FastOutSlowInEasing),
+          animationSpec = spring(dampingRatio = 0.74f, stiffness = Spring.StiffnessMediumLow),
         )
       }
       launch {
-        kotlinx.coroutines.delay(85L)
+        kotlinx.coroutines.delay(75L)
+        launch {
+          leftAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+        }
         leftWingDropProgress.animateTo(
           targetValue = 1f,
-          animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+          animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
         )
       }
       launch {
-        kotlinx.coroutines.delay(145L)
+        kotlinx.coroutines.delay(140L)
+        launch {
+          rightAlpha.animateTo(1f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+        }
         rightWingDropProgress.animateTo(
           targetValue = 1f,
-          animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing),
+          animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMediumLow),
         )
       }
     }
@@ -1628,22 +1644,22 @@ private fun EmptyWalletDottedStage(
   val driftTransition = rememberInfiniteTransition(label = "empty_wings_drift")
   val leftWingDriftDp by
     driftTransition.animateFloat(
-      initialValue = -2.2f,
-      targetValue = 2.2f,
+      initialValue = -1.8f,
+      targetValue = 1.8f,
       animationSpec =
         infiniteRepeatable(
-          animation = tween(durationMillis = 4200, easing = FastOutSlowInEasing),
+          animation = tween(durationMillis = 4400, easing = FastOutSlowInEasing),
           repeatMode = RepeatMode.Reverse,
         ),
       label = "left_wing_drift_y",
     )
   val rightWingDriftDp by
     driftTransition.animateFloat(
-      initialValue = 2.2f,
-      targetValue = -2.2f,
+      initialValue = 1.8f,
+      targetValue = -1.8f,
       animationSpec =
         infiniteRepeatable(
-          animation = tween(durationMillis = 4600, easing = FastOutSlowInEasing),
+          animation = tween(durationMillis = 4800, easing = FastOutSlowInEasing),
           repeatMode = RepeatMode.Reverse,
         ),
       label = "right_wing_drift_y",
@@ -1660,6 +1676,7 @@ private fun EmptyWalletDottedStage(
       modifier =
         Modifier
           .align(Alignment.Center)
+          .padding(bottom = 44.dp)
           .fillMaxWidth()
           .padding(horizontal = 24.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -1676,80 +1693,89 @@ private fun EmptyWalletDottedStage(
             .height(236.dp),
         contentAlignment = Alignment.Center,
       ) {
-        // Left floating Mastercard wing (drops softly from top, stays anchored with whisper-soft drift)
+        // Left back card (monochrome slate grey, same ISO proportions, cascades & fans out)
         EmptyWingCardSilhouette(
-          tint = if (colors.isDark) Color(0xFF1A1C23) else Color(0xFFE7E8EE),
-          chipTint = if (colors.isDark) Color(0x28FFFFFF) else Color(0x18000000),
+          tint = if (colors.isDark) Color(0xFF23252E) else Color(0xFFDCDFE6),
+          chipTint = if (colors.isDark) Color(0x2EFFFFFF) else Color(0x1C000000),
           networkMark = CardNetwork.MASTERCARD,
-          networkInk = if (colors.isDark) Color(0xFF8C92A4) else Color(0xFF6B7280),
+          networkInk = if (colors.isDark) Color(0xFF9096A8) else Color(0xFF5A6070),
           dark = colors.isDark,
           modifier =
             Modifier
-              .width(188.dp)
-              .aspectRatio(5f / 3f)
+              .width(244.dp)
+              .aspectRatio(1.586f)
               .offset(
-                x = lerp(-24f, -78f, leftT).dp,
-                y = (lerp(-64f, -26f, leftT) + leftWingDriftDp * driftScale).dp,
+                x = lerp(0f, -42f, leftT).dp,
+                y = (lerp(-140f, -30f, leftT) + leftWingDriftDp * driftScale).dp,
               )
               .graphicsLayer {
-                rotationZ = lerp(-2f, -11f, leftT)
-                alpha = leftT * (if (colors.isDark) 0.90f else 0.96f)
+                rotationZ = lerp(0f, -9.5f, leftT)
+                val s = lerp(0.86f, 1f, leftT)
+                scaleX = s
+                scaleY = s
+                alpha = leftAlpha.value * (if (colors.isDark) 0.94f else 0.98f)
               },
         )
 
-        // Right floating AMEX wing
+        // Right back card (neutral cool grey/off-white — matches palette with zero warm tint)
         EmptyWingCardSilhouette(
-          tint = if (colors.isDark) Color(0xFF231C1C) else Color(0xFFF2E6E2),
-          chipTint = if (colors.isDark) Color(0x3AF44D27) else Color(0x2CF44D27),
+          tint = if (colors.isDark) Color(0xFF1D1F27) else Color(0xFFEAECEF),
+          chipTint = if (colors.isDark) Color(0x26FFFFFF) else Color(0x16000000),
           networkMark = CardNetwork.AMEX,
-          networkInk = if (colors.isDark) Color(0xFFC88777) else Color(0xFFB45B44),
+          networkInk = if (colors.isDark) Color(0xFF888E9E) else Color(0xFF525866),
           dark = colors.isDark,
           modifier =
             Modifier
-              .width(188.dp)
-              .aspectRatio(5f / 3f)
+              .width(244.dp)
+              .aspectRatio(1.586f)
               .offset(
-                x = lerp(24f, 92f, rightT).dp,
-                y = (lerp(-58f, -12f, rightT) + rightWingDriftDp * driftScale).dp,
+                x = lerp(0f, 44f, rightT).dp,
+                y = (lerp(-140f, -28f, rightT) + rightWingDriftDp * driftScale).dp,
               )
               .graphicsLayer {
-                rotationZ = lerp(2f, 10f, rightT)
-                alpha = rightT * (if (colors.isDark) 0.92f else 0.96f)
+                rotationZ = lerp(0f, 9.5f, rightT)
+                val s = lerp(0.86f, 1f, rightT)
+                scaleX = s
+                scaleY = s
+                alpha = rightAlpha.value * (if (colors.isDark) 0.95f else 0.98f)
               },
         )
 
-        // Foreground VISA focal card (glides down softly, then holds steady for tapping)
+        // Foreground VISA hero card (real ID-1 aspect ratio 1.586, crisp shadow & tactile drop)
         Box(
           modifier =
             Modifier
-              .width(276.dp)
-              .aspectRatio(5f / 3f)
-              .offset(y = lerp(-22f, 18f, centerT).dp)
+              .width(268.dp)
+              .aspectRatio(1.586f)
+              .offset(y = lerp(-150f, 18f, centerT).dp)
               .graphicsLayer {
-                val scale = lerp(0.94f, 1f, centerT)
+                val scale = lerp(0.86f, 1f, centerT)
                 scaleX = scale
                 scaleY = scale
-                alpha = centerT
+                alpha = centerAlpha.value
               }
               .shadow(
                 elevation = if (colors.isDark) 28.dp else 24.dp,
-                shape = RoundedCornerShape(20.dp),
-                ambientColor = if (colors.isDark) Color(0x80000000) else Color(0x20000000),
-                spotColor = if (colors.isDark) Color(0x98000000) else Color(0x2C000000),
+                shape = RoundedCornerShape(16.dp),
+                ambientColor = if (colors.isDark) Color(0x88000000) else Color(0x22000000),
+                spotColor = if (colors.isDark) Color(0xA4000000) else Color(0x30000000),
               )
               .shadow(
                 elevation = if (colors.isDark) 10.dp else 6.dp,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(16.dp),
                 ambientColor = if (colors.isDark) Color(0x55000000) else Color(0x14000000),
                 spotColor = if (colors.isDark) Color(0x70000000) else Color(0x1C000000),
               )
-              .clip(RoundedCornerShape(20.dp))
-              .background(if (colors.isDark) Color(0xFF17171C) else Color.White)
-              .clickable {
+              .clip(RoundedCornerShape(16.dp))
+              .background(if (colors.isDark) Color(0xFF15161B) else Color.White)
+              .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+              ) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onAddCard()
               }
-              .padding(18.dp),
+              .padding(20.dp),
         ) {
           Row(
             modifier = Modifier.fillMaxWidth().align(Alignment.TopStart),
@@ -1758,7 +1784,7 @@ private fun EmptyWalletDottedStage(
           ) {
             NetworkWordmark(
               network = CardNetwork.VISA,
-              ink = if (colors.isDark) Color(0xFFDCE2F0) else Color(0xFF17275D),
+              ink = if (colors.isDark) Color(0xFFE2E6F0) else Color(0xFF1B2336),
             )
             Text(
               text = "••••",
@@ -1769,110 +1795,118 @@ private fun EmptyWalletDottedStage(
             )
           }
 
-          Row(
+          // Clean metallic EMV chip silhouette
+          Box(
             modifier =
               Modifier
-                .align(Alignment.Center)
-                .padding(top = 12.dp)
-                .height(42.dp)
-                .shadow(
-                  elevation = 8.dp,
-                  shape = CircleShape,
-                  ambientColor = Color(0x20000000),
-                  spotColor = Color(0x2E000000),
-                )
-                .clip(CircleShape)
-                .background(colors.primaryAction)
-                .padding(horizontal = 20.dp),
+                .align(Alignment.CenterStart)
+                .padding(top = 6.dp)
+                .size(width = 30.dp, height = 21.dp)
+                .clip(RoundedCornerShape(5.dp))
+                .background(if (colors.isDark) Color(0xFF252731) else Color(0xFFECEEF2))
+                .border(
+                  0.75.dp,
+                  if (colors.isDark) Color(0x28FFFFFF) else Color(0x18000000),
+                  RoundedCornerShape(5.dp),
+                ),
+          )
+
+          Row(
+            modifier = Modifier.fillMaxWidth().align(Alignment.BottomStart),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Icon(
-              imageVector = DeckIcons.Plus,
-              contentDescription = "Add card",
-              tint = colors.onPrimaryAction,
-              modifier = Modifier.size(15.dp),
+            Box(
+              modifier =
+                Modifier
+                  .width(124.dp)
+                  .height(7.dp)
+                  .clip(CircleShape)
+                  .background(if (colors.isDark) Color(0xFF242630) else Color(0xFFE7EAEE)),
             )
-            Text(
-              text = "Add first card",
-              fontSize = 14.sp,
-              fontWeight = FontWeight.SemiBold,
-              color = colors.onPrimaryAction,
+            Box(
+              modifier =
+                Modifier
+                  .width(42.dp)
+                  .height(6.dp)
+                  .clip(CircleShape)
+                  .background(if (colors.isDark) Color(0xFF20222B) else Color(0xFFECEEF2)),
             )
           }
         }
       }
 
-      Spacer(Modifier.height(22.dp))
-      Text(
-        text = "Encrypted on-device, locked by fingerprint or PIN",
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp,
-        color = colors.textSecondary,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.padding(horizontal = 24.dp),
-      )
+      Spacer(Modifier.height(28.dp))
 
-      Spacer(Modifier.height(22.dp))
-      Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+      Column(
+        modifier = Modifier.widthIn(max = 264.dp).fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
       ) {
+        Row(
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .height(50.dp)
+              .shadow(
+                elevation = if (colors.isDark) 16.dp else 12.dp,
+                shape = CircleShape,
+                ambientColor = Color(0x28000000),
+                spotColor = Color(0x38000000),
+              )
+              .clip(CircleShape)
+              .background(colors.primaryAction)
+              .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onAddCard()
+              },
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        ) {
+          Icon(
+            imageVector = DeckIcons.Plus,
+            contentDescription = "Add card",
+            tint = colors.onPrimaryAction,
+            modifier = Modifier.size(16.dp),
+          )
+          Text(
+            text = "Add first card",
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onPrimaryAction,
+          )
+        }
+
         if (onTrySampleCards != null) {
           Box(
             modifier =
               Modifier
-                .shadow(
-                  elevation = if (colors.isDark) 12.dp else 8.dp,
-                  shape = CircleShape,
-                  ambientColor = if (colors.isDark) Color(0x66000000) else Color(0x16000000),
-                  spotColor = if (colors.isDark) Color(0x88000000) else Color(0x20000000),
-                )
+                .fillMaxWidth()
+                .height(46.dp)
                 .clip(CircleShape)
-                .background(if (colors.isDark) Color(0xFF1A1A20) else Color.White)
+                .border(
+                  width = 1.dp,
+                  color = if (colors.isDark) Color(0x33FFFFFF) else Color(0x24000000),
+                  shape = CircleShape,
+                )
                 .clickable {
                   haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                   onTrySampleCards()
-                }
-                .padding(horizontal = 18.dp, vertical = 11.dp),
+                },
+            contentAlignment = Alignment.Center,
           ) {
             Text(
               text = "Try sample deck",
-              fontSize = 13.sp,
+              fontSize = 14.sp,
               fontWeight = FontWeight.Medium,
               color = colors.textPrimary,
             )
           }
         }
-
-        Box(
-          modifier =
-            Modifier
-              .shadow(
-                elevation = if (colors.isDark) 12.dp else 8.dp,
-                shape = CircleShape,
-                ambientColor = if (colors.isDark) Color(0x66000000) else Color(0x16000000),
-                spotColor = if (colors.isDark) Color(0x88000000) else Color(0x20000000),
-              )
-              .clip(CircleShape)
-              .background(if (colors.isDark) Color(0xFF1A1A20) else Color.White)
-              .clickable {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                restoreLauncher.launch(arrayOf("*/*"))
-              }
-              .padding(horizontal = 18.dp, vertical = 11.dp),
-        ) {
-          Text(
-            text = "Restore .deck",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            color = colors.textPrimary,
-          )
-        }
       }
 
       if (restoreError != null) {
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         Text(
           text = restoreError.orEmpty(),
           fontSize = 12.sp,
@@ -1881,6 +1915,51 @@ private fun EmptyWalletDottedStage(
         )
       }
     }
+
+    Column(
+      modifier =
+        Modifier
+          .align(Alignment.BottomCenter)
+          .navigationBarsPadding()
+          .padding(horizontal = 24.dp)
+          .padding(bottom = 20.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+      Text(
+        text = "Want to restore your card deck?",
+        fontSize = 12.5.sp,
+        lineHeight = 17.sp,
+        color = colors.textMuted,
+        textAlign = TextAlign.Center,
+      )
+      Text(
+        text = "Restore .deck",
+        fontSize = 13.5.sp,
+        fontWeight = FontWeight.SemiBold,
+        textDecoration = TextDecoration.Underline,
+        color = colors.textPrimary,
+        modifier =
+          Modifier
+            .clip(CircleShape)
+            .clickable {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              restoreError = null
+              showRestoreIntroSheet = true
+            }
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+      )
+    }
+  }
+
+  if (showRestoreIntroSheet) {
+    RestoreBackupIntroSheet(
+      onDismiss = { showRestoreIntroSheet = false },
+      onContinue = {
+        showRestoreIntroSheet = false
+        restoreLauncher.launch(arrayOf("*/*"))
+      },
+    )
   }
 
   if (pendingRestoreUri != null) {
@@ -1942,13 +2021,13 @@ private fun EmptyWingCardSilhouette(
         )
         .clip(RoundedCornerShape(16.dp))
         .background(tint)
-        .padding(14.dp),
+        .padding(16.dp),
   ) {
     Box(
       modifier =
         Modifier
           .align(Alignment.TopStart)
-          .size(width = 26.dp, height = 18.dp)
+          .size(width = 28.dp, height = 20.dp)
           .clip(RoundedCornerShape(4.dp))
           .background(chipTint),
     )
@@ -1956,15 +2035,33 @@ private fun EmptyWingCardSilhouette(
       modifier =
         Modifier
           .align(Alignment.TopEnd)
-          .graphicsLayer { alpha = 0.65f },
+          .graphicsLayer { alpha = 0.72f },
     ) {
-      NetworkWordmark(network = networkMark, ink = networkInk)
+      if (networkMark == CardNetwork.MASTERCARD) {
+        // Monochrome overlapping circles to keep the back stack strictly grey-and-white tonal
+        Canvas(modifier = Modifier.size(width = 26.dp, height = 16.dp)) {
+          val r = size.height * 0.46f
+          val cy = size.height * 0.5f
+          drawCircle(
+            color = networkInk.copy(alpha = 0.58f),
+            radius = r,
+            center = Offset(size.width * 0.34f, cy),
+          )
+          drawCircle(
+            color = networkInk.copy(alpha = 0.38f),
+            radius = r,
+            center = Offset(size.width * 0.66f, cy),
+          )
+        }
+      } else {
+        NetworkWordmark(network = networkMark, ink = networkInk)
+      }
     }
     Box(
       modifier =
         Modifier
           .align(Alignment.BottomStart)
-          .width(74.dp)
+          .width(88.dp)
           .height(6.dp)
           .clip(CircleShape)
           .background(chipTint),
@@ -2090,6 +2187,232 @@ internal fun LockScreen(
       modifier = Modifier.height(48.dp),
     ) {
       Text("Unlock wallet", fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RestoreBackupIntroSheet(
+  onDismiss: () -> Unit,
+  onContinue: () -> Unit,
+) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+  val colors = DeckPalette.colors
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+    containerColor = colors.surface,
+    contentColor = colors.textPrimary,
+    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+  ) {
+    RestoreBackupIntroContent(
+      onDismiss = onDismiss,
+      onContinue = onContinue,
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 24.dp)
+          .padding(bottom = 28.dp)
+          .navigationBarsPadding(),
+    )
+  }
+}
+
+@Composable
+internal fun RestoreBackupIntroContent(
+  onDismiss: () -> Unit,
+  onContinue: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val colors = DeckPalette.colors
+  val haptics = LocalHapticFeedback.current
+
+  Column(
+    modifier = modifier,
+    verticalArrangement = Arrangement.spacedBy(18.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.Top,
+    ) {
+      Column(
+        modifier = Modifier.weight(1f),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+      ) {
+        Text(
+          text = "Returning users",
+          fontSize = 12.5.sp,
+          fontWeight = FontWeight.Medium,
+          color = colors.textMuted,
+        )
+        Text(
+          text = "Restore saved cards",
+          fontSize = 21.sp,
+          fontWeight = FontWeight.SemiBold,
+          letterSpacing = (-0.35).sp,
+          color = colors.textPrimary,
+        )
+      }
+
+      Box(
+        modifier =
+          Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(colors.chipSurface)
+            .clickable {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onDismiss()
+            },
+        contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+          imageVector = DeckIcons.Close,
+          contentDescription = "Close",
+          tint = colors.textPrimary,
+          modifier = Modifier.size(15.dp),
+        )
+      }
+    }
+
+    // Elevated step container — soft neutral surface & drop shadow, zero heavy border strokes
+    Column(
+      modifier =
+        Modifier
+          .fillMaxWidth()
+          .shadow(
+            elevation = if (colors.isDark) 12.dp else 8.dp,
+            shape = RoundedCornerShape(18.dp),
+            ambientColor = if (colors.isDark) Color(0x55000000) else Color(0x14000000),
+            spotColor = if (colors.isDark) Color(0x70000000) else Color(0x1C000000),
+          )
+          .clip(RoundedCornerShape(18.dp))
+          .background(if (colors.isDark) Color(0xFF1D1F27) else Color(0xFFF6F7FA)),
+    ) {
+      RestoreIntroStepRow(
+        icon = DeckIcons.DeckMark,
+        title = "Pick your .deck backup",
+        subtitle = "Choose the file exported from Settings",
+      )
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .padding(start = 62.dp, end = 16.dp)
+            .height(0.75.dp)
+            .background(colors.hairline),
+      )
+      RestoreIntroStepRow(
+        icon = DeckIcons.Lock,
+        title = "Unlock with passphrase",
+        subtitle = "Decrypts offline right on this device",
+      )
+    }
+
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Box(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .shadow(
+              elevation = 10.dp,
+              shape = CircleShape,
+              ambientColor = Color(0x22000000),
+              spotColor = Color(0x32000000),
+            )
+            .clip(CircleShape)
+            .background(colors.primaryAction)
+            .clickable {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onContinue()
+            },
+        contentAlignment = Alignment.Center,
+      ) {
+        Text(
+          text = "Choose .deck file",
+          fontSize = 15.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = colors.onPrimaryAction,
+        )
+      }
+
+      Row(
+        modifier =
+          Modifier
+            .clip(CircleShape)
+            .clickable {
+              haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+              onDismiss()
+            }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "First time here?",
+          fontSize = 13.sp,
+          color = colors.textMuted,
+        )
+        Text(
+          text = "Add a card instead",
+          fontSize = 13.sp,
+          fontWeight = FontWeight.SemiBold,
+          color = colors.textPrimary,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun RestoreIntroStepRow(
+  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  title: String,
+  subtitle: String,
+) {
+  val colors = DeckPalette.colors
+  Row(
+    modifier =
+      Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 16.dp, vertical = 14.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .size(34.dp)
+          .clip(CircleShape)
+          .background(if (colors.isDark) Color(0xFF282A34) else Color.White),
+      contentAlignment = Alignment.Center,
+    ) {
+      Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = colors.textPrimary,
+        modifier = Modifier.size(16.dp),
+      )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Text(
+        text = title,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = colors.textPrimary,
+      )
+      Text(
+        text = subtitle,
+        fontSize = 12.5.sp,
+        color = colors.textSecondary,
+      )
     }
   }
 }

@@ -1181,7 +1181,7 @@ fun CardBackFace(
                   contentAlignment = Alignment.Center,
                 ) {
                   Text(
-                    text = "Demo",
+                    text = "Sample",
                     color = ink.copy(alpha = 0.72f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
