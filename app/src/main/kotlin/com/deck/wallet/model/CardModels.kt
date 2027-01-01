@@ -1365,11 +1365,23 @@ object CardBankMatcher {
     val clean = rawName.trim().lowercase()
     if (clean.length < 2) return null
     val padded = " $clean "
-    return RULES.firstOrNull { rule ->
-      rule.tokens.any { token ->
-        if (token.endsWith(" ")) padded.contains(" $token")
-        else clean.contains(token)
-      }
-    }?.suggestion
+    val direct =
+      RULES.firstOrNull { rule ->
+        rule.tokens.any { token ->
+          if (token.endsWith(" ")) padded.contains(" $token")
+          else clean.contains(token)
+        }
+      }?.suggestion
+    if (direct != null) return direct
+
+    return CreditCardCatalog.matchPreset(rawName)?.let { preset ->
+      CardBrandSuggestion(
+        bankLabel = preset.bankFullName,
+        finish = preset.finish,
+        pattern = preset.pattern,
+        suggestedKind = CardKind.CREDIT,
+        suggestedNetwork = preset.network,
+      )
+    }
   }
 }

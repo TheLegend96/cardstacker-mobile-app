@@ -84,6 +84,7 @@ import com.deck.wallet.ui.components.CardStyleCustomizer
 import com.deck.wallet.ui.components.CardStyleTab
 import com.deck.wallet.ui.components.CarrierSelectorRow
 import com.deck.wallet.ui.components.CleanRowInput
+import com.deck.wallet.ui.components.CreditCardSmartPickerRail
 import com.deck.wallet.ui.components.FlippableCard
 import com.deck.wallet.ui.components.SheetDivider
 import com.deck.wallet.ui.components.cardNumberVisualTransformation
@@ -153,6 +154,7 @@ fun AddEditCardContent(
   onSaveNewWithCelebration: ((CardItem, android.graphics.Rect?) -> Unit)? = null,
   initialStyleTab: CardStyleTab = CardStyleTab.COLOR,
   initialCardFlipped: Boolean = false,
+  initialNickname: String = existingCard?.nickname.orEmpty(),
   customCoverLocked: Boolean = false,
   onCustomCoverPaywall: () -> Unit = {},
 ) {
@@ -197,7 +199,7 @@ fun AddEditCardContent(
 
   var cardFlipped by remember { mutableStateOf(initialCardFlipped) }
 
-  var nickname by remember { mutableStateOf(existingCard?.nickname.orEmpty()) }
+  var nickname by remember { mutableStateOf(initialNickname) }
   var kind by remember { mutableStateOf(existingCard?.kind ?: defaultKind) }
   var rawDigits by remember { mutableStateOf(initialDigits) }
   var holderName by remember { mutableStateOf(existingCard?.holderName.orEmpty()) }
@@ -242,6 +244,9 @@ fun AddEditCardContent(
   var networkManuallyChosen by remember { mutableStateOf(existingCard != null && existingCard.network != CardNetwork.OTHER) }
   var styleManuallyChosen by remember { mutableStateOf(existingCard != null) }
   var kindManuallyChosen by remember { mutableStateOf(existingCard != null) }
+  var noteManuallyChosen by remember(existingCard?.id) {
+    mutableStateOf(!existingCard?.note.isNullOrBlank())
+  }
   val bankSuggestion = remember(nickname) { CardBankMatcher.match(nickname) }
 
   var validationError by remember { mutableStateOf<String?>(null) }
@@ -305,7 +310,7 @@ fun AddEditCardContent(
       customFrontImageId = customFrontImageId,
       backFinishId = backFinishId,
       customBackColorArgb = customBackColorArgb,
-      note = "",
+      note = note.trim(),
       pinned = pinned,
     )
 
@@ -683,7 +688,37 @@ fun AddEditCardContent(
             modifier = Modifier.focusRequester(nameFocus),
           )
 
-          if (existingCard == null && bankSuggestion != null) {
+          if (existingCard == null && kind == CardKind.CREDIT) {
+            CreditCardSmartPickerRail(
+              nickname = nickname,
+              region = region,
+              onSelectBank = { bankPrefix ->
+                nickname = bankPrefix
+                validationError = null
+                val match = CardBankMatcher.match(bankPrefix)
+                if (match != null && !styleManuallyChosen) {
+                  finishId = match.finish.id
+                  patternId = match.pattern.id
+                }
+              },
+              onSelectPreset = { preset ->
+                nickname = preset.displayName
+                validationError = null
+                if (!styleManuallyChosen) {
+                  finishId = preset.finish.id
+                  patternId = preset.pattern.id
+                }
+                if (!networkManuallyChosen && rawDigits.length < 4) {
+                  chosenNetwork = preset.network
+                }
+                if (!noteManuallyChosen) {
+                  note = preset.bestFor
+                }
+              },
+              matchedLabel = bankSuggestion?.let { "Matched · ${it.bankLabel} (${it.finish.label})" },
+              chipBackground = colors.chipSurface,
+            )
+          } else if (existingCard == null && bankSuggestion != null) {
             Text(
               text = "Matched · ${bankSuggestion.bankLabel} (${bankSuggestion.finish.label})",
               color = colors.textMuted,
@@ -851,7 +886,10 @@ fun AddEditCardContent(
 
           BestForPickerRow(
             value = note,
-            onValueChange = { note = it.take(36) },
+            onValueChange = {
+              noteManuallyChosen = it.isNotBlank()
+              note = it.take(36)
+            },
             fieldDescription = "Best for note",
           )
 

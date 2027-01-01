@@ -7572,3 +7572,50 @@ fun EmptyStatePrimaryBelowLightPreview() = EmptyStatePrimaryBelowHost(dark = fal
 @Preview(name = "82B. Empty State (CTA Below + Bottom Restore) · Dark", showBackground = true, widthDp = 390, heightDp = 844)
 @Composable
 fun EmptyStatePrimaryBelowDarkPreview() = EmptyStatePrimaryBelowHost(dark = true)
+
+@Preview(name = "84A. Add Card Smart Picker (Bank Chips) · Light", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun AddCardSmartPickerBanksLightPreview() {
+  DeckTheme(preference = ThemePreference.LIGHT, region = WalletRegion.INDIA) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(DeckPalette.colors.surface)
+          .padding(top = 18.dp),
+    ) {
+      AddEditCardContent(
+        existingCard = null,
+        defaultKind = CardKind.CREDIT,
+        onDismiss = {},
+        onSave = {},
+      )
+    }
+  }
+}
+
+@Preview(name = "84B. Add Card Smart Picker (HDFC Variants) · Dark", showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+fun AddCardSmartPickerVariantsDarkPreview() {
+  DeckTheme(
+    preference = ThemePreference.DARK,
+    darkTone = DarkSurfaceTone.NEAR_DARK,
+    region = WalletRegion.INDIA,
+  ) {
+    Box(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(DeckPalette.colors.surface)
+          .padding(top = 18.dp),
+    ) {
+      AddEditCardContent(
+        existingCard = null,
+        defaultKind = CardKind.CREDIT,
+        initialNickname = "HDFC ",
+        onDismiss = {},
+        onSave = {},
+      )
+    }
+  }
+}

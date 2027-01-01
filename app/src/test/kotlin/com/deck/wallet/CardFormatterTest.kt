@@ -221,4 +221,23 @@ class CardFormatterTest {
     assertEquals("Debit", WalletRegion.UK.debitLabel)
     assertEquals("Savings", WalletRegion.INDIA.debitLabel)
   }
+
+  @Test
+  fun creditCardCatalog_suggestsBankVariantsAndFallbacksOffline() {
+    val indiaBanks = com.deck.wallet.model.CreditCardCatalog.topBanks(WalletRegion.INDIA)
+    assertTrue(indiaBanks.contains("HDFC"))
+    assertTrue(indiaBanks.contains("SBI"))
+
+    val hdfcVariants = com.deck.wallet.model.CreditCardCatalog.suggestionsFor("hdfc", WalletRegion.INDIA)
+    assertTrue(hdfcVariants.any { it.displayName == "HDFC Infinia" })
+    assertTrue(hdfcVariants.any { it.displayName == "Swiggy HDFC" && it.network == CardNetwork.MASTERCARD })
+
+    val chaseVariants = com.deck.wallet.model.CreditCardCatalog.suggestionsFor("chase", WalletRegion.US)
+    assertTrue(chaseVariants.any { it.displayName == "Chase Sapphire Preferred" })
+
+    val livePlusMatch = CardBankMatcher.match("HSBC Live+")
+    assertEquals(CardFinish.CRIMSON, livePlusMatch?.finish)
+    val marqueeMatch = CardBankMatcher.match("YES Marquee")
+    assertEquals("YES Bank", marqueeMatch?.bankLabel)
+  }
 }

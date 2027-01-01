@@ -101,6 +101,7 @@ import com.deck.wallet.model.CardItem
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.CardPattern
+import com.deck.wallet.model.CreditCardPreset
 import com.deck.wallet.model.defaultPattern
 import com.deck.wallet.ui.components.BestForPickerRow
 import com.deck.wallet.ui.components.CardBackStyle
@@ -110,6 +111,7 @@ import com.deck.wallet.ui.components.CardKindAndNetworkRow
 import com.deck.wallet.ui.components.CardStyleCustomizer
 import com.deck.wallet.ui.components.CardStyleTab
 import com.deck.wallet.ui.components.CleanRowInput
+import com.deck.wallet.ui.components.CreditCardSmartPickerRail
 import com.deck.wallet.ui.components.EmvChip
 import com.deck.wallet.ui.components.FlippableCard
 import com.deck.wallet.ui.components.SheetDivider
@@ -194,6 +196,7 @@ fun OnboardingExperience(
   var networkManuallyChosen by remember { mutableStateOf(false) }
   var styleManuallyChosen by remember { mutableStateOf(false) }
   var kindManuallyChosen by remember { mutableStateOf(false) }
+  var noteManuallyChosen by remember { mutableStateOf(false) }
   var pinned by remember { mutableStateOf(true) }
   var cardFlipped by remember { mutableStateOf(initialCardFlipped) }
   var enableBiometricLock by remember { mutableStateOf(initialBiometricLock) }
@@ -438,6 +441,20 @@ fun OnboardingExperience(
                     }
                   }
                 },
+                onSelectCreditPreset = { preset ->
+                  nickname = preset.displayName
+                  stepError = null
+                  if (!styleManuallyChosen) {
+                    finishId = preset.finish.id
+                    patternId = preset.pattern.id
+                  }
+                  if (!networkManuallyChosen && rawDigits.length < 4) {
+                    chosenNetwork = preset.network
+                  }
+                  if (!noteManuallyChosen) {
+                    note = preset.bestFor
+                  }
+                },
                 onContinue = { advanceFromIdentity() },
               )
 
@@ -487,7 +504,10 @@ fun OnboardingExperience(
                   cvv = next.filter(Char::isDigit).take(4)
                   stepError = null
                 },
-                onNoteChange = { note = it.take(36) },
+                onNoteChange = { next ->
+                  noteManuallyChosen = next.isNotBlank()
+                  note = next.take(36)
+                },
                 onAccountChange = {
                   accountDigits = CardFormatter.cleanAccountDigits(it)
                   stepError = null
@@ -1367,6 +1387,7 @@ private fun CardIdentityStage(
   onSelectKind: (CardKind) -> Unit,
   onSelectNetwork: (CardNetwork) -> Unit,
   onNicknameChange: (String) -> Unit,
+  onSelectCreditPreset: (CreditCardPreset) -> Unit = {},
   onContinue: () -> Unit,
 ) {
   val colors = DeckPalette.colors
@@ -1434,7 +1455,16 @@ private fun CardIdentityStage(
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
         keyboardActions = KeyboardActions(onNext = { onContinue() }),
       )
-      if (matchedBankLabel != null) {
+      if (kind == CardKind.CREDIT) {
+        CreditCardSmartPickerRail(
+          nickname = nickname,
+          region = DeckPalette.region,
+          onSelectBank = onNicknameChange,
+          onSelectPreset = onSelectCreditPreset,
+          matchedLabel = matchedBankLabel?.let { "Matched · $it (${selectedFinish.label})" },
+          chipBackground = colors.chipSurface,
+        )
+      } else if (matchedBankLabel != null) {
         Text(
           text = "Matched · $matchedBankLabel (${selectedFinish.label})",
           color = colors.textMuted,

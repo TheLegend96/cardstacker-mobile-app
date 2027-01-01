@@ -1,6 +1,7 @@
 package com.deck.wallet.ui.components
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.deck.wallet.ui.theme.DeckPalette
@@ -68,6 +71,9 @@ import com.deck.wallet.model.CardFinish
 import com.deck.wallet.model.CardKind
 import com.deck.wallet.model.CardNetwork
 import com.deck.wallet.model.CardPattern
+import com.deck.wallet.model.CreditCardCatalog
+import com.deck.wallet.model.CreditCardPreset
+import com.deck.wallet.model.WalletRegion
 import com.deck.wallet.model.defaultPattern
 import com.deck.wallet.model.displayLabel
 import com.deck.wallet.ui.theme.DeckIcons
@@ -111,6 +117,162 @@ fun CarrierSelectorRow(
           maxLines = 1,
         )
       }
+    }
+  }
+}
+
+@Composable
+fun CreditCardSmartPickerRail(
+  nickname: String,
+  region: WalletRegion,
+  onSelectBank: (String) -> Unit,
+  onSelectPreset: (CreditCardPreset) -> Unit,
+  matchedLabel: String? = null,
+  chipBackground: Color = DeckPalette.colors.chipSurface,
+  modifier: Modifier = Modifier,
+) {
+  val colors = DeckPalette.colors
+  val haptics = LocalHapticFeedback.current
+  val banks = remember(region) { CreditCardCatalog.topBanks(region) }
+  val suggestions =
+    remember(nickname, region) {
+      CreditCardCatalog.suggestionsFor(nickname, region, limit = 10)
+    }
+  val exactPreset =
+    remember(nickname, suggestions) {
+      val trimmed = nickname.trim()
+      suggestions.firstOrNull { it.displayName.equals(trimmed, ignoreCase = true) }
+    }
+
+  val showBanks = nickname.isBlank()
+  val showVariants = nickname.isNotBlank() && exactPreset == null && suggestions.isNotEmpty()
+  val statusText =
+    when {
+      exactPreset != null ->
+        "Matched · ${exactPreset.bankFullName} · ${exactPreset.network.label} · ${exactPreset.bestFor}"
+      !showVariants && matchedLabel != null -> matchedLabel
+      else -> null
+    }
+
+  if (!showBanks && !showVariants && statusText == null) return
+
+  Column(
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .animateContentSize()
+        .padding(bottom = 12.dp),
+    verticalArrangement = Arrangement.spacedBy(7.dp),
+  ) {
+    if (showBanks) {
+      Text(
+        text = "Popular banks",
+        color = colors.textMuted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+      )
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
+      ) {
+        banks.forEach { bank ->
+          Box(
+            modifier =
+              Modifier
+                .clip(CircleShape)
+                .background(chipBackground)
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onSelectBank("$bank ")
+                }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+          ) {
+            Text(
+              text = bank,
+              color = colors.textPrimary,
+              fontSize = 12.sp,
+              fontWeight = FontWeight.Medium,
+              maxLines = 1,
+            )
+          }
+        }
+      }
+    } else if (showVariants) {
+      Text(
+        text = "Card variants",
+        color = colors.textMuted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+      )
+      Row(
+        modifier =
+          Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        suggestions.forEach { preset ->
+          Row(
+            modifier =
+              Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .background(chipBackground)
+                .clickable {
+                  haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                  onSelectPreset(preset)
+                }
+                .padding(horizontal = 11.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier
+                  .size(11.dp)
+                  .clip(CircleShape)
+                  .background(
+                    Brush.linearGradient(
+                      listOf(preset.finish.baseColor, preset.finish.secondaryColor),
+                    ),
+                  )
+                  .border(
+                    width = 0.8.dp,
+                    color = if (colors.isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.12f),
+                    shape = CircleShape,
+                  ),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+              Text(
+                text = preset.displayName,
+                color = colors.textPrimary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+              )
+              Text(
+                text = "${preset.network.label} · ${preset.bestFor}",
+                color = colors.textMuted,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 176.dp),
+              )
+            }
+          }
+        }
+      }
+    } else if (statusText != null) {
+      Text(
+        text = statusText,
+        color = colors.textMuted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
     }
   }
 }
